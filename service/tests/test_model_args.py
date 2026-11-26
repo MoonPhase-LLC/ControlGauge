@@ -136,13 +136,21 @@ def test_build_child_env_credential_present_exactly_once(
 
 def test_build_child_env_survives_empty_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     """A stripped environment still yields a usable child env with the
-    credential. The POSIX keys are deleted; the Windows keys are NOT
-    strippable this way and correctly arrive via the allowlist on a
-    Windows runner (a healthy Windows child needs them) -- so the
-    platform-independent assertion is the allowlist bound, with the
-    exact POSIX set pinned on POSIX only."""
-    for key in ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "TEMP", "TMP"):
-        monkeypatch.delenv(key, raising=False)
+    credential. The allowlist-bound assertion is platform-independent;
+    the exact per-platform key set pinned below is arranged by this test
+    (every allowlisted key is deleted unless this branch keeps it), never
+    inherited from whatever the host happens to export -- a POSIX host
+    with cross-toolchain/wine variables could otherwise carry
+    SystemRoot/ComSpec and break the exact-set assertion."""
+    # The Windows-allowlisted keys must SURVIVE the strip on a Windows
+    # runner (a healthy Windows child needs them -- asserted in the win32
+    # branch below); everywhere else the whole allowlist is stripped.
+    keep: set[str] = set()
+    if sys.platform == "win32":
+        keep = {"SystemRoot", "SYSTEMROOT", "ComSpec", "PATHEXT"}
+    for key in _ENV_ALLOWLIST:
+        if key not in keep:
+            monkeypatch.delenv(key, raising=False)
 
     env = build_child_env("test-credential-value")
 
