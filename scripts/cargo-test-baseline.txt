@@ -1,0 +1,35 @@
+# Cargo test baseline — the documented failing set on Linux dev boxes.
+#
+# One test name per line, exactly as `cargo test` prints it in its final
+# `failures:` block (full module-qualified path). `#` comment lines and
+# blank lines are ignored by scripts/validate's compare logic.
+#
+# Provenance (verified mechanically, never hand-typed):
+#   cargo test --all-targets --all-features  ->  112 passed / 8 failed,
+#   captured 2026-11-25 @ 4c94afd with the spec's awk extraction of the
+#   `failures:` block (/tmp/opencode/cargo-test.log). Documented in
+#   docs/planning/BATCH_JOBS.md (S6-07 gates, ~line 813; S6-08, ~line 863)
+#   and SESSION_LOG 2026-11-10:
+#     - 7 tests are Windows-only supervision tests that drive
+#       taskkill/tasklist (child_death_*, shutdown_*,
+#       lost_authenticated_connection_*), and
+#     - 1 test (service_api_round_trip_against_real_python_child) carries
+#       a stale pre-bwrap expectation on this box.
+# All 8 PASS on windows-latest CI, so ONE file serves both OSes: on Windows
+# any failure is automatically a NEW failure.
+#
+# Rules (docs/CI.md, "Cargo test baseline"):
+#   - Never "fix" these 8 to make a local gate green. They are a documented
+#     platform/expectation artifact, not a product bug to chase.
+#   - Update this file ONLY when a fix genuinely lands, with batch-entry
+#     evidence; a name may be removed only after the test also passes in
+#     the native Windows CI jobs.
+
+supervisor::tests::child_death_after_ready_invalidates_the_connection
+supervisor::tests::child_death_and_port_reuse_never_leaks_credential_to_replacement_listener
+supervisor::tests::child_death_between_liveness_check_and_send_leaks_nothing_even_with_the_liveness_flag_bypassed
+supervisor::tests::child_death_between_liveness_check_and_send_never_leaks_credential_to_replacement_listener
+supervisor::tests::lost_authenticated_connection_with_a_live_child_revokes_ready_and_never_redials
+supervisor::tests::service_api_round_trip_against_real_python_child
+supervisor::tests::shutdown_at_the_publication_boundary_never_publishes_ready
+supervisor::tests::shutdown_while_a_request_is_queued_sends_nothing_from_it

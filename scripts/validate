@@ -1,0 +1,345 @@
+#!/usr/bin/env bash
+# scripts/validate — unified local validation gate (S6.1-05).
+#
+# One command that runs the same checks CI runs, locally, with honest
+# labeling of what each section actually executes. docs/CI.md documents
+# the validation architecture and the rules quoted here.
+#
+#   scripts/validate           fast mode (default): uv lock check, ruff,
+#                              mypy (native AND --platform win32), the
+#                              offline pytest suite, the seam-driven
+#                              cross-platform pytest selection, app
+#                              lint + typecheck + Vitest.
+#   scripts/validate --full    adds: app build; Playwright browser smoke
+#                              (installs Chromium if missing); Rust
+#                              fmt/clippy/cargo-test with the documented-
+#                              failure baseline compare; env-gated live
+#                              integration tests, auto-detected.
+#   scripts/validate --help    full help.
+#
+# Exit codes: 0 all green (a cargo run matching the documented failure
+# baseline counts as green); 1 validation failure (including a NEW cargo
+# failure or uv lock drift); 2 environment/precondition error — distinct
+# so a caller can tell "my box" from "the code".
+#
+# Honesty is a hard requirement: every section carries a `[linux native]`
+# or `[win32 SIMULATED]` banner, and the summary states that simulated
+# win32 checks are NOT native Windows execution. Native Windows
+# validation = CI's windows-latest jobs only.
+#
+# Test hooks (documented in docs/CI.md; not for normal flows):
+#   CONTROLGAUGE_CARGO_BASELINE  override the cargo-baseline file path.
+#   Sourcing this file (it only runs main() when executed directly)
+#   exposes extract_cargo_failures and compare_cargo_baseline so the
+#   compare logic can be tested against a captured log without a cargo run.
+
+set -euo pipefail
+
+B_NATIVE="[linux native]"
+B_WIN_SIM="[win32 SIMULATED]"
+MODE="fast"
+ROOT=""
+FAILED=0
+PRECOND=0
+declare -a SUMMARY_ROWS=()
+
+usage() {
+  cat <<'EOF'
+scripts/validate — ControlGauge local validation gate
+
+Usage:
+  scripts/validate           fast mode (default)
+  scripts/validate --full    comprehensive mode
+  scripts/validate --help    this help
+
+Fast mode (every PR open/update):
+  service/: uv lock --check; ruff check; ruff format --check; mypy (strict);
+            mypy --platform win32 [win32 SIMULATED]; the offline pytest
+            suite; the seam-driven cross-platform pytest selection
+            [win32 SIMULATED].
+  app/:     npm run lint; npm run typecheck:test; npm test (Vitest).
+
+Full mode adds:
+  app/:     npm run build; npm run test:e2e (Playwright — installs Chromium
+            into ~/.cache/ms-playwright first if it is missing).
+  rust:     cargo fmt --check; cargo clippy -D warnings; cargo test with
+            the documented-failure baseline compare
+            (scripts/cargo-test-baseline.txt).
+  service/: env-gated integration tests, auto-detected: set
+            CONTROLGAUGE_TEST_LLAMA_SERVER (plus the model paths — recipe:
+            docs/DEV_MODELS.md §7) to run the live exit-flow + download
+            modules; the download E2E additionally needs
+            CONTROLGAUGE_TEST_ALLOW_DOWNLOAD=1 (real network).
+
+Exit codes:
+  0  all green (a cargo run whose failures match the documented baseline
+     counts as green)
+  1  validation failure (including a NEW cargo failure or uv lock drift)
+  2  environment/precondition error (not a git repo, missing tool, bad flag)
+
+Honesty rules (hard requirement — see docs/CI.md):
+  Every section is labeled [linux native] or [win32 SIMULATED]. Simulated
+  win32 checks are NOT native Windows execution: the mypy --platform win32
+  run and the seam-driven pytest selection exercise Windows-shaped logic
+  from this host. Native Windows validation = CI windows-latest jobs only;
+  cite the CI run ID with any merge claim.
+
+Test hooks (for tests/docs, not normal flows):
+  CONTROLGAUGE_CARGO_BASELINE  path of the cargo-baseline file to compare
+                               against (default: scripts/cargo-test-baseline.txt).
+  Sourcing this file exposes extract_cargo_failures <log> and
+  compare_cargo_baseline <log> for testing the compare logic against a
+  captured log without re-running cargo.
+EOF
+}
+
+die_precond() {
+  echo "error: $*" >&2
+  exit 2
+}
+
+record() {
+  # record <status> <banner> <label>  (status: ok | FAIL | skipped)
+  SUMMARY_ROWS+=("$1|$2|$3")
+}
+
+run_step() {
+  # run_step <banner> <label> <workdir> <command> [args...]
+  local banner="$1" label="$2" dir="$3"
+  shift 3
+  echo
+  echo "## $banner $label"
+  if (cd "$dir" && "$@"); then
+    record ok "$banner" "$label"
+  else
+    record FAIL "$banner" "$label"
+    FAILED=1
+    echo "!! FAILED: $label" >&2
+  fi
+}
+
+extract_cargo_failures() {
+  # Print the failing test names from a `cargo test` log, sorted/deduped.
+  # cargo lists the names in a final `failures:` block; the earlier
+  # per-test-stdout `failures:` section is followed by a blank line before
+  # any name, so only the final name list survives this awk (spec §1(f)).
+  awk '/^failures:$/{f=1;next} f&&/^$/{f=0} f{gsub(/^ +/,"");print}' "$1" | sort -u
+}
+
+cargo_counts() {
+  # Sum "N passed; M failed" across all test binaries in a cargo log.
+  awk '/^test result:/{for (i = 1; i <= NF; i++) {if ($i == "passed;") p += $(i - 1); if ($i == "failed;") f += $(i - 1)}} END {printf "%d passed, %d failed", p + 0, f + 0}' "$1"
+}
+
+compare_cargo_baseline() {
+  # compare_cargo_baseline <cargo-test-log>
+  #   rc 0  green — failures match the baseline exactly, OR documented
+  #         failures now pass (loud stale warning, still green: fixing a
+  #         documented failure is an improvement, never an error)
+  #   rc 1  NEW failure(s) not in the baseline (diff printed)
+  #   rc 2  precondition error (baseline file unreadable)
+  local log="$1"
+  local baseline="${CONTROLGAUGE_CARGO_BASELINE:-$ROOT/scripts/cargo-test-baseline.txt}"
+  local fresh base new gone tmp_fresh tmp_base
+  if [[ ! -f "$baseline" ]]; then
+    echo "error: cargo baseline file not found: $baseline" >&2
+    return 2
+  fi
+  fresh="$(extract_cargo_failures "$log")"
+  base="$(grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$baseline" | sort -u)"
+  tmp_fresh="$(mktemp)" || return 2
+  tmp_base="$(mktemp)" || { rm -f "$tmp_fresh"; return 2; }
+  if [[ -n "$fresh" ]]; then printf '%s\n' "$fresh" >"$tmp_fresh"; else : >"$tmp_fresh"; fi
+  if [[ -n "$base" ]]; then printf '%s\n' "$base" >"$tmp_base"; else : >"$tmp_base"; fi
+  new="$(comm -23 "$tmp_fresh" "$tmp_base")"
+  gone="$(comm -13 "$tmp_fresh" "$tmp_base")"
+  rm -f "$tmp_fresh" "$tmp_base"
+  if [[ -n "$new" ]]; then
+    echo "NEW cargo test failure(s) not in $baseline:" >&2
+    printf '%s\n' "$new" | sed 's/^/    /'
+    return 1
+  fi
+  if [[ -n "$gone" ]]; then
+    echo "WARNING: baseline stale — update scripts/cargo-test-baseline.txt" >&2
+    echo "  documented failure(s) now passing:" >&2
+    printf '%s\n' "$gone" | sed 's/^/    /' >&2
+    return 0
+  fi
+  echo "cargo test failures match the documented baseline exactly."
+  return 0
+}
+
+run_cargo_test_section() {
+  # cargo test exits non-zero when tests fail, so the raw exit code is NOT
+  # the verdict — the baseline compare is. A cargo run that fails WITHOUT a
+  # failures block (compile error, toolchain break) is always a failure.
+  local banner="$1"
+  local log="$2"
+  echo
+  echo "## $banner rust: cargo test --all-targets --all-features (baseline compare)"
+  set +e
+  (cd "$ROOT/app/src-tauri" && cargo test --all-targets --all-features) >"$log" 2>&1
+  local cargo_rc=$?
+  set -e
+  echo "cargo exit code: $cargo_rc ($(cargo_counts "$log"))"
+  local fresh
+  fresh="$(extract_cargo_failures "$log")"
+  if ((cargo_rc != 0)) && [[ -z "$fresh" ]]; then
+    echo "!! cargo test failed (rc=$cargo_rc) with no failures block — compile or infrastructure error; last 30 lines:" >&2
+    tail -n 30 "$log" >&2
+    record FAIL "$banner" "rust: cargo test (no failures block — compile/infra error)"
+    FAILED=1
+    return 0
+  fi
+  local cmp_rc=0
+  compare_cargo_baseline "$log" || cmp_rc=$?
+  case "$cmp_rc" in
+    0) record ok "$banner" "rust: cargo test (failures match documented baseline)" ;;
+    1)
+      record FAIL "$banner" "rust: cargo test (NEW failure(s) not in baseline)"
+      FAILED=1
+      ;;
+    *)
+      record FAIL "$banner" "rust: cargo test (baseline precondition error)"
+      PRECOND=1
+      ;;
+  esac
+  return 0
+}
+
+print_summary() {
+  local row status banner label
+  echo
+  echo "== Summary (mode: $MODE) =="
+  printf '%-8s %-18s %s\n' "status" "banner" "section"
+  for row in ${SUMMARY_ROWS[@]+"${SUMMARY_ROWS[@]}"}; do
+    status="${row%%|*}"
+    banner="${row#*|}"
+    label="${banner#*|}"
+    banner="${banner%%|*}"
+    printf '%-8s %-18s %s\n' "$status" "$banner" "$label"
+  done
+  echo
+  echo "simulated win32 type-check / dispatch tests are NOT native Windows execution"
+  echo "Native Windows validation = CI windows-latest jobs only. Cite the CI run ID with any merge claim."
+  if [[ "${CI:-}" == "true" && -n "${GITHUB_RUN_ID:-}" ]]; then
+    echo "CI run URL: ${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY:-}/actions/runs/${GITHUB_RUN_ID}"
+  fi
+}
+
+main() {
+  case "${1:-}" in
+    "") MODE="fast" ;;
+    --full) MODE="full" ;;
+    --help | -h) usage; exit 0 ;;
+    *)
+      echo "error: unknown option: $1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+
+  # ---- Preflight ------------------------------------------------------
+  ROOT="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+  [[ -n "$ROOT" ]] || die_precond "not inside the ControlGauge git repository"
+  cd "$ROOT"
+
+  need() { command -v "$1" >/dev/null 2>&1 || die_precond "required tool not found: $1"; }
+  need git
+  need uv
+  need npm
+  if [[ "$MODE" == "full" ]]; then
+    need cargo
+    cargo fmt --version >/dev/null 2>&1 ||
+      die_precond "rustfmt missing from the toolchain (rustup component add rustfmt)"
+    cargo clippy --version >/dev/null 2>&1 ||
+      die_precond "clippy missing from the toolchain (rustup component add clippy)"
+  fi
+
+  if [[ ! -d "$ROOT/service/.venv" ]]; then
+    echo "preflight: service/.venv missing — running 'uv sync' in service/"
+    (cd "$ROOT/service" && uv sync) || die_precond "uv sync failed in service/"
+  fi
+  if [[ ! -d "$ROOT/app/node_modules" ]]; then
+    echo "preflight: app/node_modules missing — running 'npm ci' in app/"
+    (cd "$ROOT/app" && npm ci) || die_precond "npm ci failed in app/"
+  fi
+  # Tauri's build script embeds app/dist (frontendDist); cargo needs the
+  # directory to exist even for a pure `cargo test`. The placeholder is
+  # gitignored (app/.gitignore: dist).
+  if [[ ! -f "$ROOT/app/dist/index.html" ]]; then
+    echo "warning: app/dist/index.html missing — creating the gitignored placeholder (cargo's build script needs frontendDist to exist)"
+    mkdir -p "$ROOT/app/dist"
+    printf '<!doctype html><title>placeholder — created by scripts/validate</title>\n' >"$ROOT/app/dist/index.html"
+  fi
+
+  local workdir
+  workdir="$(mktemp -d)"
+  trap 'rm -rf "$workdir"' EXIT
+
+  echo "scripts/validate — mode: $MODE — root: $ROOT"
+
+  # ---- Service (fast mode) --------------------------------------------
+  run_step "$B_NATIVE" "service: uv lock --check" "$ROOT/service" uv lock --check
+  run_step "$B_NATIVE" "service: ruff check" "$ROOT/service" uv run --frozen ruff check .
+  run_step "$B_NATIVE" "service: ruff format --check" "$ROOT/service" uv run --frozen ruff format --check .
+  run_step "$B_NATIVE" "service: mypy (strict)" "$ROOT/service" uv run --frozen mypy
+  run_step "$B_WIN_SIM" "service: mypy --platform win32" "$ROOT/service" uv run --frozen mypy --platform win32
+  run_step "$B_NATIVE" "service: pytest (offline suite)" "$ROOT/service" uv run --frozen pytest -q
+  # The seam tests simulate the other platform's dispatch/env logic from
+  # this host (S6.1-03 seams). They are part of the suite above; they are
+  # re-run here under the SIMULATED banner so the summary says honestly
+  # what they are.
+  run_step "$B_WIN_SIM" "service: pytest seam tests (cross-platform dispatch + child env)" \
+    "$ROOT/service" uv run --frozen pytest -q tests/test_hardware_dispatch.py tests/test_model_args.py
+
+  # ---- App (fast mode) -------------------------------------------------
+  run_step "$B_NATIVE" "app: npm run lint" "$ROOT/app" npm run lint
+  run_step "$B_NATIVE" "app: npm run typecheck:test" "$ROOT/app" npm run typecheck:test
+  run_step "$B_NATIVE" "app: npm test (Vitest)" "$ROOT/app" npm test
+
+  # ---- Full mode -------------------------------------------------------
+  if [[ "$MODE" == "full" ]]; then
+    run_step "$B_NATIVE" "app: npm run build" "$ROOT/app" npm run build
+    if ! ls "$HOME/.cache/ms-playwright" 2>/dev/null | grep -qi chromium; then
+      echo "note: no Chromium in ~/.cache/ms-playwright — running 'npx playwright install chromium'"
+      (cd "$ROOT/app" && npx playwright install chromium) ||
+        die_precond "npx playwright install chromium failed"
+    fi
+    run_step "$B_NATIVE" "app: npm run test:e2e (Playwright)" "$ROOT/app" npm run test:e2e
+
+    run_step "$B_NATIVE" "rust: cargo fmt --check" "$ROOT/app/src-tauri" cargo fmt --check
+    run_step "$B_NATIVE" "rust: cargo clippy (-D warnings)" "$ROOT/app/src-tauri" \
+      cargo clippy --all-targets --all-features -- -D warnings
+    run_cargo_test_section "$B_NATIVE" "$workdir/cargo-test.log"
+
+    # Env-gated integration: auto-detected, never forced.
+    if [[ -n "${CONTROLGAUGE_TEST_LLAMA_SERVER:-}" ]]; then
+      if [[ "${CONTROLGAUGE_TEST_ALLOW_DOWNLOAD:-}" != "1" ]]; then
+        echo "note: the download E2E module will skip — it additionally needs CONTROLGAUGE_TEST_ALLOW_DOWNLOAD=1 (real network; docs/DEV_MODELS.md §7/§9.3)"
+      fi
+      run_step "$B_NATIVE" "service: env-gated integration tests (live llama-server)" \
+        "$ROOT/service" uv run --frozen pytest -q \
+        tests/test_integration_sprint6_exit_flow.py tests/test_download_integration.py
+    else
+      echo "env-gated integration tests: skipped (env not set — recipe: docs/DEV_MODELS.md §7)"
+      record skipped "$B_NATIVE" "service: env-gated integration tests (skipped — env not set)"
+    fi
+  fi
+
+  # ---- Verdict ---------------------------------------------------------
+  print_summary
+  if ((PRECOND)); then
+    exit 2
+  fi
+  if ((FAILED)); then
+    exit 1
+  fi
+  exit 0
+}
+
+# Run main() only when executed directly; sourcing exposes the helper
+# functions (extract_cargo_failures / compare_cargo_baseline) for testing.
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi
