@@ -85,7 +85,10 @@ root `CLAUDE.md`, which these rules are consistent with and expand on.
 21. Add tests for new backend behavior where practical.
 22. Do not delete or weaken existing tests just to make CI pass. If a test fails: determine
     whether the implementation or the test is wrong, fix the actual issue, and explain any
-    resulting behavior change in the PR description.
+    resulting behavior change in the PR description. Test contracts contain no OS assumptions;
+    a platform expectation needs an explicitly scoped test (see `CLAUDE.md` "Testing" — native
+    CI coverage, a platform-gated module, or an explicit `sys.platform` branch inside the test).
+    Never bypass CI or weaken tests to go green.
 
 ## 8. Scope Discipline
 
@@ -104,7 +107,8 @@ root `CLAUDE.md`, which these rules are consistent with and expand on.
 27. Follow the branch/PR workflow in the root `CLAUDE.md`: feature branch named
     `claude/<short-description>`, minimal-scope changes, tests where appropriate, commit, push,
     open a PR targeting `main`. Never push directly to `main`, never force-push, never merge your
-    own PR unless explicitly instructed.
+    own PR unless explicitly instructed. Run `scripts/validate` (fast mode minimum) before every
+    PR open or update, and cite the CI run ID with any merge-related claim (see `docs/CI.md`).
 
 ## 10. Multi-Agent Coordination
 
