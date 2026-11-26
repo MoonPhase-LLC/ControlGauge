@@ -153,3 +153,87 @@ def test_build_child_env_survives_empty_environment(monkeypatch: pytest.MonkeyPa
         assert {"SystemRoot", "ComSpec"} <= set(env)
     else:
         assert set(env) == {CREDENTIAL_ENV_VAR}
+
+
+# --- S6.1-03: the ``environ`` injection seam (pure dict logic on any host) --------
+
+
+def test_build_child_env_windows_required_keys_arrive_from_synthetic_windows_environ() -> None:
+    """The Windows-side keys a healthy child needs arrive from the
+    injected environ on ANY host: env construction is pure dict logic,
+    so it is testable without a Windows process (the native behavior is
+    proven by the windows-latest CI legs)."""
+    environ = {
+        "PATH": "C:\\Windows\\System32",
+        "SystemRoot": "C:\\Windows",
+        "SYSTEMROOT": "C:\\Windows",
+        "ComSpec": "C:\\Windows\\system32\\cmd.exe",
+        "PATHEXT": ".COM;.EXE;.BAT",
+        "TEMP": "C:\\Windows\\Temp",
+        "TMP": "C:\\Windows\\Temp",
+        # A secret that must NOT ride along even when the parent has it.
+        "CONTROLGAUGE_SESSION_TOKEN": "test-only-session-token-abcdef12",
+    }
+
+    env = build_child_env("test-credential-value", environ=environ)
+
+    assert env["SystemRoot"] == "C:\\Windows"
+    assert env["SYSTEMROOT"] == "C:\\Windows"
+    assert env["ComSpec"] == "C:\\Windows\\system32\\cmd.exe"
+    assert env["PATHEXT"] == ".COM;.EXE;.BAT"
+    assert env["TEMP"] == "C:\\Windows\\Temp"
+    assert env["TMP"] == "C:\\Windows\\Temp"
+    assert env["PATH"] == "C:\\Windows\\System32"
+    assert env[CREDENTIAL_ENV_VAR] == "test-credential-value"
+    assert "CONTROLGAUGE_SESSION_TOKEN" not in env
+
+
+def test_build_child_env_copies_only_allowlisted_keys_from_any_environ() -> None:
+    """Full-copy proof, platform-independent (stronger than the subset
+    assertion above and host-independent because the environ is
+    injected): with EVERY allowlisted key present in the source, the
+    child env's exact key set is allowlist + credential."""
+    environ = {name: f"value-{name}" for name in _ENV_ALLOWLIST}
+    # Junk that must be dropped even when the parent environment has it.
+    environ.update(
+        {
+            "CONTROLGAUGE_SESSION_TOKEN": "test-only-session-token-abcdef12",
+            "CONTROLGAUGE_DATA_DIR": "/somewhere/private",
+            "AWS_SECRET_ACCESS_KEY": "not-ours",
+            "LLAMA_ARG_MODEL": "/injected/model.gguf",
+        }
+    )
+
+    env = build_child_env("test-credential-value", environ=environ)
+
+    assert set(env) == set(_ENV_ALLOWLIST) | {CREDENTIAL_ENV_VAR}
+    assert env[CREDENTIAL_ENV_VAR] == "test-credential-value"
+    assert not any(key.startswith("CONTROLGAUGE_") for key in env)
+    assert "AWS_SECRET_ACCESS_KEY" not in env
+    assert "LLAMA_ARG_MODEL" not in env
+
+
+def test_build_child_env_windows_required_keys_absent_when_unset() -> None:
+    """The allowlist copies only what the parent actually has: a source
+    environ without the Windows keys yields a child env without them
+    (no fabrication of defaults)."""
+    environ = {"PATH": "/usr/bin:/bin", "HOME": "/home/tester"}
+
+    env = build_child_env("test-credential-value", environ=environ)
+
+    for key in ("SystemRoot", "SYSTEMROOT", "ComSpec", "PATHEXT", "TEMP", "TMP"):
+        assert key not in env
+    assert set(env) == {"PATH", "HOME", CREDENTIAL_ENV_VAR}
+
+
+def test_build_child_env_default_still_reads_the_process_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Guards the default path: without ``environ=`` the source is this
+    process's ``os.environ``, exactly as before the seam existed."""
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+
+    env = build_child_env("test-credential-value")
+
+    assert env["PATH"] == "/usr/bin:/bin"
+    assert env[CREDENTIAL_ENV_VAR] == "test-credential-value"
