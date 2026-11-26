@@ -3,7 +3,9 @@
 ``detect_hardware`` dispatches per ``sys.platform`` and wraps every probe:
 a failure anywhere yields ``None``/empty for that field, never an error
 (``docs/MODEL_RUNTIME.md`` §4). macOS/other platforms report only the
-mapped OS name in V0.1 -- every probe is honestly unknown there.
+mapped OS name in V0.1 -- every probe is honestly unknown there. The
+``platform_key`` parameter on the dispatch functions is a test seam:
+production always calls with ``None`` (this machine's ``sys.platform``).
 
 The snapshot is cached in the data dir (``hardware.json``, machine facts
 deliberately not in the assessment database): ``GET /hardware`` serves the
@@ -55,22 +57,28 @@ class _Probes(NamedTuple):
     cpu: Callable[[], tuple[str | None, int | None]]
 
 
-def _platform_probes() -> tuple[str, _Probes | None]:
-    """``(os_name, probes)`` for this machine; ``probes`` is ``None`` on
-    platforms V0.1 does not detect on (macOS/other)."""
-    if sys.platform == "win32":
+def _platform_probes(platform_key: str | None = None) -> tuple[str, _Probes | None]:
+    """``(os_name, probes)`` for ``platform_key`` (a ``sys.platform``-style
+    value); ``None`` means this machine's ``sys.platform``. ``probes`` is
+    ``None`` on platforms V0.1 does not detect on (macOS/other). The
+    parameter exists so tests can exercise either backend's dispatch path
+    from any host; production always calls with ``None``."""
+    key = sys.platform if platform_key is None else platform_key
+    if key == "win32":
         return ("windows", _Probes(detect_windows.memory, detect_windows.gpus, detect_windows.cpu))
-    if sys.platform == "linux":
+    if key == "linux":
         return ("linux", _Probes(detect_linux.memory, detect_linux.gpus, detect_linux.cpu))
-    if sys.platform == "darwin":
+    if key == "darwin":
         return ("macos", None)
     return ("unknown", None)
 
 
-def detect_hardware(model_dir: Path) -> HardwareInfo:
+def detect_hardware(model_dir: Path, *, platform_key: str | None = None) -> HardwareInfo:
     """One best-effort snapshot. ``model_dir`` is used only for the disk
-    probe (its free bytes) and never recorded itself (T-10)."""
-    os_name, probes = _platform_probes()
+    probe (its free bytes) and never recorded itself (T-10). The
+    ``platform_key`` seam lets tests force a dispatch target from any
+    host; production always calls with ``None``."""
+    os_name, probes = _platform_probes(platform_key)
     detected_at = _utc_now()
     if probes is None:
         return HardwareInfo(
