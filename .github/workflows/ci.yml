@@ -315,4 +315,11 @@ jobs:
               *) ok=0; echo "MANDATORY JOB NOT SUCCESSFUL: $result" ;;
             esac
           done
-          exit $ok
+          # ok=1 means every mandatory job succeeded. The shell verdict has
+          # the opposite polarity: exit 0 = pass, nonzero = fail. The first
+          # branch run (46324093545) caught this gate exiting $ok directly —
+          # failing on an all-green tree and, worse, passing on a broken one.
+          if [ "$ok" = "1" ]; then
+            exit 0
+          fi
+          exit 1
