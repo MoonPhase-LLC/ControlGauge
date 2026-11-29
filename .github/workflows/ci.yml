@@ -37,8 +37,8 @@ concurrency:
   # One slot per logical branch: a push and its PR supersede each other;
   # runs on main are never cancelled (a fork branch named "main" can only
   # ever park its own run in that group, not cancel ours).
-  group: ci-${{ github.event.pull_request.head.ref || replace(github.ref, 'refs/heads/', '') }}
-  cancel-in-progress: ${{ (github.event.pull_request.head.ref || replace(github.ref, 'refs/heads/', '')) != 'main' }}
+  group: ci-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: ${{ (github.event.pull_request.head.ref || github.ref_name) != 'main' }}
 
 env:
   NODE_VERSION: "24"
