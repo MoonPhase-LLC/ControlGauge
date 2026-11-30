@@ -1197,8 +1197,34 @@ record of model, result, evidence, validation outcome). Test-set protocol: coord
 labels before acceptance criteria are established; synthetic-only results are never reported as
 demonstrated real-world accuracy.
 
-**Batches:** pending the architect spec (this section is updated with the S7-NN breakdown before
-implementation starts, per PD-002).
+**Spec:** `docs/planning/S7_SPEC.md` (architect, 2026-11-30 — the binding design; batch entries
+below summarize, the spec details). Key decisions: classification does NOT ride AnalysisRun
+(dedicated append-only `artifact_classification` table + the Sprint 4 `artifact.classification`
+columns — DATABASE.md §9 sequences it this way); the active generation provider is the
+classification model (model-agnostic via the `GenerationCapable` protocol, no auto-start/download);
+unknown is a SUCCEEDED outcome, never conflated with failure; the LLM json_schema deliberately
+contains no numeric fields (eliminates the b12480 overflow class — DEV_MODELS §5.1) and the
+deterministic validator owns vocabulary + quote-grounding (V1–V5, retry-once, fail closed);
+migration 0007 folds the DATABASE.md §11 deferred items N2 (external-endpoint UNIQUE index) and
+N4 (catalog_model_id GLOB CHECK).
+
+**Batches** (order: DB first, UI last; all on this branch, `scripts/validate` fast green at every
+batch close, `--full` before the reviewer gate):
+
+| Batch | Scope | Depends |
+|---|---|---|
+| S7-01 | Docs contracts: `AI_PIPELINE.md` §4/§11 notes, `DATABASE.md` §12 placeholder (migration 0007 incl. folded N2/N4) | none |
+| S7-02 | Migration `0007_artifact_classification` + ORM + schema/migration tests (folds N2+N4) | S7-01 |
+| S7-03 | Domain core (pure functions): taxonomy, bounded input assembly, prompt template v1, deterministic validator V1–V5 | S7-01 |
+| S7-04 | Pipeline service + append-only attempt persistence + failure mapping + analyst-correction transaction (fake-provider tests) | S7-02+S7-03 |
+| S7-05 | Routes + `ArtifactOut` extension + Rust commands/deadlines + TS types — service/Rust/TS shape sync in ONE commit (`deny_unknown_fields` makes drift a hard break) | S7-04 |
+| S7-06 | UI in EvidencePanel: badges/states, evidence quotes (inert text), correction form, history, UI batch loop; compliance-separation caption | S7-05 |
+| S7-07 | Evaluation dataset draft: repo-root `evaluation/classification/` (outside source-guard trees), 24 synthetic artifacts + strict manifest (`verified:false`) + loader tests | S7-03 |
+| S7-08 | Env-gated live integration + metrics runner (skips cleanly without model env; draft-only numbers) | S7-04+S7-07 |
+| S7-09 | **Owner-gated**: owner label verification → `verified:true` → metrics recorded with the mandatory honesty sentence ("Synthetic-only evaluation — not demonstrated real-world accuracy") | S7-08 |
+
+Baselines grow-only from: pytest 957p/36sk offline Linux, mypy/ruff clean linux+win32, cargo
+112p/8f documented set (never "fix"), vitest 85/85, Playwright 4/4.
 
 ## Later sprints (milestone level only)
 
