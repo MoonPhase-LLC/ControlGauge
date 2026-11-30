@@ -541,10 +541,9 @@ Implementation notes (S6-05):
   identity column plus CHECK constraints for both are planned with the next migration that
   touches these tables — folded into migration `0007_artifact_classification` (§12).
 
-## 12. Sprint 7 implementation notes (migration `0007_artifact_classification`, S7-02 — planned)
+## 12. Sprint 7 implementation notes (migration `0007_artifact_classification`, S7-02)
 
-Placeholder recorded at S7-01; finalized when S7-02 lands. Migration `0007_artifact_classification`
-(`down_revision = "0006_model_registry"`) adds:
+Migration `0007_artifact_classification` (`down_revision = "0006_model_registry"`) adds:
 
 - **New `artifact_classification`** — the append-only per-attempt audit record (PD-028 #7): `id`
   (UUID4 string PK), `artifact_id` (FK → `artifact.id` ON DELETE RESTRICT), `source`
@@ -564,9 +563,15 @@ Placeholder recorded at S7-01; finalized when S7-02 lands. Migration `0007_artif
   otherwise (never silently rewrites). The `trg_artifact_identity_fixed` trigger is dropped
   before the swap and recreated identically after.
 - **Folded §11 item N2** (per coordinator directive — 0007 is the next schema-touching migration):
-  `CREATE UNIQUE INDEX uq_external_endpoint_base_url ON external_endpoint (base_url)` — the
-  database-level backstop that closes the endpoint duplicate TOCTOU window; the application-level
-  409 pre-probe stays as the better-UX first line.
+  `CREATE UNIQUE INDEX uq_external_endpoint_backend_base_url_capabilities ON external_endpoint
+  (backend, base_url, capabilities)` — the database-level backstop that closes the endpoint
+  duplicate TOCTOU window; the application-level 409 pre-probe stays as the better-UX first line.
+  The index covers the duplicate rule's **full scope** — the same triple the pre-probe checks —
+  so it backstops exactly the shipped rule: one registration per capability set per server is
+  still legal, two identical registrations are not. (The S7-01 placeholder sketched a
+  `base_url`-only index; a backstop narrower than its rule would outlaw the legal
+  different-capability-set registration that `test_register_duplicate_conflict` pins, so the
+  index was widened to the rule's scope when S7-02 landed.)
 - **Folded §11 item N4:** `model_source` is rebuilt with
   `CHECK (catalog_model_id IS NULL OR (length(catalog_model_id) <= 100 AND catalog_model_id GLOB
   '[a-z0-9][a-z0-9.-]*'))` (SQLite `GLOB` is case-sensitive and whole-string, exactly the anchored

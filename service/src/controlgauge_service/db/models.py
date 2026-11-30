@@ -394,6 +394,20 @@ PARSE_STATUSES = (
     "failed",
 )
 ARTIFACT_FORMATS = ("pdf", "docx", "txt", "csv")
+#: The closed document-type vocabulary (Sprint 7, PD-028). Single source of
+#: truth: migration 0007, the classification routes/validator, and the UI
+#: constant mirror all import this tuple — never a second copy. The columns
+#: themselves predate the vocabulary (Sprint 4); the CHECK constraints land
+#: with migration 0007.
+ARTIFACT_TAXONOMY: tuple[str, ...] = (
+    "policy",
+    "procedure",
+    "technical_export",
+    "report",
+    "log",
+    "spreadsheet",
+    "unknown",
+)
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -414,7 +428,9 @@ class Artifact(Base):
     size_bytes: Mapped[int] = mapped_column(Integer)
     format: Mapped[str] = mapped_column(String(10))
     mime_type: Mapped[str] = mapped_column(String(100))
-    #: Set by classification (Sprint 7); null until then.
+    #: Set by classification (Sprint 7, migration 0007); NULL while
+    #: unclassified. CHECK-constrained to the `ARTIFACT_TAXONOMY` vocabulary,
+    #: and NULL exactly when `classification_source` is NULL.
     classification: Mapped[str | None] = mapped_column(String(100))
     classification_source: Mapped[str | None] = mapped_column(String(20))
     parse_status: Mapped[str] = mapped_column(String(30), default="pending")
@@ -438,6 +454,15 @@ class Artifact(Base):
         CheckConstraint(
             "classification_source IS NULL OR classification_source IN ('ai', 'analyst')",
             name="classification_source_known",
+        ),
+        CheckConstraint(
+            "classification IS NULL OR " + _in("classification", ARTIFACT_TAXONOMY),
+            name="classification_known",
+        ),
+        CheckConstraint(
+            "(classification IS NULL AND classification_source IS NULL) OR "
+            "(classification IS NOT NULL AND classification_source IS NOT NULL)",
+            name="classification_pairing",
         ),
         CheckConstraint("section_count >= 0", name="section_count_not_negative"),
         Index("ix_artifact_assessment_id", "assessment_id"),
@@ -562,7 +587,9 @@ class ModelSource(Base):
     writer); a malformed value fails closed to "does not cover" wherever it
     is consumed (`routes/model_catalog.py`). `catalog_model_id` is
     pattern-validated at the write path (`^[a-z0-9][a-z0-9.-]*$`, the
-    manifest identifier shape); the database stores it as bounded text.
+    manifest identifier shape) and, since migration 0007, again by a CHECK
+    constraint (`GLOB` is case-sensitive and whole-string, exactly the
+    anchored shape) -- defense in depth, not replacement.
     """
 
     __tablename__ = "model_source"
@@ -580,16 +607,27 @@ class ModelSource(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, onupdate=utc_now)
 
-    __table_args__ = (CheckConstraint(_in("origin", MODEL_ORIGINS), name="origin_known"),)
+    __table_args__ = (
+        CheckConstraint(_in("origin", MODEL_ORIGINS), name="origin_known"),
+        CheckConstraint(
+            "catalog_model_id IS NULL OR (length(catalog_model_id) <= "
+            f"{CATALOG_MODEL_ID_MAX} AND catalog_model_id GLOB '[a-z0-9][a-z0-9.-]*')",
+            name="catalog_model_id_shape",
+        ),
+    )
 
 
 class ExternalEndpoint(Base):
     """A user-registered LOOPBACK OpenAI-compatible local inference server
     (S6-05). `base_url` is loopback-validated and normalized at the write
     path to `scheme://host:port` -- no userinfo, no path, no query (T-10:
-    a path could carry sensitive text and is never echoed). **No credential
-    column** -- V0.1 registers unauthenticated loopback endpoints only
-    (`docs/OPEN_QUESTIONS.md` owner decision)."""
+    a path could carry sensitive text and is never echoed). Since migration
+    0007 a UNIQUE index over the full registration identity
+    (`backend`, `base_url`, `capabilities` -- exactly the application-level
+    duplicate rule) backs the 409 pre-probe and closes its TOCTOU window;
+    the same server MAY be registered once per capability set. **No
+    credential column** -- V0.1 registers unauthenticated loopback endpoints
+    only (`docs/OPEN_QUESTIONS.md` owner decision)."""
 
     __tablename__ = "external_endpoint"
 
@@ -619,4 +657,132 @@ class ExternalEndpoint(Base):
             "base_url",
             "capabilities",
         ),
+        # The TOCTOU backstop (migration 0007): the duplicate rule's exact
+        # scope, as a UNIQUE index. Declared explicitly -- not via
+        # UniqueConstraint -- so the ORM metadata and the migration's CREATE
+        # UNIQUE INDEX agree (`alembic check` clean).
+        Index(
+            "uq_external_endpoint_backend_base_url_capabilities",
+            "backend",
+            "base_url",
+            "capabilities",
+            unique=True,
+        ),
+    )
+
+
+# --- Sprint 7: artifact classification (migration 0007, docs/DATABASE.md §12) ---
+
+#: Who produced a classification attempt (spec §2.1).
+CLASSIFICATION_SOURCES = ("ai", "analyst")
+#: Every attempt is recorded, successful or not (`outcome` column).
+CLASSIFICATION_OUTCOMES = ("succeeded", "failed")
+#: Deterministic-validator result for an AI attempt (NULL when no usable
+#: output existed, e.g. timeout/transport/model-not-ready).
+CLASSIFICATION_VALIDATION_OUTCOMES = ("passed", "rejected")
+#: Fixed sanitized categories explaining a failed attempt (PD-028, T-10) --
+#: never document content. Single source of truth: the CHECK domain here and
+#: the `ClassificationError` categories in `classification/errors.py`.
+CLASSIFICATION_FAILURE_CATEGORIES: tuple[str, ...] = (
+    "model_not_ready",
+    "invalid_output",
+    "request_timeout",
+    "transport_error",
+    "child_exited",
+    "server_error",
+    "auth_rejected",
+    "input_too_long",
+    "context_too_small",
+)
+#: Bound for the JSON citations array (`acs_evidence_bounded`).
+CLASSIFICATION_EVIDENCE_JSON_MAX = 64000
+
+
+class ArtifactClassification(Base):
+    """One classification attempt on an artifact (append-only history).
+
+    Every attempt -- AI or analyst, succeeded or failed -- is recorded, so
+    the audit trail shows retries and corrections, not just the latest
+    state. The winner is the highest `attempt` with
+    `outcome = 'succeeded'`; `artifact.classification` /
+    `classification_source` mirror it (Sprint 7 spec §2.1).
+
+    `model_*` columns are plain identity strings, **no FKs to the model
+    tables** (the `analysis_run` precedent, D-013): the audit trail must
+    survive future model-management deletes. `model_digest` is the local
+    weights sha256 (NULL for `external_endpoint` providers -- no weights on
+    this machine). `evidence_json` is a JSON array of
+    `{quote, section_id}` citations (structure app-enforced, not
+    CHECK-enforced); `locator` is resolved at read time from the immutable
+    `artifact_section` rows.
+    """
+
+    __tablename__ = "artifact_classification"
+
+    id: Mapped[str] = mapped_column(String(ID_MAX), primary_key=True)
+    artifact_id: Mapped[str] = mapped_column(
+        ForeignKey("artifact.id", ondelete="RESTRICT"), index=True
+    )
+    source: Mapped[str] = mapped_column(String(10))
+    outcome: Mapped[str] = mapped_column(String(20))
+    #: Taxonomy value; NULL iff `outcome = 'failed'`.
+    label: Mapped[str | None] = mapped_column(String(20))
+    #: Model reason / analyst note; nullable, never echoed to logs (T-10).
+    rationale: Mapped[str | None] = mapped_column(String(500))
+    #: JSON array of `{quote, section_id}` citations; NULL when none.
+    evidence_json: Mapped[str | None] = mapped_column(Text)
+    model_provider: Mapped[str | None] = mapped_column(String(32))
+    model_id: Mapped[str | None] = mapped_column(String(64))
+    model_display_name: Mapped[str | None] = mapped_column(String(255))
+    model_version: Mapped[str | None] = mapped_column(String(64))
+    model_digest: Mapped[str | None] = mapped_column(String(64))
+    prompt_template_version: Mapped[str | None] = mapped_column(String(20))
+    input_chars: Mapped[int] = mapped_column(Integer)
+    validation_outcome: Mapped[str | None] = mapped_column(String(20))
+    failure_category: Mapped[str | None] = mapped_column(String(50))
+    #: Per-artifact monotonic, 1-based.
+    attempt: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
+
+    __table_args__ = (
+        CheckConstraint(_in("source", CLASSIFICATION_SOURCES), name="acs_source_known"),
+        CheckConstraint(_in("outcome", CLASSIFICATION_OUTCOMES), name="acs_outcome_known"),
+        CheckConstraint(
+            "(outcome = 'succeeded' AND " + _in("label", ARTIFACT_TAXONOMY) + ") "
+            "OR (outcome = 'failed' AND label IS NULL)",
+            name="acs_label_pairing",
+        ),
+        CheckConstraint(
+            "(outcome = 'succeeded' AND failure_category IS NULL) OR "
+            "(outcome = 'failed' AND failure_category IS NOT NULL)",
+            name="acs_failure_pairing",
+        ),
+        CheckConstraint(
+            "(source = 'ai' AND model_provider IS NOT NULL AND model_id IS NOT NULL "
+            "AND model_display_name IS NOT NULL AND prompt_template_version IS NOT NULL) OR "
+            "(source = 'analyst' AND model_provider IS NULL AND model_id IS NULL "
+            "AND model_display_name IS NULL AND model_version IS NULL AND "
+            "model_digest IS NULL AND prompt_template_version IS NULL AND "
+            "validation_outcome IS NULL)",
+            name="acs_model_fields",
+        ),
+        CheckConstraint(
+            "validation_outcome IS NULL OR "
+            + _in("validation_outcome", CLASSIFICATION_VALIDATION_OUTCOMES),
+            name="acs_validation_known",
+        ),
+        CheckConstraint(
+            "failure_category IS NULL OR "
+            + _in("failure_category", CLASSIFICATION_FAILURE_CATEGORIES),
+            name="acs_failure_category_known",
+        ),
+        CheckConstraint("attempt >= 1", name="acs_attempt_positive"),
+        CheckConstraint("input_chars >= 0", name="acs_input_chars_non_negative"),
+        CheckConstraint(
+            f"evidence_json IS NULL OR length(evidence_json) <= {CLASSIFICATION_EVIDENCE_JSON_MAX}",
+            name="acs_evidence_bounded",
+        ),
+        # One attempt number per artifact; the append-only history is keyed
+        # by (artifact, attempt).
+        UniqueConstraint("artifact_id", "attempt"),
     )
