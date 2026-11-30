@@ -21,6 +21,7 @@ b12480 binary has RUNPATH ``$ORIGIN`` and resolves its bundled
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 
 from .config import EmbeddingServerConfig, GenerationServerConfig
 
@@ -82,15 +83,19 @@ def build_server_args(
     return args
 
 
-def build_child_env(credential: str) -> dict[str, str]:
+def build_child_env(credential: str, *, environ: Mapping[str, str] | None = None) -> dict[str, str]:
     """Allowlisted environment plus ``LLAMA_API_KEY=<credential>``.
 
     Only allowlisted variables that are actually set are copied; the
     credential is always present exactly once under its reserved name.
+    ``environ`` defaults to ``os.environ``; the parameter lets tests
+    exercise the Windows-side allowlist behavior (SystemRoot/ComSpec/
+    PATHEXT/TEMP/TMP) as pure dict logic on any host.
     """
+    source = os.environ if environ is None else environ
     env: dict[str, str] = {}
     for name in _ENV_ALLOWLIST:
-        value = os.environ.get(name)
+        value = source.get(name)
         if value is not None:
             env[name] = value
     env[CREDENTIAL_ENV_VAR] = credential

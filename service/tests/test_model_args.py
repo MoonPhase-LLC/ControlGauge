@@ -136,13 +136,21 @@ def test_build_child_env_credential_present_exactly_once(
 
 def test_build_child_env_survives_empty_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     """A stripped environment still yields a usable child env with the
-    credential. The POSIX keys are deleted; the Windows keys are NOT
-    strippable this way and correctly arrive via the allowlist on a
-    Windows runner (a healthy Windows child needs them) -- so the
-    platform-independent assertion is the allowlist bound, with the
-    exact POSIX set pinned on POSIX only."""
-    for key in ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "TEMP", "TMP"):
-        monkeypatch.delenv(key, raising=False)
+    credential. The allowlist-bound assertion is platform-independent;
+    the exact per-platform key set pinned below is arranged by this test
+    (every allowlisted key is deleted unless this branch keeps it), never
+    inherited from whatever the host happens to export -- a POSIX host
+    with cross-toolchain/wine variables could otherwise carry
+    SystemRoot/ComSpec and break the exact-set assertion."""
+    # The Windows-allowlisted keys must SURVIVE the strip on a Windows
+    # runner (a healthy Windows child needs them -- asserted in the win32
+    # branch below); everywhere else the whole allowlist is stripped.
+    keep: set[str] = set()
+    if sys.platform == "win32":
+        keep = {"SystemRoot", "SYSTEMROOT", "ComSpec", "PATHEXT"}
+    for key in _ENV_ALLOWLIST:
+        if key not in keep:
+            monkeypatch.delenv(key, raising=False)
 
     env = build_child_env("test-credential-value")
 
@@ -153,3 +161,87 @@ def test_build_child_env_survives_empty_environment(monkeypatch: pytest.MonkeyPa
         assert {"SystemRoot", "ComSpec"} <= set(env)
     else:
         assert set(env) == {CREDENTIAL_ENV_VAR}
+
+
+# --- S6.1-03: the ``environ`` injection seam (pure dict logic on any host) --------
+
+
+def test_build_child_env_windows_required_keys_arrive_from_synthetic_windows_environ() -> None:
+    """The Windows-side keys a healthy child needs arrive from the
+    injected environ on ANY host: env construction is pure dict logic,
+    so it is testable without a Windows process (the native behavior is
+    proven by the windows-latest CI legs)."""
+    environ = {
+        "PATH": "C:\\Windows\\System32",
+        "SystemRoot": "C:\\Windows",
+        "SYSTEMROOT": "C:\\Windows",
+        "ComSpec": "C:\\Windows\\system32\\cmd.exe",
+        "PATHEXT": ".COM;.EXE;.BAT",
+        "TEMP": "C:\\Windows\\Temp",
+        "TMP": "C:\\Windows\\Temp",
+        # A secret that must NOT ride along even when the parent has it.
+        "CONTROLGAUGE_SESSION_TOKEN": "test-only-session-token-abcdef12",
+    }
+
+    env = build_child_env("test-credential-value", environ=environ)
+
+    assert env["SystemRoot"] == "C:\\Windows"
+    assert env["SYSTEMROOT"] == "C:\\Windows"
+    assert env["ComSpec"] == "C:\\Windows\\system32\\cmd.exe"
+    assert env["PATHEXT"] == ".COM;.EXE;.BAT"
+    assert env["TEMP"] == "C:\\Windows\\Temp"
+    assert env["TMP"] == "C:\\Windows\\Temp"
+    assert env["PATH"] == "C:\\Windows\\System32"
+    assert env[CREDENTIAL_ENV_VAR] == "test-credential-value"
+    assert "CONTROLGAUGE_SESSION_TOKEN" not in env
+
+
+def test_build_child_env_copies_only_allowlisted_keys_from_any_environ() -> None:
+    """Full-copy proof, platform-independent (stronger than the subset
+    assertion above and host-independent because the environ is
+    injected): with EVERY allowlisted key present in the source, the
+    child env's exact key set is allowlist + credential."""
+    environ = {name: f"value-{name}" for name in _ENV_ALLOWLIST}
+    # Junk that must be dropped even when the parent environment has it.
+    environ.update(
+        {
+            "CONTROLGAUGE_SESSION_TOKEN": "test-only-session-token-abcdef12",
+            "CONTROLGAUGE_DATA_DIR": "/somewhere/private",
+            "AWS_SECRET_ACCESS_KEY": "not-ours",
+            "LLAMA_ARG_MODEL": "/injected/model.gguf",
+        }
+    )
+
+    env = build_child_env("test-credential-value", environ=environ)
+
+    assert set(env) == set(_ENV_ALLOWLIST) | {CREDENTIAL_ENV_VAR}
+    assert env[CREDENTIAL_ENV_VAR] == "test-credential-value"
+    assert not any(key.startswith("CONTROLGAUGE_") for key in env)
+    assert "AWS_SECRET_ACCESS_KEY" not in env
+    assert "LLAMA_ARG_MODEL" not in env
+
+
+def test_build_child_env_windows_required_keys_absent_when_unset() -> None:
+    """The allowlist copies only what the parent actually has: a source
+    environ without the Windows keys yields a child env without them
+    (no fabrication of defaults)."""
+    environ = {"PATH": "/usr/bin:/bin", "HOME": "/home/tester"}
+
+    env = build_child_env("test-credential-value", environ=environ)
+
+    for key in ("SystemRoot", "SYSTEMROOT", "ComSpec", "PATHEXT", "TEMP", "TMP"):
+        assert key not in env
+    assert set(env) == {"PATH", "HOME", CREDENTIAL_ENV_VAR}
+
+
+def test_build_child_env_default_still_reads_the_process_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Guards the default path: without ``environ=`` the source is this
+    process's ``os.environ``, exactly as before the seam existed."""
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+
+    env = build_child_env("test-credential-value")
+
+    assert env["PATH"] == "/usr/bin:/bin"
+    assert env[CREDENTIAL_ENV_VAR] == "test-credential-value"

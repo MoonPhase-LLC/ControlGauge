@@ -187,7 +187,9 @@ def test_detect_hardware_survives_failing_probes(
 def test_detect_hardware_unknown_platform_reports_only_os_name(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setattr(detect_module, "_platform_probes", lambda: ("macos", None))
+    monkeypatch.setattr(
+        detect_module, "_platform_probes", lambda platform_key=None: ("macos", None)
+    )
     info = detect_hardware(tmp_path)
     assert info.os_name == "macos"
     assert info.os_version is None

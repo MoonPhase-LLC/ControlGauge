@@ -154,9 +154,11 @@ cargo test                # unit + real-process supervisor tests (needs: uv sync
 npm run test:e2e:native
 ```
 
-CI (`.github/workflows/ci.yml`) runs the frontend, browser-smoke, service, and Rust jobs on
-every PR to `main`; the native smoke test is deliberately run locally only — see
-`CONTRIBUTING.md` for why.
+CI (`.github/workflows/ci.yml`) runs the frontend, browser-smoke, service, Rust, and packaged-service
+jobs on every PR to `main` and every push to `main` or a `claude/**` branch; the native smoke test is
+deliberately run locally only — see `CONTRIBUTING.md` for why. One-command local gate:
+`scripts/validate` (fast) or `scripts/validate --full` — see [`docs/CI.md`](docs/CI.md) for modes,
+exit codes, and the full CI architecture.
 
 ### Build the app
 

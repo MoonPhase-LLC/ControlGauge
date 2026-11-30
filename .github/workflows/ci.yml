@@ -1,4 +1,9 @@
 # S1-07: Sprint 1 checks on every pull request to main and every push to main.
+# S6.1-02: also every push to a `claude/**` branch (the pre-merge validation
+# channel while agent pushes cannot open PRs, PD-020) and manual
+# `workflow_dispatch` runs. The `ci-gate` job aggregates the five mandatory
+# jobs into ONE stable required-check name ("CI Gate") for branch protection;
+# docs/CI.md documents the CI architecture.
 #
 # Security posture:
 # - Read-only token (contents: read); no secrets, no write scopes, no deployment.
@@ -20,15 +25,20 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main]
+    branches:
+      - main
+      - 'claude/**'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  # Supersede in-progress runs for the same PR; never cancel runs on main.
-  group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # One slot per logical branch: a push and its PR supersede each other;
+  # runs on main are never cancelled (a fork branch named "main" can only
+  # ever park its own run in that group, not cancel ours).
+  group: ci-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: ${{ (github.event.pull_request.head.ref || github.ref_name) != 'main' }}
 
 env:
   NODE_VERSION: "24"
@@ -275,3 +285,41 @@ jobs:
           path: service/build/pyinstaller/**/warn-*.txt
           retention-days: 7
           if-no-files-found: ignore
+
+  # The ONE stable required-check name for branch protection. Runs even
+  # when an upstream job failed/was cancelled/skipped, and fails unless
+  # every mandatory job reported success (skipped != passed). Branch
+  # protection matches by exact check-run display name -- keep
+  # `name: CI Gate` byte-stable forever.
+  ci-gate:
+    name: CI Gate
+    needs: [frontend, browser-smoke, python, rust-windows, packaged-service-windows]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Evaluate mandatory job results
+        env:
+          RESULTS: >-
+            frontend=${{ needs.frontend.result }}
+            browser-smoke=${{ needs.browser-smoke.result }}
+            python=${{ needs.python.result }}
+            rust-windows=${{ needs.rust-windows.result }}
+            packaged-service-windows=${{ needs.packaged-service-windows.result }}
+        run: |
+          echo "$RESULTS"
+          ok=1
+          for result in $RESULTS; do
+            case "$result" in
+              *=success) ;;
+              *) ok=0; echo "MANDATORY JOB NOT SUCCESSFUL: $result" ;;
+            esac
+          done
+          # ok=1 means every mandatory job succeeded. The shell verdict has
+          # the opposite polarity: exit 0 = pass, nonzero = fail. The first
+          # branch run (46324093545) caught this gate exiting $ok directly —
+          # failing on an all-green tree and, worse, passing on a broken one.
+          if [ "$ok" = "1" ]; then
+            exit 0
+          fi
+          exit 1

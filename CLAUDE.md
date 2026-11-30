@@ -58,11 +58,15 @@ For implementation work:
 
 4. Run relevant tests before finishing.
 
-5. Commit changes to the feature branch.
+5. Run `scripts/validate` before opening or updating a PR (see `docs/CI.md`). Local success —
+   including simulated Windows checks — is **not** proof of cross-platform compatibility; the
+   merge gate is the native CI run (cite its run ID).
 
-6. Push the feature branch.
+6. Commit changes to the feature branch.
 
-7. Open a pull request targeting `main`.
+7. Push the feature branch.
+
+8. Open a pull request targeting `main`.
 
 Do not merge your own pull request unless explicitly instructed by the human project owner.
 
@@ -77,6 +81,9 @@ Do not:
 - modify repository branch protection
 - modify GitHub repository secrets
 - modify GitHub Actions permissions unless explicitly tasked
+- disable, skip, weaken, or edit tests or CI checks to make a failing platform pass
+- merge with required checks red, pending, cancelled, or skipped
+- bypass or weaken branch protection (including via admin-token capabilities)
 - replace major frameworks without approval
 - perform major dependency upgrades without approval
 - change databases or AI runtimes without approval
@@ -198,6 +205,12 @@ If a test fails:
 1. determine whether the implementation or test is wrong
 2. fix the underlying issue
 3. explain any changed behavior
+
+Contract tests are platform-independent: they assert invariants, not Linux or Windows
+implementation details. A behavior claimed for a platform needs a test that actually exercises
+that platform — native CI coverage or an explicitly platform-scoped test (a `sys.platform`
+branch inside the test or a platform-gated module). Never an unconditional Linux-shaped
+assertion.
 
 ## Scope
 
