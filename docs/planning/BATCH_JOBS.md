@@ -1330,11 +1330,143 @@ batch close, `--full` before the reviewer gate):
 - **Gates:** ruff + `ruff format --check` clean; mypy strict clean linux AND `--platform win32`;
   pytest **1007p/36sk** offline (971 + 36 new; skips unchanged); `scripts/validate` fast exit 0.
   Dev box Linux.
+
+### S7-04 — Pipeline service: attempts, retry, analyst correction
+- **Status:** DONE (2026-11-30).
+- **Scope delivered:** `classification/service.py` — `ClassificationService`
+  (`classify_artifact` / `correct` / `history`), stateless over `Database` +
+  `ModelRuntimeManager`. Guards run in §3.3 order (`_artifact_and_sections` 404 →
+  no-text → `_generation_provider` via structural `peek_status`: `ready`/`unhealthy`
+  proceed, anything else raises the new `ClassificationGuardError` — added to
+  `errors.py` with closed `CLASSIFICATION_GUARD_CODES`; `__init__` exports grown)
+  and persist NOTHING. Pipeline (§1.1/§3.7): monotonic wall cap
+  `CLASSIFICATION_SERVICE_WALL_CAP_S = 240` set at start; call timeout =
+  `min(CLASSIFICATION_CALL_TIMEOUT_S = 120, remaining)`; retry matrix — a
+  deterministic-validator rejection OR provider `schema_validation_failed`/
+  `invalid_output` is retried ONCE with the same input (both land
+  `failure_category='invalid_output'`, `validation_outcome='rejected'`); every
+  other code maps through the fixed table (`not_loaded` → `model_not_ready`;
+  unmapped code fails closed to `server_error`) and is never retried; an expired
+  wall records `request_timeout`, never retried. Persistence (§3.11): one
+  `BEGIN IMMEDIATE` transaction PER attempt (reject→retry = 2 rows), attempt =
+  `max+1` computed in-transaction (concurrent classifiers serialize; numbering
+  monotonic), success updates `artifact.classification`/`classification_source`
+  in the SAME transaction with §1.5's override rule re-read inside it (analyst
+  always wins; an AI rerun after a correction appends its row but never
+  overrides). Evidence = the VALIDATED `{quote, section_id}` pairs only (locator
+  never stored; resolved at read time via one batched query; a malformed stored
+  `evidence_json` fails closed to no-evidence on read). Rationale stored raw at
+  ≤500 chars else the validated strip. `history()` orders by `attempt DESC`
+  (D-024 no-clock-trust). Model identity is data-driven, never a concrete-class
+  branch: a `model_file` row under the provider descriptor's id ⇒ `local_model`
+  + weights sha256 digest; none ⇒ `external_endpoint` + NULL digest.
+  `classification/service.py` logs nothing — the rows are the audit (T-10).
+- **Key decisions / deviations:**
+  1. **`classified_at` not added.** Spec §3.11 mentions a "(new) `classified_at`"
+     artifact column; it does not exist in migration 0007's schema (and the task
+     froze the schema). The audit trail's per-attempt `created_at` is the
+     timestamp of record; the winner is derivable as the highest-`attempt`
+     succeeded row. Documented here rather than improvised.
+  2. **Guard race → no row:** if `manager.get("generation")` returns `None` right
+     after a passing `peek_status` (a concurrent stop/switch won the race), the
+     service raises `classification_model_not_ready` and persists nothing — no
+     valid `ai` row exists without the model identity `acs_model_fields` requires.
+  3. **Provider schema failures bucket as `rejected`** (`validation_outcome`), the
+     same §2.1 bucket as a deterministic rejection — the model DID produce output
+     and a validation gate rejected it.
+  4. **KNOWN INTERACTION (not fixed here — owner/architect question):**
+     `ExternalEndpointProvider.describe()` returns `context_tokens=0` (S7-03
+     test-pinned shape), so classification through an attached external endpoint
+     always records a `context_too_small` failed attempt. A real endpoint
+     integration needs a context_tokens source (S7-08's live tests will surface
+     it); the service behavior is honest fail-closed either way.
+- **Evidence:** commit `3bcc5e5`; 44 new tests in `tests/test_classification_service.py`
+  (fake `GenerationCapable` provider attached to the REAL manager via the S6-05
+  `attach` path — no monkeypatching of the pipeline, no children spawned):
+  TestSuccessPath 7 (row+artifact in one txn; local identity incl. digest +
+  prompt version; external-endpoint identity NULL digest; unknown ⇒ succeeded
+  with empty evidence `[]`; the call receives the fixed schema/system prompt and
+  the full 120 s timeout; rationale raw-at-bound else strip; `partial` + sections
+  proceeds), TestGuards 11 (5 no-text parametrizations incl. parsed-with-0-sections;
+  missing artifact; history/correction 404s; role-empty model-not-ready;
+  `unhealthy` STILL PROCEEDS §3.3; capture-race persists nothing), TestRetryMatrix
+  13 (double rejection ⇒ exactly 2 failed rows + untouched artifact;
+  reject-then-succeed; 6 runtime codes parametrized incl. `not_loaded`→
+  `model_not_ready` never retried; 2 retryable provider codes ⇒ 2 rows with one
+  retry; `request_timeout` never retried; unmapped code ⇒ `server_error`;
+  `context_too_small` with ZERO provider calls), TestWallCap 3 (spent cap ⇒
+  `request_timeout` row with 0 calls; rejected-then-capped ⇒ rejected row +
+  `request_timeout` row with exactly 1 call; call timeout shrinks to the
+  remaining wall), TestAnalystCorrection 5 (analyst row shape + artifact update;
+  correction allowed on unparseable artifacts; AI rerun after correction never
+  overrides; off-taxonomy label ValueError; overbound rationale ValueError),
+  TestHistoryAndEvidence 3 (newest-first + empty-for-clean; locator resolved on
+  read and never stored; malformed evidence fails closed), TestConcurrency 1
+  (barrier-synchronized concurrent classifications ⇒ monotonic attempts 1,2),
+  TestSanitization 1 (failure rows and logs carry no document text/filename).
+- **No new runtime dependencies**; PyInstaller forbidden/required lists untouched.
+- **Gates:** ruff + `ruff format --check` clean; mypy strict clean linux AND
+  `--platform win32`; pytest **1051p/36sk** offline (1007 + 44; skips unchanged);
+  `scripts/validate` fast exit 0. Dev box Linux.
+
+### S7-05 — Routes + Rust/TS shape sync (one commit)
+- **Status:** DONE (2026-11-30).
+- **Scope delivered:** `routes/classification.py` — `POST`/`PATCH`/`GET`
+  `/artifacts/{id}/classification`; guard map to the §3.8 fixed statuses/messages
+  (404 `artifact_not_found`, 409 `classification_no_text`, 409
+  `classification_model_not_ready`); `CorrectionRequest` (`extra="forbid"`) with
+  the two semantic checks raised IN the route (`classification_label_invalid`
+  422 with `fields=[{"field":"label","code":"invalid"}]`; `rationale_too_long`
+  422, no fields); canonical-UUID validation defined locally (the package has no
+  cross-route imports); POST/PATCH run off the event loop via
+  `run_in_threadpool` (a full model round trip / a write transaction that can
+  queue); GET history newest-first. Out-models `ClassificationEvidenceOut` /
+  `ClassificationAttemptOut` / `ClassificationHistoryOut` with the exact §3.10
+  keys. `ArtifactOut` + `classification` / `classification_source` (list + detail
+  routes); router registered in `app.py`. Rust (`service_api.rs`):
+  `ARTIFACT_CLASSIFY_TIMEOUT = 300 s` (doc-pinned ≥ the 240 s service wall cap +
+  slack); closed `CLASSIFICATION_LABELS` + `is_valid_classification_label` /
+  `is_valid_classification_rationale` + the `correction_request` body builder;
+  closed `deny_unknown_fields` snake_case structs `ClassificationEvidence` /
+  `ClassificationAttempt` / `ClassificationHistory`; **the `Artifact` struct
+  gained the two fields in the SAME commit** (the critical §4.1 coupling);
+  `classify_artifact` (POST, 300 s deadline), `correct_artifact_classification`
+  (PATCH) + `list_classification_history` (GET) on `HTTP_REQUEST_TIMEOUT`;
+  `lib.rs` 3 commands + registration. TS: `types.ts` (`ClassificationLabel`
+  7-union, `ClassificationEvidence`, `ClassificationAttempt`,
+  `ClassificationHistory`; `Artifact` + the 2 fields with §4.1's types);
+  `commands.ts` (`classifyArtifact` / `correctArtifactClassification` /
+  `listClassificationHistory`, camelCase invoke keys, `rationale ?? null`);
+  `evidence.test.tsx` `artifact()` factory gained the 2 fields (typecheck).
+- **Route semantics pinned by tests** (`tests/test_classification_routes.py`,
+  14 tests over TestClient + seeded DB + the fake provider): a completed attempt
+  (succeeded OR failed) answers 200 with the exact 18-key set asserted; guards
+  map 1:1 to the fixed codes/messages; a non-canonical or uppercase UUID is a
+  404; PATCH works regardless of parse status; label/rationale/boundaries; body
+  shape violations (extra field, missing label) use the GENERIC 422
+  `validation_failed` contract (§3.8 names only the two semantic checks —
+  deviation 2 below); history newest-first, empty-for-clean, 404; failed attempt
+  bodies carry no document text (T-10); unauthenticated POST → 401.
+- **Deviations:**
+  1. `classified_at` absent (see S7-04).
+  2. §3.8 covers five codes; body-SHAPE violations keep the existing generic
+     sanitized contract (`validation_failed`/`unknown_field`/`required`) — the
+     spec's table names semantic checks only.
+  3. `_canonical`/`_artifact_not_found` are local definitions mirroring
+     `artifacts.py` (identical texts), not imports — the routes package has no
+     cross-module import precedent.
+- **Gates:** ruff + `ruff format --check` clean; mypy strict clean linux AND
+  `--platform win32`; pytest **1065p/36sk** offline (1051 + 14; skips unchanged);
+  `cargo test --all-targets --all-features` **114p/8f** (+2 arg-validation tests
+  `correction_request_validates_and_builds` / `correction_request_rejects_bad_input`;
+  the 8 failures = `scripts/cargo-test-baseline.txt` byte-identical, diff-verified)
+  with `cargo fmt --check` + `cargo clippy -D warnings` clean; vitest **85/85**
+  (`typecheck:test` + eslint clean); `scripts/validate` fast exit 0. Dev box Linux.
 | S7-08 | Env-gated live integration + metrics runner (skips cleanly without model env; draft-only numbers) | S7-04+S7-07 |
 | S7-09 | **Owner-gated**: owner label verification → `verified:true` → metrics recorded with the mandatory honesty sentence ("Synthetic-only evaluation — not demonstrated real-world accuracy") | S7-08 |
 
-Baselines grow-only from: pytest 957p/36sk offline Linux, mypy/ruff clean linux+win32, cargo
-112p/8f documented set (never "fix"), vitest 85/85, Playwright 4/4.
+Baselines grow-only from: pytest 1065p/36sk offline Linux (S7-05 close), mypy/ruff clean linux+win32,
+cargo 114p/8f documented set (never "fix"), vitest 85/85, Playwright 4/4.
 
 ## Later sprints (milestone level only)
 
