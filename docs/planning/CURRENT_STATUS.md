@@ -5,16 +5,16 @@ documents describe plans or decisions; none of them track progress. Navigation:
 [MASTER_PLAN](MASTER_PLAN.md) · [BATCH_JOBS](BATCH_JOBS.md) · [EXECUTION_RULES](EXECUTION_RULES.md) ·
 [DECISION_LOG](DECISION_LOG.md)
 
-Last updated: 2026-11-30 (Sprint 6.1 SHIPPED @ `6106d6e` via PR #21 under branch protection Config A — first protected merge; docs pass merged `faef1ac` via PR #22; S6.1-09 concurrency hardening in flight).
+Last updated: 2026-11-30 (Sprint 7 KICKOFF — AI-2 resolved PD-028: classification = LLM via llama.cpp; Sprint 6.1 fully closed via PRs #21/#22/#23 incl. S6.1-09 `4dbd143`).
 
 ## Position
 
 | Item | Value |
 |---|---|
-| Current sprint | Sprint 6.1 SHIPPED 2026-11-30 (`6106d6e`, PR #21, §7 via the protected PR path). Sprint 7 NOT started — owner gate |
-| Active batch | All S6.1-01..08 done (`BATCH_JOBS.md` Sprint 6.1); AI-2 branch protection APPLIED (PD-027, Config A) |
-| Next action | Sprint 7 kickoff = the owner's gate (scope + AI-2 classification decision). Standing security item: rotate the PAT at sprint end (live value pasted in chat 2026-11-25) |
-| Baseline | `origin/main` @ `6106d6e` (Sprint 6.1 merge via PR #21; prior: Sprint 6 @ `cd5d569`) |
+| Current sprint | Sprint 7 — artifact classification (`docs/SPRINTS.md`; AI-2 = LLM via llama.cpp, PD-028, 7 binding owner requirements incl. evidence-based classification + explicit unknown outcome) |
+| Active batch | Kickoff docs committed; architect spec next, then batch breakdown recorded in `BATCH_JOBS.md` |
+| Next action | Architect spec → developer batches on this branch → reviewer gate → PR merge (Config A). Dataset protocol: coordinator drafts ~20–30 pre-labeled artifacts → OWNER verifies labels before acceptance criteria pin. Standing security item: rotate the PAT at sprint end (live value pasted in chat 2026-11-25) |
+| Baseline | `origin/main` @ `4dbd143` (S6.1-09 merge via PR #23; prior: Sprint 6.1 `6106d6e`, Sprint 6 `cd5d569`) |
 | Branch CI | Required check = `CI Gate` (branch protection Config A on `main` since 2026-11-30: strict + enforce_admins, no reviews — merges via PR only). Concurrency groups are event-scoped (push ≠ PR — S6.1-09) so a cancelled run can never poison the required check. Green evidence: branch runs 46324885085 + 46334223731; PR run 46346932787 (all 8 jobs); demo polarities 46325712198 red / 46326459178 + 46326997341 green |
 | Sprint 5 commits | Kickoff docs `b4451e8`; S5-01 `58a2fa1`, S5-02 `ceea877`, S5-03 `d62fff1`, S5-04 `d7c0ba8`, S5-05 `f163967`, S5-06 `5959a4c`, S5-07 `d97cd58`; review fix round `5934465`; merge `5925928`; CI fix-forwards `e1ff803`/`e55a1be` and `6945871`/`fd9d356` |
 | Open PRs | None (Sprint 6.1 = PR #21, merged) |
@@ -62,8 +62,9 @@ Last updated: 2026-11-30 (Sprint 6.1 SHIPPED @ `6106d6e` via PR #21 under branch
 | 4.5 Linux parser containment parity | Complete (merged to `main` 2026-11-17, PD-022) |
 | 5 Local model runtime | Complete (merged to `main` 2026-11-17, PD-025; manual UI acceptance run still operator-gated) |
 | 6 Hardware detection + model catalog/recommendations | Complete (merged to `main` 2026-11-23 @ `cd5d569`, §7, reviewer APPROVE; CI green 7/7 post-fix-forward-4; manual UI acceptance run still operator-gated) |
-| 6.1 Cross-platform validation + dev-infra hardening | In progress (owner-authorized 2026-11-25; `claude/sprint-6-1-validation-hardening`; S6.1-01 done, 02–08 ready) |
-| 7–16 | Not started (Sprint 7 = artifact classification, gated on owner decision AI-2) |
+| 6.1 Cross-platform validation + dev-infra hardening | Complete (PRs #21/#22/#23 merged 2026-11-30 under protection Config A, PD-027; S6.1-09 `4dbd143`) |
+| 7 Artifact classification | In progress (kickoff 2026-11-30, PD-028; `claude/sprint-7-artifact-classification`) |
+| 8–16 | Not started |
 
 ## Blockers and pending decisions
 
@@ -148,6 +149,7 @@ Last updated: 2026-11-30 (Sprint 6.1 SHIPPED @ `6106d6e` via PR #21 under branch
 
 ## Update log (newest first; keep to one line each)
 
+- 2026-11-30 — Sprint 7 kickoff on `claude/sprint-7-artifact-classification`: AI-2 resolved PD-028 (classification = LLM via llama.cpp, 7 binding requirements: accuracy-first for 32/288 GB VRAM targets, model-agnostic, evidence-based, explicit unknown, classification ≠ control assessment, deterministic taxonomy validation fail-closed, full audit record); test-set protocol = coordinator drafts ~20–30 pre-labeled artifacts, owner verifies before acceptance criteria pin; Sprint 6.1 final touch (S6.1-09 landed `4dbd143`, PR #23).
 - 2026-11-25 — Sprint 6.1 authorized by owner (cross-platform validation + dev-infra hardening, ff3/ff4 root causes); investigation complete (root cause: origin PAT lacks fine-grained PR-write + Administration categories → §7 merges bypass the PR path → only push:[main] CI ever fired; ci.yml has had PR triggers since S1-07); kickoff docs + architect spec done; Sprint 7 NOT started.
 - 2026-11-23 — Sprint 6 SHIPPED under §7: reviewer APPROVE, fix round `a746ba5` (N1–N4), merge `0bd56db`; CI's first Windows run of Sprint 6 found ONE Unix-biased test (no production bug) → fix-forward 4 `58e426c` → merge `cd5d569`, CI green 7/7. Post-merge CURRENT_STATUS update deferred to the Sprint 6.1 kickoff (this entry).
 - 2026-11-17 — Sprint 4.5 merged to `main` under standing owner instruction §7 (PD-022): PR creation 403 (PD-020 token state) → local `--no-ff` merge + push; local gates re-verified pre-merge on Linux (pytest 578 passed/7 skipped, ruff/format/mypy clean); CI on the main push watched post-merge.

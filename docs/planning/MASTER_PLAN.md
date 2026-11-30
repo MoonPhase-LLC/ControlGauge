@@ -7,7 +7,7 @@ Live status: [CURRENT_STATUS](CURRENT_STATUS.md). Executable work: [BATCH_JOBS](
 Rules: [EXECUTION_RULES](EXECUTION_RULES.md). Decisions: [DECISION_LOG](DECISION_LOG.md).
 
 State legend: **Done** (merged, evidence in repo) · **Pending** (next, detailed) · **Future**
-(milestone level only). States as of 2026-11-05.
+(milestone level only). States as of 2026-11-30.
 
 ## Phases and milestones
 
@@ -15,7 +15,7 @@ State legend: **Done** (merged, evidence in repo) · **Pending** (next, detailed
 |---|---|---|---|
 | A. Foundation | 0, 1 | Docs set approved; Tauri + FastAPI shape proven incl. packaged build | Sprint 0 **Done**; Sprint 1 built, S1-08 sign-off **Pending** |
 | B. Data & framework | 2, 3 | Persistent assessments; real NIST 800-53 Rev. 5 catalog browsable | Sprint 2 **Done**, Sprint 3 **In review** |
-| C. Evidence & AI substrate | 4, 5, 6, 7 | Safe ingestion with parser containment; local model runtime; classification | **Future** |
+| C. Evidence & AI substrate | 4, 5, 6, 7 | Safe ingestion with parser containment; local model runtime; classification | Sprints 4–6 **Done**; Sprint 7 **Pending** |
 | D. Core analysis | 8, 9, 10 | Evidence→control mapping with provenance; human review workflow | **Future** |
 | E. Insight | 11, 12 | Knowledge graph; coverage signals and gap analysis | **Future** |
 | F. Assurance & release | 13, 14, 15, 16 | Security hardening; evaluation harness; reporting; V0.1 release | **Future** |
@@ -35,7 +35,7 @@ information lives.
 | 5 | Local model runtime | 1 | Done (merged 2026-11-17, §7, PD-025) | `MODEL_RUNTIME.md`, D-011, D-017, D-023 |
 | 6 | Hardware detection + model recommendations | 5 | Done (merged 2026-11-23, §7, PD-026) | `MODEL_RUNTIME.md`, OQ P-3, S-4 |
 | 6.1 | Cross-platform validation + dev-infra hardening | 6 | Done (merged 2026-11-30, PR #21, §7 via protected PR path, PD-027) | Owner-issued scope; `BATCH_JOBS.md` S6.1-*, `docs/CI.md`, branch protection Config A |
-| 7 | Artifact classification | 4, 5 | Future | `AI_PIPELINE.md` §4, OQ AI-2 |
+| 7 | Artifact classification | 4, 5 | Pending (kickoff 2026-11-30, PD-028; `claude/sprint-7-artifact-classification`) | `AI_PIPELINE.md` §4, AI-2 resolved (PD-028) |
 | 8 | Evidence-to-control mapping | 3, 4, 5, 7 | Future | `AI_PIPELINE.md`, D-012..D-014, D-019..D-025 |
 | 9 | Policy-to-control mapping | 8 | Future | D-004, OQ C-1 |
 | 10 | Analyst review system | 8 | Future | `USER_FLOWS.md` §8, D-005, D-024, OQ U-3, U-4 |
@@ -75,7 +75,7 @@ Source: `docs/OPEN_QUESTIONS.md` (unchanged by Continuum).
 | NIST source + licensing | Sprint 3 | C-3 |
 | Limits + containment mechanism | Sprint 4 | Resolved (PD-016, D-027) |
 | Model catalog + sources | Sprints 5–6 | P-3, S-4 |
-| Classification method | Sprint 7 | AI-2 |
+| Classification method | Sprint 7 | Resolved (PD-028) |
 | Retrieval tuning, eval method | Sprints 8, 14 | AI-1, AI-3 |
 | Review UX | Sprint 10 | U-3, U-4 |
 | Graph library/targets | Sprint 11 | U-5 |

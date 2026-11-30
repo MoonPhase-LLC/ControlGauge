@@ -1185,6 +1185,21 @@ was pasted in chat 2026-11-25).
   green; `mergeable_state: clean` before merge.
 - **Depends:** PR #21 + PR #22 (protection live). Exercises the going-forward rule: diagnose, never bypass.
 
+## Sprint 7 — Artifact Classification
+
+**Status:** Kickoff 2026-11-30 (PD-028). Method = LLM via llama.cpp, per the owner's seven binding
+requirements (accuracy-first for the 32/288 GB VRAM targets; model-agnostic; evidence-based with
+cited document content; explicit unknown/needs-review outcome; strict separation from NIST 800-53
+control assessment; deterministic taxonomy validation rejecting malformed output fail-closed; audit
+record of model, result, evidence, validation outcome). Test-set protocol: coordinator drafts
+~20–30 pre-labeled artifacts (realistic, ambiguous, misleading filenames, incomplete, expected-
+`unknown`; synthetic/sanitized only) with per-artifact rationale; the OWNER verifies and corrects
+labels before acceptance criteria are established; synthetic-only results are never reported as
+demonstrated real-world accuracy.
+
+**Batches:** pending the architect spec (this section is updated with the S7-NN breakdown before
+implementation starts, per PD-002).
+
 ## Later sprints (milestone level only)
 
 Detailed batches are created at the start of each sprint (PD-002). Do not pre-plan beyond this.
