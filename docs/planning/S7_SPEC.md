@@ -385,6 +385,17 @@ effective_budget = max(0, min(24_000, (context_tokens - 1_024) * 4))
 if effective_budget == 0 → ClassificationError('context_too_small')   # absurdly small context
 ```
 
+> **Addendum (coordinator adjudication 2026-11-30, "Fix-0"):** a
+> `context_tokens <= 0` report means "unknown" — `ExternalEndpointProvider.describe()`
+> intentionally reports 0 (S6 endpoints do not report a context window) — and takes
+> `CLASSIFICATION_DEFAULT_CONTEXT_TOKENS = 8_192` (conservative default ≈ smallest
+> plausible generation context; (8192−1024)×4 = 28 672 chars → clamped at the 24 000-char
+> budget ⇒ the full default budget) instead of refusing. Supervised children (real
+> context reported) keep exact adaptation. The unknown context is an assumption, not a
+> measurement: a genuinely tiny endpoint model may fail at request time, which surfaces
+> as a mapped failure category on a failed attempt row (fail closed) — never a silent
+> truncation.
+
 Selection (pure function, no RNG, deterministic for a given section list — unit-pinned):
 1. Per-section head-cap at `CLASSIFICATION_SECTION_CHAR_CAP`.
 2. If capped total ≤ budget → include every section.

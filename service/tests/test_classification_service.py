@@ -360,6 +360,27 @@ class TestSuccessPath:
         assert record.model_display_name == "External Endpoint"
         assert record.model_digest is None
 
+    def test_external_endpoint_with_unknown_context_still_classifies(
+        self, env: SimpleNamespace
+    ) -> None:
+        """Fix-0 (coordinator adjudication 2026-11-30): endpoints report
+        `context_tokens=0` = "unknown" (`ExternalEndpointProvider.describe`
+        docstring). The pipeline must assume the conservative default
+        budget and PROCEED (PD-028 #2) — never dead-end into a permanent
+        `context_too_small` failed row."""
+        _seed_standard(env.database, with_model_file=False)
+        provider = _FakeGenerationProvider(model_id="ext-model", context_tokens=0)
+        _attach(env, provider)
+        provider.enqueue(_good_output())
+
+        record = env.service.classify_artifact("art-1")
+
+        assert record.outcome == "succeeded"
+        assert record.label == "policy"
+        assert record.failure_category is None
+        assert record.input_chars == len(_DOC_TEXT)
+        assert len(provider.calls) == 1
+
     def test_unknown_label_succeeds_with_empty_evidence(self, env: SimpleNamespace) -> None:
         _seed_standard(env.database)
         provider = _FakeGenerationProvider()

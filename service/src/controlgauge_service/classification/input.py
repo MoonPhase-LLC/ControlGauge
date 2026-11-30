@@ -15,6 +15,7 @@ from .errors import ClassificationError
 
 __all__ = [
     "CLASSIFICATION_CHARS_PER_TOKEN",
+    "CLASSIFICATION_DEFAULT_CONTEXT_TOKENS",
     "CLASSIFICATION_INPUT_CHAR_BUDGET",
     "CLASSIFICATION_RESERVED_TOKENS",
     "CLASSIFICATION_SECTION_CHAR_CAP",
@@ -30,6 +31,21 @@ CLASSIFICATION_SECTION_CHAR_CAP = 4_000
 #: Instructions + output headroom, reserved from the model's context.
 CLASSIFICATION_RESERVED_TOKENS = 1_024
 CLASSIFICATION_CHARS_PER_TOKEN = 4
+
+#: Conservative stand-in context for providers that do not report one
+#: (coordinator adjudication 2026-11-30, "Fix-0"). S6 external endpoints
+#: report ``context_tokens=0`` to mean "unknown" — they do not probe the
+#: remote server's identity beyond the capability call — and the budget
+#: math below would turn that 0 into a permanent ``context_too_small``
+#: dead end, contradicting PD-028 #2 (classification stays model-agnostic
+#: including attached external endpoints). 8 192 is the smallest plausible
+#: generation context, so the derived budget ``(8192 − 1024) × 4 = 28 672``
+#: chars clamps at the 24 000-char ceiling ⇒ the full default budget.
+#: This is an ASSUMPTION, not a measurement: a genuinely tiny endpoint
+#: model may be unable to carry the assembled input and fail at request
+#: time — which surfaces honestly as a mapped failure category on a
+#: failed attempt row (fail closed), never as a silent truncation.
+CLASSIFICATION_DEFAULT_CONTEXT_TOKENS = 8_192
 
 
 @dataclass(frozen=True)
@@ -75,9 +91,16 @@ def assemble_classification_input(
     up to ~⅓ of the budget and Phase B walks the rest with an even stride
     (so the document's middle and end are always represented) until the
     budget is exhausted. Raises `ClassificationError('context_too_small')`
-    when the model's context cannot even carry the reserved instructions.
+    when a REPORTED context cannot even carry the reserved instructions.
+
+    A non-positive context means "unknown" (S6 external endpoints report
+    0 — see `CLASSIFICATION_DEFAULT_CONTEXT_TOKENS`): the conservative
+    default is assumed instead of dead-ending the pipeline. A positive
+    context is a measurement and keeps the exact adaptation.
     """
-    budget = _effective_budget(context_tokens)
+    budget = _effective_budget(
+        context_tokens if context_tokens > 0 else CLASSIFICATION_DEFAULT_CONTEXT_TOKENS
+    )
     if budget == 0:
         raise ClassificationError("context_too_small")
 

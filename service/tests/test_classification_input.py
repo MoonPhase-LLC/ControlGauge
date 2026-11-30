@@ -4,6 +4,11 @@ Golden budget math is pinned exactly (10×4000-char sections at an 8192-
 token context select s0,s1,s2,s4,s6,s8 = 24000 chars), the tiny-context
 refusal, the per-section head-cap, the no-RNG determinism, and the
 empty-section skip. Pure functions — no DB, no provider.
+
+Fix-0 (coordinator adjudication 2026-11-30): a non-positive context
+means "unknown" (S6 external endpoints report 0) and takes the
+conservative default budget instead of refusing — the refusal is
+reserved for a REPORTED context that cannot carry the instructions.
 """
 
 from __future__ import annotations
@@ -12,6 +17,7 @@ import pytest
 
 from controlgauge_service.classification.errors import ClassificationError
 from controlgauge_service.classification.input import (
+    CLASSIFICATION_DEFAULT_CONTEXT_TOKENS,
     CLASSIFICATION_INPUT_CHAR_BUDGET,
     CLASSIFICATION_SECTION_CHAR_CAP,
     assemble_classification_input,
@@ -55,13 +61,50 @@ def test_golden_tiny_context_single_chunk() -> None:
     assert len(assembled.chunks[0].text) == 304
 
 
-@pytest.mark.parametrize("context_tokens", [1_024, 900, 0])
+@pytest.mark.parametrize("context_tokens", [1_024, 900, 1])
 def test_absurdly_small_context_is_refused(context_tokens: int) -> None:
+    """A REPORTED context that cannot even carry the reserved instructions
+    is refused. 1 is the smallest positive report — still refused; 0 and
+    negatives are "unknown", never refused (see Fix-0 below)."""
     with pytest.raises(ClassificationError) as excinfo:
         assemble_classification_input(
             _sections(3, 100), "report.txt", context_tokens=context_tokens
         )
     assert excinfo.value.category == "context_too_small"
+
+
+@pytest.mark.parametrize("context_tokens", [0, -1, -100_000])
+def test_unknown_context_uses_the_full_default_budget(context_tokens: int) -> None:
+    """Fix-0 (coordinator adjudication 2026-11-30): S6 external endpoints
+    report `context_tokens=0` meaning "unknown". That must NOT dead-end
+    into `context_too_small` (PD-028 #2): the conservative default context
+    applies instead, and (8192−1024)×4 = 28 672 chars clamps at the
+    24 000-char budget — i.e. the full default budget."""
+    assembled = assemble_classification_input(
+        _sections(4, 1_000), "a.txt", context_tokens=context_tokens
+    )
+    assert [chunk.section_id for chunk in assembled.chunks] == ["s0", "s1", "s2", "s3"]
+    assert assembled.total_chars == 4_000
+
+
+def test_unknown_context_assembles_exactly_like_the_default_context() -> None:
+    """The unknown-context path is the default-context path, byte for
+    byte (same spread selection at the same assumed 8 192 tokens)."""
+    sections = _sections(10, 4_000)
+    unknown = assemble_classification_input(sections, "report.txt", context_tokens=0)
+    assumed = assemble_classification_input(
+        sections, "report.txt", context_tokens=CLASSIFICATION_DEFAULT_CONTEXT_TOKENS
+    )
+    assert unknown == assumed
+    assert unknown.total_chars == CLASSIFICATION_INPUT_CHAR_BUDGET
+
+
+def test_default_context_constant_is_pinned() -> None:
+    """The assumed context is 8 192 tokens: the smallest plausible
+    generation context (Fix-0's conservatism is load-bearing — a smaller
+    assumption would silently shrink every endpoint classification's
+    input)."""
+    assert CLASSIFICATION_DEFAULT_CONTEXT_TOKENS == 8_192
 
 
 def test_everything_fitting_the_budget_is_included_whole() -> None:
