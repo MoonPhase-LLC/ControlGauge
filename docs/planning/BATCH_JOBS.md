@@ -1071,22 +1071,96 @@ unmetered (no Actions-quota concern).
     CI Gate verdict (fixed `9c52e17`).
 
 ### S6.1-08 — Reviewer + security-reviewer gate, AI-2 package, completion report
-- **Status:** Ready.
-- **Scope:** reviewer re-runs all gates independently at HEAD (never trusts batch entries);
-  security reviewer checks: `contents: read` + `persist-credentials: false` posture intact,
-  no `pull_request_target`, no secrets, gate not gameable, branch-protection JSON reviewed
-  line-by-line, demo branch deleted. AI-2 package prepared verbatim:
-  `branch-protection.json` (required_status_checks `["CI Gate"]` + strict, enforce_admins,
-  no force-push/deletions, conversation resolution; NO review-count requirement — Config A
-  recommended since agents PR with the owner's own PAT and self-approval is impossible;
-  Config B offered) + the four curl commands + the PAT category list (Administration RW,
-  Pull requests RW, Actions RW, Workflows RW, Contents held). §12 completion report:
-  PASS/FAIL/BLOCKED per criterion, every claim citing SHA + environment + run ID.
-  Expected BLOCKED items: protection application + agent PR creation (owner token
-  categories) and the §10 "blocks merge" proof if Q-1 is unanswered.
-- **Validation:** all gates re-run at HEAD; report persisted to the planning docs.
-- **Depends:** all above. **Sprint 7 is NOT started** — AI-2 decision (classification
-  method) remains the owner's gate.
+- **Status:** Gates DONE 2026-11-29 @ branch HEAD `2eb7a97` (code state `9c52e17` + demo-evidence
+  docs commit). Both verdicts **APPROVE**. AI-2 application **BLOCKED pending owner go**.
+  **Sprint 7 is NOT started** — AI-2 decision remains the owner's gate.
+
+#### §12 Completion report — Sprint 6.1 success criteria (owner scope 2026-11-25)
+
+PASS/FAIL/BLOCKED per criterion; every claim cites SHA + environment + run ID.
+
+| # | Criterion | Verdict | Evidence |
+|---|---|---|---|
+| 1 | Pre-merge CI validation (branch pushes run CI) | **PASS** | `eb625ea` (push `claude/**` + per-branch concurrency) + fixes `be7d9b2`/`9c52e17`. Branch runs: 46323779419 (startup failure caught — invented GHA function), 46324093545 (gate inversion caught), 46324885085 all green. Demo: 46325712198 / 46326459178 / 46326997341 |
+| 2 | Single stable required check (`CI Gate`) | **PASS** | `ci.yml` ci-gate job, `name: CI Gate` byte-stable, `if: always()`, skipped/cancelled ≠ passed (case pattern). Both polarities proven LIVE: green tree → PASS (46324885085), broken tree → FAIL (`MANDATORY JOB NOT SUCCESSFUL: python=failure`, 46325712198) |
+| 3 | Platform-independent regression tests | **PASS** | `1b7f548`+`8d750bd`: seams `detect_hardware(*, platform_key=None)` + `build_child_env(*, environ=None)`, 21 both-backend tests (counter-proven wrong-backend invocation; no global `sys.platform` patching). D-028 check: green Windows run collected 989 → 953p/36sk = 932+21; Linux 957p/36sk — the 21 pass natively on BOTH OSes (run 46324885085) |
+| 4 | Unified local validate command | **PASS** | `84bb449` `scripts/validate` (fast/full, exit 0/1/2, `[win32 SIMULATED]` honesty labels). Reviewer re-ran at `2eb7a97`: fast exit 0 (957p/36sk offline, seam 30, Vitest 85/85, mypy strict + win32, ruff, uv lock, eslint, tsc); `--full` exit 0 (cargo fmt/clippy clean, cargo 112p/8f baseline exact-match live, app build ok, Playwright 4/4); env-gated live **4/4** with DEV_MODELS §7 vars + `CONTROLGAUGE_TEST_ALLOW_DOWNLOAD=1` → suite 986p/7sk |
+| 5 | Cargo-baseline honesty | **PASS** | `scripts/cargo-test-baseline.txt` machine-readable 8 names (all `supervisor::tests`, taskkill/tasklist class — never "fix"). Reviewer negative-tested all 5 compare paths via the `CONTROLGAUGE_CARGO_BASELINE` hook: exact→0, new-failure→1+diff, stale→0+warning, empty-extract→hard-fail, unreadable→2 |
+| 6 | CI fallback ladder | **PASS** | `84bb449` docs/CI.md: hosted→self-hosted→VM→simulation-preliminary-only; Wine/WSL/Docker ≠ native; no native Windows ⇒ gate BLOCKED, reported never faked. §2's 8 check-run names byte-match the live API job listing |
+| 7 | Governance updates | **PASS** | `4a291f7`: 12/12 rules grep-verified at insertion points (CLAUDE.md ×5, AGENT_INSTRUCTIONS ×2, EXECUTION_RULES ×5) + MASTER_PLAN 6.1 row |
+| 8 | Demonstration (§10 prevention proof) | **PASS** (merge-block caveat BLOCKED) | S6.1-07 above: Unix-biased plant passed every LOCAL Linux gate, caught RED pre-merge by the branch CI channel (46325712198), sanctioned fix green (46326459178), re-run proof (46326997341). Mechanical "red gate blocks merge" = **BLOCKED pending AI-2**, recorded honestly, never simulated |
+| 9 | Reviewer + security gate | **PASS** | Both APPROVE 2026-11-29 — findings and dispositions below |
+| 10 | AI-2 package prepared | **PASS** (package) / application **BLOCKED** | Package below; application = `PUT /branches/main/protection` on owner's explicit go |
+| 11 | Agent PR creation unblocked | **BLOCKED** | Root cause resolved — PAT categories granted 2026-11-29, verified by real pushes (not dry-run). PR-path merges start once protection is applied (AI-2); until then §7 direct merges continue |
+
+#### Gate findings and dispositions (all non-blocking)
+
+Reviewer gate (APPROVE): N1 docs/CI.md "Five of the seven" stable names → **fixed to
+"Four" in this doc pass** (python matrix expands to 3). N2 CURRENT_STATUS position stale →
+**fixed in this doc pass**. N3 sourcing `scripts/validate` resets `ROOT=""` (hook users
+must re-set `ROOT`/`CONTROLGAUGE_CARGO_BASELINE` after sourcing) → deferred: optional
+half-sentence in docs/CI.md §5 next time `scripts/validate` is touched.
+
+Security gate (APPROVE, 0 blocking / 6 non-blocking): (1) "no secrets" holds for `ci.yml`
+only — `claude.yml`/`claude-code-review.yml` reference `secrets.CLAUDE_CODE_OAUTH_TOKEN`,
+pre-existing and byte-unchanged vs `main`, standard Anthropic template, accepted risk;
+(2) `persist-credentials: false` covers ci.yml's 5 checkouts — claude*.yml's 2 checkouts
+are a pre-existing gap, optional hardening in a later housekeeping batch; (3) **a branch
+can mint its own green "CI Gate"** (required checks match by NAME on the head SHA and
+push/PR runs execute the workflow file as it exists on the branch; Config A has no review
+barrier; the admin PAT that applies protection can also delete it) — inherent GitHub
+limitation, unfixable by config; **compensating control adopted as a §7 rule: the human
+merge actor diffs `git diff main...PR -- .github/ scripts/validate` before EVERY merge**
+(rule added to docs/CI.md §3 in this doc pass); (4) gate `needs:` exhaustiveness is manual
+→ rule "new mandatory job ⇒ must join ci-gate `needs:`" added to docs/CI.md §3 in this
+doc pass; (5) `branch-protection.json` must be extracted to a real file before
+`curl -d @` (lives in the package below); (6) no tampering detection on the protection
+config — repo audit-log alerting / push protection / secret scanning are **owner-optional**
+settings alongside AI-2.
+
+#### AI-2 package (application awaits owner's explicit go)
+
+Owner-visible effect: once applied, direct pushes to `main` are refused for everyone
+(admins included) — merges go through PRs with `CI Gate` green. §7's `--no-ff` merge
+commits stay legal (`required_linear_history: false`); the merge moves from "push to
+main" to "merge a PR". Escape hatch: `DELETE /branches/main/protection` re-enables
+direct pushes (documented; also the rogue-actor path — see security finding 3).
+
+`branch-protection.json` (Config A — no review-count requirement; Config B = 1 review
+offered as alternative, but the owner cannot self-approve PRs opened with their own PAT,
+Q-2 — Config A recommended):
+
+```json
+{
+  "required_status_checks": { "strict": true, "contexts": ["CI Gate"] },
+  "enforce_admins": true,
+  "required_pull_request_reviews": null,
+  "restrictions": null,
+  "required_linear_history": false,
+  "allow_force_pushes": false,
+  "allow_deletions": false,
+  "required_conversation_resolution": true
+}
+```
+
+Rationale: `contexts: ["CI Gate"]` = the ONE stable aggregator name (matrix names
+churn-fragile); `strict: true` = branches up to date before merge; `enforce_admins: true`
+= the real anti-bypass (agents push with the owner's admin PAT); `reviews: null` =
+Config A per Q-2; `required_linear_history: false` = §7 `--no-ff` merges; force-push/
+deletions false + conversation resolution true = tamper resistance.
+
+Application sequence (modern unified endpoint replaces the spec's legacy "four curl
+commands" per-aspect endpoints — discrepancy flagged to the security reviewer, signed
+off): (1) `PUT /repos/MoonPhase-LLC/ControlGauge/branches/main/protection -d @branch-protection.json`;
+(2) `GET` same path → verify readback; (3) `GET .../protection/required_status_checks` →
+verify `CI Gate` round-trips; (4) `DELETE` same path = owner escape hatch. PAT categories
+granted 2026-11-29: Administration RW · Pull requests RW · Actions RW · Workflows RW ·
+Contents RW (held). Standing security item: **rotate the PAT at sprint end** (live value
+was pasted in chat 2026-11-25).
+
+- **Validation:** both gates re-run everything independently at HEAD `2eb7a97` and
+  re-verified run IDs/demo evidence via the GitHub API + job logs; report persisted here.
+- **Depends:** all above.
 
 ## Later sprints (milestone level only)
 

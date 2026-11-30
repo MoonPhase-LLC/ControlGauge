@@ -5,16 +5,17 @@ documents describe plans or decisions; none of them track progress. Navigation:
 [MASTER_PLAN](MASTER_PLAN.md) · [BATCH_JOBS](BATCH_JOBS.md) · [EXECUTION_RULES](EXECUTION_RULES.md) ·
 [DECISION_LOG](DECISION_LOG.md)
 
-Last updated: 2026-11-25 (Sprint 6 shipped @ `cd5d569`; owner authorized Sprint 6.1 — cross-platform validation & dev-infra hardening).
+Last updated: 2026-11-29 (Sprint 6.1 implemented S6.1-01..08 on `claude/sprint-6-1-validation-hardening`; both gates APPROVE; branch fully green; AI-2 application awaits owner go).
 
 ## Position
 
 | Item | Value |
 |---|---|
 | Current sprint | Sprint 6.1 (cross-platform validation and development infrastructure hardening) — owner-issued scope 2026-11-25, authorized through implementation + §7 merge; NOT Sprint 7 |
-| Active batch | S6.1-01 kickoff docs implemented; S6.1-02..S6.1-08 ready (see `BATCH_JOBS.md` Sprint 6.1) |
-| Next action | S6.1-02 CI workflow hardening (branch-push triggers + CI Gate) → S6.1-03 dispatch seams + parameterized cross-platform tests → audit (04) → validate command (05) → governance (06) → demonstration (07) → reviewer + security gate (08); branch-protection application + agent PR creation stay BLOCKED pending owner PAT category grants (AI-2 package) |
+| Active batch | S6.1-01..07 implemented + demonstrated (see `BATCH_JOBS.md` Sprint 6.1); S6.1-08 gates DONE (reviewer + security both APPROVE 2026-11-29, §12 report in BATCH_JOBS) — only AI-2 application remains |
+| Next action | Owner go on AI-2 branch protection (`PUT /branches/main/protection`, package in BATCH_JOBS S6.1-08) → §7 merge of the sprint branch via PR path → Sprint 7 kickoff is a separate owner gate. PAT rotation at sprint end (standing item) |
 | Baseline | `origin/main` @ `cd5d569` (Sprint 6 merge `0bd56db` + Windows fix-forward 4 `58e426c`/`cd5d569`; §7) |
+| Branch CI | Branch-push CI live since `eb625ea` (+ fixes `be7d9b2`/`9c52e17`); branch HEAD fully green (run 46324885085); S6.1-07 demo proved both gate polarities live (46325712198 red / 46326459178 green / 46326997341 green) |
 | Sprint 5 commits | Kickoff docs `b4451e8`; S5-01 `58a2fa1`, S5-02 `ceea877`, S5-03 `d62fff1`, S5-04 `d7c0ba8`, S5-05 `f163967`, S5-06 `5959a4c`, S5-07 `d97cd58`; review fix round `5934465`; merge `5925928`; CI fix-forwards `e1ff803`/`e55a1be` and `6945871`/`fd9d356` |
 | Open PRs | None |
 

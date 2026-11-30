@@ -67,7 +67,7 @@ it as a known flake if it recurs.
 
 ## 3. Why `CI Gate` is the sole required check
 
-Required status checks match by **exact check-run display name**. Five of
+Required status checks match by **exact check-run display name**. Four of
 the seven functional jobs have stable names — but the `python` matrix
 expands to three (`Service (Python 3.11, ubuntu-latest)`, …), and any matrix
 edit (a new Python version, a renamed OS) churns those names. Branch
@@ -81,6 +81,21 @@ even when an upstream job failed, was cancelled, or was skipped, and it
 fails on anything that is not exactly `success` (a cancelled or skipped
 mandatory job can never look green). It is purely additive: check-runs 1–7
 are unchanged.
+
+Two maintenance rules keep the gate honest (S6.1-08 security review):
+
+- **New mandatory job ⇒ must join `ci-gate`'s `needs:`.** The gate can only
+  aggregate jobs it waits for; a future job left out of `needs:` runs ungated
+  while `CI Gate` still goes green.
+- **Residual risk the config cannot fix:** required checks match by NAME on the
+  head SHA, and push/PR runs execute the workflow file **as it exists on the
+  branch** — so a PR that rewrites `ci.yml` (gate → `exit 0`) or adds a
+  same-named `CI Gate` job can mint its own passing check, and the admin PAT
+  that applies protection can also delete it. Against *accidental* bypass the
+  gate is sound; against an adversarial holder of the owner PAT nothing in this
+  topology holds. Compensating control: the human §7 merge actor diffs
+  `git diff main...PR -- .github/ scripts/validate` before EVERY merge and
+  refuses workflow/gate changes that were not part of a reviewed batch.
 
 ## 4. Local validation: `scripts/validate`
 
