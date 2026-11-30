@@ -1,12 +1,22 @@
-"""Sprint 7 artifact classification — domain core (S7_SPEC §3).
+"""Sprint 7 artifact classification (S7_SPEC §3).
 
-Pure functions and fixed contracts only: the closed taxonomy and its
-prompt definitions, bounded deterministic input assembly, the prompt
-template, the response JSON schema, and the rules V1–V5 validator. The
-pipeline service (`ClassificationService`) and the API routes arrive with
-S7-04/S7-05 and join these exports then.
+The closed taxonomy and its prompt definitions, bounded deterministic
+input assembly, the prompt template, the response JSON schema, the rules
+V1–V5 validator, and the pipeline service with its attempt records. The
+API routes (`routes/classification.py`) arrive with S7-05.
 """
 
-from .errors import ClassificationError
+from .errors import ClassificationError, ClassificationGuardError
+from .service import (
+    ClassificationAttemptRecord,
+    ClassificationEvidence,
+    ClassificationService,
+)
 
-__all__ = ["ClassificationError"]
+__all__ = [
+    "ClassificationAttemptRecord",
+    "ClassificationError",
+    "ClassificationEvidence",
+    "ClassificationGuardError",
+    "ClassificationService",
+]
