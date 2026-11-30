@@ -1220,6 +1220,116 @@ batch close, `--full` before the reviewer gate):
 | S7-05 | Routes + `ArtifactOut` extension + Rust commands/deadlines + TS types — service/Rust/TS shape sync in ONE commit (`deny_unknown_fields` makes drift a hard break) | S7-04 |
 | S7-06 | UI in EvidencePanel: badges/states, evidence quotes (inert text), correction form, history, UI batch loop; compliance-separation caption | S7-05 |
 | S7-07 | Evaluation dataset draft: repo-root `evaluation/classification/` (outside source-guard trees), 24 synthetic artifacts + strict manifest (`verified:false`) + loader tests | S7-03 |
+
+### S7-01 — Sprint 7 docs contracts
+- **Status:** DONE (2026-11-30).
+- **Scope delivered:** `AI_PIPELINE.md` §4 method-decision paragraph (classification = LLM via
+  llama.cpp per PD-028; does NOT ride the AnalysisRun machinery — that stays the §6 mapping-eval
+  contract) + §11 classification-vocabulary paragraph (unclassified / `unknown` / failed kept
+  strictly apart; `unknown` is a succeeded outcome, never an error); `DATABASE.md` §11 folded-items
+  pointer (N2 endpoint-dup UNIQUE index + N4 `catalog_model_id` CHECK, folded into migration 0007
+  per the coordinator directive) + new §12 placeholder for migration 0007.
+- **Evidence:** commit `16f354e` on `claude/sprint-7-artifact-classification`; docs-only change.
+- **Gates:** `scripts/validate` fast exit 0 (pytest **957p/36sk** offline, vitest 85/85, mypy
+  strict clean linux + `--platform win32`, ruff clean). Dev box Linux.
+
+### S7-02 — Migration 0007 + ORM + schema tests (fold N2 + N4)
+- **Status:** DONE (2026-11-30).
+- **Scope delivered:** `ARTIFACT_TAXONOMY` single-source tuple (after `ARTIFACT_FORMATS`);
+  `Artifact` CHECKs `classification_known` + `classification_pairing`; `ModelSource` CHECK
+  `catalog_model_id_shape` (≤100 + `GLOB '[a-z0-9][a-z0-9.-]*'`); `ExternalEndpoint` UNIQUE
+  index; `ArtifactClassification` ORM (18 columns, named CHECKs: source/outcome/label-pairing/
+  failure-pairing/model-fields/validation/attempt/input-chars/evidence-bounded domains, UNIQUE
+  (artifact_id, attempt)); migration `0007_artifact_classification` (`down_revision =
+  "0006_model_registry"`): three fail-closed pre-checks (counts, never values, before any DDL),
+  `_recreate_artifact` via the **temp-park recipe** (park `artifact_section` rows in a TEMP
+  table → build the new table under a spare name → copy → drop original → rename into place →
+  recreate the two global-name indexes + `trg_artifact_identity_fixed` verbatim → restore parked
+  rows; probed on sqlite 3.45.1: a plain rename rewrites the child FK to follow the renamed
+  table, stranding it — `PRAGMA foreign_keys`/`defer_foreign_keys`/`legacy_alter_table` are all
+  no-ops inside the migration transaction), `_recreate_model_source` (0006 rename-aside pattern),
+  exact-inverse downgrade; `alembic check` clean at head (also after re-open through
+  `initialize_database`).
+- **Evidence:** commit `60d0a77`; `test_migration_0007.py` (8 tests): upgrade preserves artifact
+  + parked sections verbatim, `foreign_key_check`/`integrity_check` clean, identity trigger
+  fires (non-identity columns stay editable), all new CHECK domains refuse bad values (bad
+  classification, pairing both ways, source/outcome/label/failure/validation domains, ai-vs-
+  analyst model-field sets, duplicate (artifact_id, attempt), duplicate endpoint registration,
+  four bad `catalog_model_id` shapes incl. uppercase/leading-dash/>100, evidence >64k, attempt 0,
+  input_chars −1), documented shapes accepted (ai success + ai failure + analyst correction +
+  trailing-dash catalog id), downgrade restores 0006 laxity **without deleting classification
+  values** (they ride the rebuild verbatim), 4 fail-closed pre-check refusals leave the revision
+  at 0006 with seeded rows untouched; `test_schema.py` Sprint 7 section (6 tests): column/
+  nullability map, UNIQUE index + constraint presence, artifact pairing CHECKs, classification
+  CHECK domains, analyst row round-trip, closed-vocabulary pin (exactly seven values).
+- **Deviations from the spec (documented):**
+  1. **§2.3's UNIQUE index widened to the duplicate rule's full scope** — implemented as
+     `uq_external_endpoint_backend_base_url_capabilities (backend, base_url, capabilities)`, not
+     the sketched `uq_external_endpoint_base_url (base_url)`: the application-level 409 pre-probe
+     that §2.3 itself says "stays" is triple-scoped, and the shipped S6 contract
+     (`test_register_duplicate_conflict`: "a different capability set is a different
+     registration", 201) allows one registration per capability set per server — a base_url-only
+     index would outlaw legal registrations and turn them into DB errors. A backstop must match
+     its rule's scope; the pre-check, migration DDL, ORM and tests all use the triple.
+     `DATABASE.md` §12 updated when S7-02 landed (its placeholder said "finalized when S7-02
+     lands"). Full-suite run surfaced the collision; behavior of the shipped endpoint routes is
+     unchanged.
+  2. ORM declares the unique index as an explicit named `Index`, not column `unique=True`
+     (probed: `unique=True` makes `alembic check` report remove_index + add_constraint).
+  3. Tenth CHECK `acs_failure_category_known` (spec §2.1 enumerated nine): repo convention gives
+     every closed-vocabulary column a `_known` CHECK; `CLASSIFICATION_FAILURE_CATEGORIES` in
+     `db/models.py` is the single source (also re-exported by `classification/errors.py`).
+  4. Downgrade drops `artifact_classification` BEFORE the `artifact` rebuild (spec listed it
+     last): a child-table drop never violates FKs and avoids parking its rows; the endpoint
+     index is dropped first as spec'd.
+  5. Head-pinned assertions in `test_migration_0005.py`/`test_migration_0006.py` bumped to the
+     new head (the 0005-test precedent when 0006 landed); `test_migration_0006.py`'s at-revision
+     `alembic check` call removed — `command.check` requires the database at script head, and
+     that assertion now lives in `test_migration_0007.py`.
+- **Gates:** ruff + `ruff format --check` clean; mypy strict clean linux AND `--platform win32`;
+  pytest **971p/36sk** offline (957 + 14 new); `scripts/validate` fast exit 0. Dev box Linux.
+
+### S7-03 — Classification domain core (pure functions)
+- **Status:** DONE (2026-11-30).
+- **Scope delivered:** package `service/src/controlgauge_service/classification/` —
+  `taxonomy.py` (`ARTIFACT_TAXONOMY` re-export + one-line prompt definitions
+  `TAXONOMY_DEFINITIONS` + `taxonomy_block()`, framework-neutral per ARCHITECTURE §8);
+  `input.py` (bounded deterministic assembly: `effective_budget = max(0, min(24000,
+  (context_tokens-1024)*4))` with `context_too_small` refusal at 0, per-section 4k head-cap,
+  empty-section skip, Phase A leading sections up to ⅓ of budget + Phase B even-stride walk
+  (`stride = ceil(remaining/slots)`, `slots = max(1, remaining_budget//4000)`, allowance-based
+  truncation), frozen `InputChunk`/`ClassificationInput`); `prompt.py` (`PROMPT_TEMPLATE_VERSION
+  = "1"`, spec-verbatim system + user texts, section blocks via f-string interpolation, top-level
+  placeholders via a SINGLE regex pass with function replacement — inserted document text is
+  never re-scanned, so `{placeholders}`/section markers inside content stay inert);
+  `schema.py` (`CLASSIFICATION_JSON_SCHEMA` per spec §3.6 — zero numeric fields, enum built from
+  `ARTIFACT_TAXONOMY`; `CLASSIFICATION_SCHEMA_VERSION = "1"`); `rules.py` (`validate_classification_output`,
+  V1–V5 in spec order with fixed sanitized codes: `malformed_output`, `label_not_in_taxonomy`,
+  `rationale_too_long`, `too_many_citations`, `citation_target_unknown`,
+  `quote_length_out_of_range`, `citation_not_grounded`, `citation_required`; quote grounding =
+  casefold + whitespace-collapsed substring of the cited chunk's included text; a whitespace-only
+  quote grounds nothing; citation items must have exactly `{quote, section_id}`);
+  `errors.py` (`ClassificationError(category)` validating membership against
+  `CLASSIFICATION_FAILURE_CATEGORIES`); `__init__.py` exports `ClassificationError` only
+  (`ClassificationService` arrives S7-04).
+- **Evidence:** commit `6cd7b56`; 36 new tests — `test_classification_input.py` (12: golden
+  10×4000 @ 8192 tokens → exactly s0,s1,s2,s4,s6,s8 = 24 000 chars; 1100 tokens → single 304-char
+  chunk; contexts 1024/900/0 → `context_too_small`; clamp at huge context; head-cap; empty-section
+  skip; no-RNG determinism; 7×5000 stride selection pinned), `test_classification_rules.py` (14:
+  every V-rule accept/reject, normalized quote match tolerated vs fabricated rejected,
+  whitespace-only quote, filename-only citation, unknown-with-zero-citations accepted, unknown
+  WITH citations still V3/V4-checked, >8 citations, top-level shape incl. extra `confidence` key
+  rejected), `test_classification_template.py` (10: system-prompt golden, taxonomy block shape,
+  rendered-prompt golden for two chunks, single-pass substitution (hostile text with
+  placeholders + forged section markers stays verbatim and inert), document braces survive,
+  schema enum == `ARTIFACT_TAXONOMY`, zero-numeric-field recursive walk, exact schema shape,
+  JSON round-trip).
+- **No new runtime dependencies** — stdlib + existing package imports only; the PyInstaller
+  frozen-bundle forbidden/required lists are untouched (nothing to update; `jsonschema` is
+  applied provider-side, not imported here).
+- **Gates:** ruff + `ruff format --check` clean; mypy strict clean linux AND `--platform win32`;
+  pytest **1007p/36sk** offline (971 + 36 new; skips unchanged); `scripts/validate` fast exit 0.
+  Dev box Linux.
 | S7-08 | Env-gated live integration + metrics runner (skips cleanly without model env; draft-only numbers) | S7-04+S7-07 |
 | S7-09 | **Owner-gated**: owner label verification → `verified:true` → metrics recorded with the mandatory honesty sentence ("Synthetic-only evaluation — not demonstrated real-world accuracy") | S7-08 |
 

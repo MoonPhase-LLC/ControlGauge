@@ -12,7 +12,7 @@ Last updated: 2026-11-30 (Sprint 7 KICKOFF — AI-2 resolved PD-028: classificat
 | Item | Value |
 |---|---|
 | Current sprint | Sprint 7 — artifact classification (`docs/SPRINTS.md`; AI-2 = LLM via llama.cpp, PD-028, 7 binding owner requirements incl. evidence-based classification + explicit unknown outcome) |
-| Active batch | Architect spec DONE → `docs/planning/S7_SPEC.md` (9 batches S7-01..S7-09 recorded in `BATCH_JOBS.md`); developer run A (S7-01..S7-03) next |
+| Active batch | S7-01..S7-03 implemented @ `16f354e`/`60d0a77`/`6cd7b56` (migration 0007 + classification domain core on `claude/sprint-7-artifact-classification`; per-batch detail in `BATCH_JOBS.md`); developer run B (S7-04..S7-05) next |
 | Next action | Developer batches → S7-07 dataset drafted → OWNER verifies labels (S7-09 gate) → reviewer gate → PR merge (Config A). Standing security item: rotate the PAT at sprint end (live value pasted in chat 2026-11-25) |
 | Baseline | `origin/main` @ `4dbd143` (S6.1-09 merge via PR #23; prior: Sprint 6.1 `6106d6e`, Sprint 6 `cd5d569`) |
 | Branch CI | Required check = `CI Gate` (branch protection Config A on `main` since 2026-11-30: strict + enforce_admins, no reviews — merges via PR only). Concurrency groups are event-scoped (push ≠ PR — S6.1-09) so a cancelled run can never poison the required check. Green evidence: branch runs 46324885085 + 46334223731; PR run 46346932787 (all 8 jobs); demo polarities 46325712198 red / 46326459178 + 46326997341 green |
