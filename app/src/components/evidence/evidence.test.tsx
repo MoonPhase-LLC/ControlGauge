@@ -32,6 +32,8 @@ function artifact(n: number, filename: string, status: ParseStatus, extra: Parti
     section_count: status === "parsed" ? 2 : 0,
     uploaded_at: "2026-11-05T10:00:00Z",
     parsed_at: null,
+    classification: null,
+    classification_source: null,
     ...extra,
   };
 }

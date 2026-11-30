@@ -52,6 +52,10 @@ pub const SECTION_LIMIT_MAX: u32 = 20;
 /// An upload is hashed and written durably by the service before it
 /// answers; allow more than the default request deadline.
 pub const UPLOAD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
+/// Classification is a full model round trip. The service's own wall cap
+/// is 240 s (S7_SPEC §3.7); this client deadline is that cap plus slack
+/// for the service's queueing, and must never be smaller than it.
+pub const ARTIFACT_CLASSIFY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
 const FILENAME_HEADER: &str = "X-ControlGauge-Filename";
 
 const MAX_ERROR_FIELDS: usize = 32;
@@ -587,6 +591,8 @@ pub struct Artifact {
     pub section_count: u64,
     pub uploaded_at: String,
     pub parsed_at: Option<String>,
+    pub classification: Option<String>,
+    pub classification_source: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -731,6 +737,174 @@ pub async fn list_artifact_sections(
         return Err(ServiceCallError::InvalidArgument);
     }
     let path = format!("/artifacts/{id}/sections?limit={limit}&offset={offset}");
+    call(connection, Method::GET, &path, None, StatusCode::OK).await
+}
+
+// --- Sprint 7: classification --------------------------------------------------
+
+/// The closed document-type vocabulary (S7_SPEC §1.2). Mirrors
+/// `ARTIFACT_TAXONOMY` in the service: the Rust side only gates what may
+/// be SENT — the service remains the one source of truth for the rules.
+pub const CLASSIFICATION_LABELS: [&str; 7] = [
+    "policy",
+    "procedure",
+    "technical_export",
+    "report",
+    "log",
+    "spreadsheet",
+    "unknown",
+];
+
+/// Rationale bound for an analyst correction (S7_SPEC §3.8; mirrors the
+/// service's `CLASSIFICATION_RATIONALE_MAX`).
+pub const CLASSIFICATION_RATIONALE_MAX: usize = 500;
+
+/// An analyst label the frontend may send: a [`CLASSIFICATION_LABELS`]
+/// member, exactly as spelled there.
+pub fn is_valid_classification_label(value: &str) -> bool {
+    CLASSIFICATION_LABELS.contains(&value)
+}
+
+/// An analyst note the frontend may send: at most
+/// [`CLASSIFICATION_RATIONALE_MAX`] characters and no control or
+/// line-separator characters (the service applies its own bound).
+pub fn is_valid_classification_rationale(value: &str) -> bool {
+    value.chars().count() <= CLASSIFICATION_RATIONALE_MAX
+        && !value
+            .chars()
+            .any(|c| c.is_control() || c == '\u{2028}' || c == '\u{2029}')
+}
+
+/// One resolved citation. `locator` is joined from the immutable section
+/// at read time — it is never part of the stored evidence.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ClassificationEvidence {
+    pub quote: String,
+    pub section_id: String,
+    pub locator: Option<String>,
+}
+
+/// One append-only classification attempt (S7_SPEC §3.10), exactly the
+/// service's `ClassificationAttemptOut` keys. Field names are snake_case
+/// like every response body here — no rename.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ClassificationAttempt {
+    pub id: String,
+    pub artifact_id: String,
+    pub source: String,
+    pub outcome: String,
+    pub label: Option<String>,
+    pub rationale: Option<String>,
+    pub evidence: Option<Vec<ClassificationEvidence>>,
+    pub model_provider: Option<String>,
+    pub model_id: Option<String>,
+    pub model_display_name: Option<String>,
+    pub model_version: Option<String>,
+    pub model_digest: Option<String>,
+    pub prompt_template_version: Option<String>,
+    pub input_chars: u64,
+    pub validation_outcome: Option<String>,
+    pub failure_category: Option<String>,
+    pub attempt: u32,
+    pub created_at: String,
+}
+
+/// The artifact's full attempt history, newest first.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ClassificationHistory {
+    pub artifact_id: String,
+    pub attempts: Vec<ClassificationAttempt>,
+}
+
+#[derive(Serialize)]
+struct CorrectionBody<'a> {
+    label: &'a str,
+    rationale: Option<&'a str>,
+}
+
+/// Builds the correction request after validating every caller-supplied
+/// part.
+fn correction_request(
+    artifact_id: &str,
+    label: &str,
+    rationale: Option<&str>,
+) -> Result<(String, RequestBody), ServiceCallError> {
+    let rationale_valid = match rationale {
+        Some(value) => is_valid_classification_rationale(value),
+        None => true,
+    };
+    if !is_canonical_uuid(artifact_id) || !is_valid_classification_label(label) || !rationale_valid
+    {
+        return Err(ServiceCallError::InvalidArgument);
+    }
+    let bytes = serde_json::to_vec(&CorrectionBody { label, rationale })
+        .map_err(|_| ServiceCallError::InvalidArgument)?;
+    Ok((
+        format!("/artifacts/{artifact_id}/classification"),
+        RequestBody {
+            bytes,
+            content_type: "application/json",
+            max_bytes: MAX_API_REQUEST_BYTES,
+            filename_header: None,
+        },
+    ))
+}
+
+/// Classifies one artifact: a full model round trip, bounded by
+/// [`ARTIFACT_CLASSIFY_TIMEOUT`]. A completed attempt — succeeded or
+/// failed — answers 200; only the pre-call guards are errors.
+pub async fn classify_artifact(
+    connection: &ReadyConnection,
+    artifact_id: &str,
+) -> Result<ClassificationAttempt, ServiceCallError> {
+    if !is_canonical_uuid(artifact_id) {
+        return Err(ServiceCallError::InvalidArgument);
+    }
+    let path = format!("/artifacts/{artifact_id}/classification");
+    call_with(
+        connection,
+        Method::POST,
+        &path,
+        None,
+        &[StatusCode::OK],
+        ARTIFACT_CLASSIFY_TIMEOUT,
+    )
+    .await
+    .map(|(value, _)| value)
+}
+
+/// Persists the analyst correction: a fast service-side write.
+pub async fn correct_artifact_classification(
+    connection: &ReadyConnection,
+    artifact_id: &str,
+    label: &str,
+    rationale: Option<&str>,
+) -> Result<ClassificationAttempt, ServiceCallError> {
+    let (path, body) = correction_request(artifact_id, label, rationale)?;
+    call_with(
+        connection,
+        Method::PATCH,
+        &path,
+        Some(body),
+        &[StatusCode::OK],
+        HTTP_REQUEST_TIMEOUT,
+    )
+    .await
+    .map(|(value, _)| value)
+}
+
+/// The append-only attempt history, newest first.
+pub async fn list_classification_history(
+    connection: &ReadyConnection,
+    artifact_id: &str,
+) -> Result<ClassificationHistory, ServiceCallError> {
+    if !is_canonical_uuid(artifact_id) {
+        return Err(ServiceCallError::InvalidArgument);
+    }
+    let path = format!("/artifacts/{artifact_id}/classification");
     call(connection, Method::GET, &path, None, StatusCode::OK).await
 }
 
@@ -1821,15 +1995,71 @@ mod tests {
     }
 
     #[test]
+    fn correction_request_validates_and_builds() {
+        let (path, body) = correction_request(ASSESSMENT, "policy", Some("The runbook says so"))
+            .expect("valid correction");
+        assert_eq!(path, format!("/artifacts/{ASSESSMENT}/classification"));
+        assert_eq!(body.content_type, "application/json");
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&body.bytes).unwrap(),
+            serde_json::json!({"label": "policy", "rationale": "The runbook says so"})
+        );
+        let (_, body) = correction_request(ASSESSMENT, "unknown", None).expect("valid correction");
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&body.bytes).unwrap(),
+            serde_json::json!({"label": "unknown", "rationale": null})
+        );
+        // Every taxonomy value is accepted, spelled exactly as shipped.
+        for label in CLASSIFICATION_LABELS {
+            assert!(
+                correction_request(ASSESSMENT, label, None).is_ok(),
+                "{label}"
+            );
+        }
+    }
+
+    #[test]
+    fn correction_request_rejects_bad_input() {
+        let long = "x".repeat(CLASSIFICATION_RATIONALE_MAX + 1);
+        for (artifact, label, rationale) in [
+            ("not-a-uuid", "policy", None),
+            (ASSESSMENT, "not-in-the-taxonomy", None),
+            (ASSESSMENT, "", None),
+            (ASSESSMENT, "Policy", None), // the vocabulary is lowercase-exact
+            (ASSESSMENT, "policy", Some(long.as_str())),
+            (ASSESSMENT, "policy", Some("a\nb")),
+            (ASSESSMENT, "policy", Some("a\u{2028}b")),
+        ] {
+            assert_eq!(
+                correction_request(artifact, label, rationale)
+                    .err()
+                    .map(|e| format!("{e:?}")),
+                Some(format!("{:?}", ServiceCallError::InvalidArgument)),
+                "{label:?}/{rationale:?}"
+            );
+        }
+        // Exactly at the bound is accepted.
+        let at_bound = "x".repeat(CLASSIFICATION_RATIONALE_MAX);
+        assert!(correction_request(ASSESSMENT, "policy", Some(at_bound.as_str())).is_ok());
+    }
+
+    #[test]
     fn artifact_responses_are_closed_schemas() {
         let good = serde_json::json!({
             "id": ASSESSMENT, "assessment_id": ASSESSMENT, "filename": "a.txt",
             "sha256": "0".repeat(64), "size_bytes": 3, "format": "txt",
             "mime_type": "text/plain", "parse_status": "parsed", "parse_detail": null,
             "parser_version": "cg-parsers/1", "section_count": 1,
-            "uploaded_at": "2026-11-05T00:00:00", "parsed_at": null
+            "uploaded_at": "2026-11-05T00:00:00", "parsed_at": null,
+            "classification": null, "classification_source": null
         });
         assert!(serde_json::from_value::<Artifact>(good.clone()).is_ok());
+        // The Sprint 7 columns are optional keys (Option deserializes as
+        // None when absent), but a classified value must parse too.
+        let mut classified = good.clone();
+        classified["classification"] = serde_json::json!("policy");
+        classified["classification_source"] = serde_json::json!("analyst");
+        assert!(serde_json::from_value::<Artifact>(classified).is_ok());
         let mut extra = good;
         extra["unexpected"] = serde_json::json!("x");
         assert!(serde_json::from_value::<Artifact>(extra).is_err());
