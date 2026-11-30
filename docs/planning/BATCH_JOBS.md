@@ -1162,6 +1162,29 @@ was pasted in chat 2026-11-25).
   re-verified run IDs/demo evidence via the GitHub API + job logs; report persisted here.
 - **Depends:** all above.
 
+### S6.1-09 — Post-merge hardening: event-scoped concurrency groups (cancelled run vs required check)
+- **Status:** Done 2026-11-30 — the first post-protection fix, itself landed via the PR path.
+- **Incident:** PR #22 was merge-blocked (`mergeable_state: blocked`) even though its pull_request
+  CI run 46347777450 was fully green. Root cause: the branch push and the PR open were 11 s apart;
+  the push-triggered run 46347756479 and the PR run shared one concurrency group (`ci-<branch>`),
+  so the PR run cancelled the push run; the gate's fail-closed design (skipped/cancelled ≠ passed)
+  then voted `failure` as a SECOND `CI Gate` check-run on the SAME head SHA, and branch protection
+  counts the failed required check. PR #21 had dodged the race only because its push completed
+  ~15 min before its PR was opened. Under protection, EVERY push to a branch with an open PR would
+  reproduce this.
+- **Immediate remedy (no bypass):** rerun of the cancelled push run — attempt 2 all 8 jobs green —
+  required check green on the head SHA → `clean` → PR #22 merged (`faef1ac`).
+- **Fix (this batch):** concurrency group is event-scoped — `ci-${{ github.event_name }}-<branch>` —
+  so push and pull_request runs never share a slot and BOTH complete; within one event type the
+  newer run still supersedes the older for the same branch; main runs are never cancelled. Cost:
+  a push to a branch with an open PR completes two full runs (repo public → hosted runners
+  unmetered; correctness over thrift). docs/CI.md §1 rewritten: the old "either event cancels the
+  other" paragraph documented the exact mechanism that poisoned the check.
+- **Validation:** push run on this branch watched green BEFORE the PR was opened (ordering removes
+  the race by construction); then the PR run green; both `CI Gate` check-runs on the head SHA
+  green; `mergeable_state: clean` before merge.
+- **Depends:** PR #21 + PR #22 (protection live). Exercises the going-forward rule: diagnose, never bypass.
+
 ## Later sprints (milestone level only)
 
 Detailed batches are created at the start of each sprint (PD-002). Do not pre-plan beyond this.
