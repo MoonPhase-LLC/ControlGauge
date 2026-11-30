@@ -1220,6 +1220,8 @@ batch close, `--full` before the reviewer gate):
 | S7-05 | Routes + `ArtifactOut` extension + Rust commands/deadlines + TS types — service/Rust/TS shape sync in ONE commit (`deny_unknown_fields` makes drift a hard break) | S7-04 |
 | S7-06 | UI in EvidencePanel: badges/states, evidence quotes (inert text), correction form, history, UI batch loop; compliance-separation caption | S7-05 |
 | S7-07 | Evaluation dataset draft: repo-root `evaluation/classification/` (outside source-guard trees), 24 synthetic artifacts + strict manifest (`verified:false`) + loader tests | S7-03 |
+| S7-08 | Env-gated live integration + metrics runner (skips cleanly without model env; draft-only numbers) | S7-04+S7-07 |
+| S7-09 | **Owner-gated**: owner label verification → `verified:true` → metrics recorded with the mandatory honesty sentence ("Synthetic-only evaluation — not demonstrated real-world accuracy") | S7-08 |
 
 ### S7-01 — Sprint 7 docs contracts
 - **Status:** DONE (2026-11-30).
@@ -1462,11 +1464,128 @@ batch close, `--full` before the reviewer gate):
   the 8 failures = `scripts/cargo-test-baseline.txt` byte-identical, diff-verified)
   with `cargo fmt --check` + `cargo clippy -D warnings` clean; vitest **85/85**
   (`typecheck:test` + eslint clean); `scripts/validate` fast exit 0. Dev box Linux.
-| S7-08 | Env-gated live integration + metrics runner (skips cleanly without model env; draft-only numbers) | S7-04+S7-07 |
-| S7-09 | **Owner-gated**: owner label verification → `verified:true` → metrics recorded with the mandatory honesty sentence ("Synthetic-only evaluation — not demonstrated real-world accuracy") | S7-08 |
 
-Baselines grow-only from: pytest 1065p/36sk offline Linux (S7-05 close), mypy/ruff clean linux+win32,
-cargo 114p/8f documented set (never "fix"), vitest 85/85, Playwright 4/4.
+### Fix-0 — unknown-context providers use the default input budget (coordinator adjudication 2026-11-30)
+- **Status:** DONE (2026-11-30).
+- **What was adjudicated:** S7-04's KNOWN INTERACTION —
+  `ExternalEndpointProvider.describe()` returns `context_tokens=0` (S7-03's test-pinned
+  "unknown" shape), so the §3.4 budget math turned every external-endpoint classification
+  into a permanent `context_too_small` dead end, contradicting PD-028 #2 (classification
+  stays model-agnostic INCLUDING attached external endpoints).
+- **Adjudication (binding, spec §3.4 addendum marked "coordinator adjudication 2026-11-30"
+  riding this commit):** a provider that does not report a context (`context_tokens <= 0`)
+  means "unknown", not "zero" — the assembler substitutes
+  `CLASSIFICATION_DEFAULT_CONTEXT_TOKENS = 8_192` (the smallest plausible generation
+  context ⇒ the full 24 000-char default budget). Refusal stays for REPORTED contexts
+  1–1024 (a genuinely tiny model is refused honestly before any call). The substitution is
+  documented in-code as an ASSUMPTION, not a measurement: a genuinely tiny endpoint model
+  may fail at request time, which surfaces as a mapped failure category on a failed attempt
+  row (fail closed), never as silent truncation.
+- **Evidence:** commit `9674b5e`; `classification/input.py` Fix-0 constant + unknown-context
+  branch; tests: the tiny-context parametrize narrowed to `[1_024, 900, 1]` (only reported
+  values refuse), +5 input tests (0 / negative / None-adjacent shapes, default-budget math),
+  +1 service test `test_external_endpoint_with_unknown_context_still_classifies` (the
+  S7-04 fake-provider pattern, context_tokens=0 ⇒ pipeline proceeds).
+- **Gates:** ruff + format clean; mypy strict clean linux + win32; pytest **1071p/36sk**
+  offline (1065 + 6); `scripts/validate` fast exit 0. Dev box Linux.
+
+### S7-06 — UI: classification display, correction, history, batch loop
+- **Status:** DONE (2026-11-30).
+- **Scope delivered:** `EvidencePanel.tsx` — per-artifact classification badges
+  (`ClassificationBadge` / `UnclassifiedBadge`, `role="img"` + `aria-label`; `classifiable()`
+  gate = parsed/partial with sections), the per-row "AI suggested" line, per-artifact failure
+  banners (keyed by artifact id in parent records: `failures` / `historyById` / `rowStatus` /
+  `batchSummary`), the assessment-level batch loop (sequential `classifyOne` per classifiable
+  artifact, per-row status, summary "Classified: X succeeded, Y failed, Z unknown"), and the
+  compliance-separation caption. New `CorrectionForm.tsx` (owns the PATCH; label-bound select
+  of the 7 display names; rationale textarea with the live 500-char counter; §3.8 semantic
+  422s surfaced on the fields) and `ClassificationDetail.tsx` (lazy history fetch on expand;
+  `onHistory` caches the fetched history to the parent so the row line renders without a
+  second GET). `evidenceText.ts` gained the closed maps: `CLASSIFICATION_LABELS`,
+  `CLASSIFICATION_OPTIONS`, `classificationDisplay`, `classificationTone`,
+  `describeClassificationFailure`, `classificationProviderKind`, `CLASSIFICATION_RATIONALE_MAX`.
+- **Tests:** vitest **92/92** (85 + 7): badge states incl. non-classifiable inert text;
+  correction flow (label-bound, counter, 422 mapping); history line render (single text node
+  — testing-library only sees direct text nodes); batch loop over mutated `ipc.artifacts`
+  (mock pattern: one `mockIPC` per handler group, camelCase invoke keys / snake_case bodies).
+- **Playwright stays 4/4 (justification):** the smoke suite drives the BUILT app without a
+  loaded model; the classification UI's live loop is vitest-covered and the env-gated live
+  service path is S7-08's.
+- **Gates:** vitest 92/92; `npm run lint` + `typecheck:test` clean; `scripts/validate` fast
+  exit 0. Dev box Linux.
+
+### S7-07 — Evaluation dataset draft + strict loader
+- **Status:** DONE (2026-11-30).
+- **Scope delivered:** repo-root `evaluation/classification/` (OUTSIDE all three source-guard
+  trees — the `models_catalog/` precedent): 24 synthetic artifacts in the five PD-028
+  categories (6 realistic / 4 ambiguous / 4 misleading_filename / 4 incomplete /
+  6 expected_unknown), 30–120 lines each, ASCII-only, invented "Example Utilities Corp"
+  content, no real hosts/PII, no dev-model substrings; `manifest.json` draft state
+  (`verified:false`, `verified_at/by:null` — the S7-09 owner gate flips it) with per-entry
+  rationale; `README.md` provenance rules. **8 of 24 expect `unknown`** (the 6
+  expected_unknown plus the 2 incomplete artifacts whose genre does not survive) — flagged in
+  the README for the owner's review. `service/tests/classification_fixtures.py`: the strict
+  loader (`model_catalog/manifest.py` pattern) — `extra="forbid"`, closed category set,
+  closed labels vs `ARTIFACT_TAXONOMY`, byte caps (256 KiB manifest / 64 KiB artifact),
+  ASCII+UTF-8 discipline, the 30–120 line band, traversal-safe 3-segment path shape
+  (`artifacts/<category>/<name>`, directory == category, suffix == format), duplicate-file
+  refusal, and the exact `verified ⇔ verified_at+verified_by` pairing.
+- **Dataset authoring catches (found by the loader's own discipline):** 10 artifact files
+  carried em-dashes/`±`/`é` — transliterated to ASCII per spec §5.1; 2 files were under the
+  30-line floor (`garbled-export.txt` 28→32, `Quarterly-Financials-FY26.csv` 13→30 — padded
+  in-genre, CSV stays uniform 4-column).
+- **Evidence:** commit `f09647b`; 36 tests in `test_classification_dataset.py` (content
+  guard: category counts, realistic = one entry per non-unknown label, the 3-CSV census,
+  no qwen/llama/gguf/nomic/b12480 anywhere in the tree; every loader refusal mode exercised
+  against doctored copies of the real manifest/tree).
+- **Gates:** pytest **1107p/36sk** offline (1071 + 36); ruff + format clean; mypy strict
+  clean (157 files) linux + win32; `scripts/validate` fast exit 0. Dev box Linux.
+
+### S7-08 — Env-gated live integration + evaluation runner
+- **Status:** DONE (2026-11-30).
+- **Scope delivered:** `tests/test_classification_integration.py` — the pipeline against the
+  REAL llama-server + dev generation model under `offline_guard` (module-scoped real manager
+  start; synthetic registry row per the unit-test pattern): policy document end-to-end with
+  real-quote validation (grounded via the V4 normalization, not raw substring), unknown-forcing
+  fragments → `unknown` (succeeded outcome, grounded-or-empty citations), the §1.5 override
+  rule live (AI → analyst → AI rerun appends, never overrides), and persisted `evidence_json`
+  carrying exactly `{quote, section_id}` with locators joined at read. The retry matrix stays
+  with the fake-provider tests (a live retry needs a hostile model the dev binary is not).
+  `tests/test_classification_evaluation.py` — the §5.5 runner with an INJECTABLE gate ladder
+  (model env → `CONTROLGAUGE_TEST_ALLOW_CLASSIFICATION_EVAL=1` → dataset loadable → manifest
+  verified): always-on offline tests prove the draft refusal + every rung + the pure
+  metric/invariant helpers on hand-computed records (accuracy / false classifications / the
+  two unknown-handling directions reported separately / run-pair agreement; denominators
+  count EVERY attempt, failed included); the gated live run seeds all 24 artifacts, classifies
+  each TWICE through the real provider, asserts STRUCTURAL invariants only, and prints the
+  per-artifact table + summary + the mandatory honesty sentence — numeric thresholds are a
+  marked placeholder for the owner's S7-09 pin. `DEV_MODELS.md` §10 added (DRAFT, honesty
+  sentence, gating recipe, recorded integration evidence; no threshold is an acceptance
+  criterion).
+- **Live results (dev box, env set):** integration **4/4 PASSED in 12.19 s**; the runner with
+  env + flag = 4 passed + the live run skipping at exactly
+  `dataset_not_verified (S7-09 owner label-verification gate)` (the refusal IS the protocol).
+- **Draft-signal run (UNCOMMITTED throwaway script, temp-verified copy — DRAFT-ONLY, never a
+  result):** 48/48 attempts succeeded, 0 structural violations, agreement 22/24, over-abstention
+  0/32, abstention 9/16; 4 expected-known artifacts classified non-unknown-differently in BOTH
+  runs (meter-diagnostics CSV→log, warehouse CSV→technical_export, vendor proposal→policy,
+  meeting-minutes CSV→log) + 2 expected-unknown the model named anyway (config-fragments→log,
+  hex-dump→technical_export) + 1 inconsistent pair (figure-captions log/technical_export) + 1
+  garbled-export technical_export/unknown. **Synthetic-only evaluation — not demonstrated
+  real-world accuracy.** These 8 artifacts are the owner's S7-09 review focus.
+- **Live findings:** (1) display-name seam — a locally-started provider's descriptor display
+  name IS the model id (`LlamaCppProvider.describe()` returns `config.model_id`); the
+  manager's `display_name` replacement is route-layer only and never reaches the pipeline
+  identity, so attempt rows record the model id as `model_display_name` (spec pins "cleaned
+  display text, never a path" — satisfied; the friendlier registry name is an owner/architect
+  question, not fixed here). (2) Seeded artifacts need distinct content sha256
+  (`UNIQUE(assessment_id, sha256_hash)`) — both live seeders hash the real content now.
+- **Gates:** pytest **1111p/41sk** offline (+4 always-on runner tests; +5 clean env-gated
+  skips: 4 integration + 1 eval); ruff + format clean; mypy strict clean (157 files) linux +
+  win32; vitest 92/92 unchanged; `scripts/validate` fast exit 0. Dev box Linux.
+
+Baselines grow-only from: pytest 1111p/41sk offline Linux (S7-08 close), mypy/ruff clean linux+win32,
+cargo 114p/8f documented set (never "fix"), vitest 92/92 (S7-06 close), Playwright 4/4.
 
 ## Later sprints (milestone level only)
 

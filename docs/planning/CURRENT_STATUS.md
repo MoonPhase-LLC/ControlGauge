@@ -5,15 +5,15 @@ documents describe plans or decisions; none of them track progress. Navigation:
 [MASTER_PLAN](MASTER_PLAN.md) · [BATCH_JOBS](BATCH_JOBS.md) · [EXECUTION_RULES](EXECUTION_RULES.md) ·
 [DECISION_LOG](DECISION_LOG.md)
 
-Last updated: 2026-11-30 (Sprint 7 developer run B — S7-04 pipeline service + S7-05 routes/Rust/TS shape sync landed on `claude/sprint-7-artifact-classification`; run C = S7-06..S7-08 next).
+Last updated: 2026-11-30 (Sprint 7 developer run C — Fix-0 + S7-06 UI + S7-07 dataset + S7-08 env-gated live landed on `claude/sprint-7-artifact-classification`; S7-09 owner label-verification gate is next).
 
 ## Position
 
 | Item | Value |
 |---|---|
 | Current sprint | Sprint 7 — artifact classification (`docs/SPRINTS.md`; AI-2 = LLM via llama.cpp, PD-028, 7 binding owner requirements incl. evidence-based classification + explicit unknown outcome) |
-| Active batch | S7-01..S7-05 implemented @ `16f354e`/`60d0a77`/`6cd7b56`/`3bcc5e5`/`fa95b6e` (migration 0007 + domain core + pipeline service + routes with the Rust/TS shape sync in one commit, on `claude/sprint-7-artifact-classification`; per-batch detail in `BATCH_JOBS.md`); developer run C (S7-06 UI, S7-07 dataset, S7-08 env-gated live) next |
-| Next action | Developer batches → S7-07 dataset drafted → OWNER verifies labels (S7-09 gate) → reviewer gate → PR merge (Config A). Standing security item: rotate the PAT at sprint end (live value pasted in chat 2026-11-25) |
+| Active batch | S7-01..S7-08 implemented @ `16f354e`/`60d0a77`/`6cd7b56`/`3bcc5e5`/`fa95b6e` + Fix-0 `9674b5e` (coordinator adjudication: unknown-context providers use the default input budget) + `f34891f` (UI) + `f09647b` (dataset) + `5400f9b` (env-gated live), on `claude/sprint-7-artifact-classification`; per-batch detail in `BATCH_JOBS.md` |
+| Next action | **S7-09 OWNER GATE: verify/correct the 24 draft labels** (`evaluation/classification/manifest.json` — the 8 expected-unknown and the 8 draft-signal disagreement artifacts are the review focus; draft-signal table in BATCH_JOBS S7-08, draft-only) → on written sign-off set `verified:true` → runner goes green → metrics recorded in DEV_MODELS §10 with the honesty sentence → reviewer gate → PR merge (Config A). Standing security item: rotate the PAT at sprint end (live value pasted in chat 2026-11-25) |
 | Baseline | `origin/main` @ `4dbd143` (S6.1-09 merge via PR #23; prior: Sprint 6.1 `6106d6e`, Sprint 6 `cd5d569`) |
 | Branch CI | Required check = `CI Gate` (branch protection Config A on `main` since 2026-11-30: strict + enforce_admins, no reviews — merges via PR only). Concurrency groups are event-scoped (push ≠ PR — S6.1-09) so a cancelled run can never poison the required check. Green evidence: branch runs 46324885085 + 46334223731; PR run 46346932787 (all 8 jobs); demo polarities 46325712198 red / 46326459178 + 46326997341 green |
 | Sprint 5 commits | Kickoff docs `b4451e8`; S5-01 `58a2fa1`, S5-02 `ceea877`, S5-03 `d62fff1`, S5-04 `d7c0ba8`, S5-05 `f163967`, S5-06 `5959a4c`, S5-07 `d97cd58`; review fix round `5934465`; merge `5925928`; CI fix-forwards `e1ff803`/`e55a1be` and `6945871`/`fd9d356` |
@@ -147,6 +147,22 @@ Last updated: 2026-11-30 (Sprint 7 developer run B — S7-04 pipeline service + 
 - Rust/TS untouched by S6-08 — S6-07 baselines stand: cargo **112p/8f** (documented failing
   set), vitest **85/85**, Playwright **4/4**, `npm run build` exit 0.
 
+## Last verified on Linux (2026-11-30, Sprint 7 run C)
+
+- `service`: ruff + `ruff format --check` clean; mypy strict clean (157 files) on linux AND
+  `--platform win32`; `pytest -q` → **1111 passed, 41 skipped** offline (Fix-0 +6, S7-07 +36,
+  S7-08 +4 always-on runner tests; +5 clean env-gated skips: 4 integration + 1 eval runner).
+- Env-gated live (dev gates set): `test_classification_integration.py` **4/4 PASSED**
+  (12.19 s; evidence in DEV_MODELS §10 — grounded policy classification, unknown-forcing
+  fragments, the §1.5 override rule live, evidence_json pair shape); the evaluation runner
+  with env + flag = 4 passed + the live run refusing at exactly `dataset_not_verified`
+  (S7-09 owner gate — the refusal IS the protocol). A throwaway draft-signal run (uncommitted,
+  temp-verified copy) smoked the runner live: 48/48 succeeded, agreement 22/24 — DRAFT-ONLY,
+  never a result (BATCH_JOBS S7-08).
+- `app` untouched by run C — vitest **92/92** (S7-06 close), Playwright **4/4**, eslint +
+  `typecheck:test` clean. Rust untouched — cargo **114p/8f** (documented set, never "fix").
+- `scripts/validate` fast exit 0 at every batch close.
+
 ## Last verified on Linux (2026-11-30, Sprint 7 run B)
 
 - `service`: ruff + `ruff format --check` clean; mypy strict clean (153 files) on linux AND
@@ -161,6 +177,7 @@ Last updated: 2026-11-30 (Sprint 7 developer run B — S7-04 pipeline service + 
 
 ## Update log (newest first; keep to one line each)
 
+- 2026-11-30 — Sprint 7 developer run C landed: Fix-0 `9674b5e` (coordinator adjudication — unknown-context providers use the default 8192-token budget; external-endpoint classification no longer dead-ends) + S7-06 UI `f34891f` (badges/correction form/history/batch loop; vitest 92/92) + S7-07 dataset `f09647b` (24 synthetic artifacts 6/4/4/4/6 + strict loader; ASCII discipline caught 10 em-dash files, 2 files padded to the 30-line floor) + S7-08 `5400f9b` (live integration 4/4 in 12.19 s incl. the override rule; runner refuses `dataset_not_verified` until the owner flips the manifest; draft-signal 48/48, agreement 22/24 — draft-only); pytest 1111p/41sk, mypy 157f clean; S7-09 owner label-verification gate next.
 - 2026-11-30 — Sprint 7 developer run B landed: S7-04 pipeline service `3bcc5e5` (guards/retry/wall-cap/analyst override; `classified_at` NOT added — schema frozen at 0007, per-attempt `created_at` is the timestamp of record) + S7-05 routes + Rust/TS shape sync `fa95b6e` (§3.8 fixed contract; Artifact struct + ArtifactOut + TS gained the 2 classification fields in the same commit); pytest 1065p/36sk, cargo 114p/8f (baseline byte-identical), vitest 85/85; known interaction recorded: external endpoints report `context_tokens=0` → classification always records `context_too_small` (owner/architect question for S7-08).
 - 2026-11-30 — Sprint 7 kickoff on `claude/sprint-7-artifact-classification`: AI-2 resolved PD-028 (classification = LLM via llama.cpp, 7 binding requirements: accuracy-first for 32/288 GB VRAM targets, model-agnostic, evidence-based, explicit unknown, classification ≠ control assessment, deterministic taxonomy validation fail-closed, full audit record); test-set protocol = coordinator drafts ~20–30 pre-labeled artifacts, owner verifies before acceptance criteria pin; Sprint 6.1 final touch (S6.1-09 landed `4dbd143`, PR #23).
 - 2026-11-25 — Sprint 6.1 authorized by owner (cross-platform validation + dev-infra hardening, ff3/ff4 root causes); investigation complete (root cause: origin PAT lacks fine-grained PR-write + Administration categories → §7 merges bypass the PR path → only push:[main] CI ever fired; ci.yml has had PR triggers since S1-07); kickoff docs + architect spec done; Sprint 7 NOT started.
