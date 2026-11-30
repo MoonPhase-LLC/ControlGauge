@@ -1040,7 +1040,8 @@ unmetered (no Actions-quota concern).
   merge loop. Cross-file duplication avoided by cross-reference.
 
 ### S6.1-07 — Demonstration (§10): prevention proven on a throwaway branch
-- **Status:** Ready.
+- **Status:** Done 2026-11-29 — three run IDs recorded below; demo branch deleted
+  local+remote after evidence (verified: ls-remote empty, worktree removed).
 - **Scope:** branch `claude/sprint61-demo-regression` (forked after S6.1-05; deleted after
   evidence, NEVER merged): (1) plant an ff4-equivalent Linux-biased test; (2) push →
   branch CI fires → windows leg red → CI Gate red (run IDs recorded — proves pre-main
@@ -1050,6 +1051,24 @@ unmetered (no Actions-quota concern).
   demo branch.
 - **Validation:** the three run IDs + verdicts + the merge-attempt outcome, recorded here.
 - **Depends:** S6.1-02 + S6.1-03 + S6.1-05.
+- **Evidence (2026-11-29, branch forked at `9c52e17`, throwaway worktree, NEVER merged):**
+  - Run 1 — plant `a67e7e6` → run **46325712198 = RED**, exactly the ff4 signature:
+    windows leg FAILED `tests/test_s61_demo_planted.py::test_planted_demo_detect_hardware_survives_failing_probes`
+    (`AssertionError: assert 'windows' == 'linux'`); BOTH ubuntu legs green; CI Gate red
+    (`MANDATORY JOB NOT SUCCESSFUL: python=failure`). The plant had been verified green
+    through every LOCAL Linux gate pre-push (pytest 1 passed, ruff check+format clean,
+    mypy strict 138 files clean) — only the branch CI channel caught it. Prevention proven.
+  - Run 2 — sanctioned seam-form fix `79240c2` → run **46326459178 = ALL GREEN**
+    (7 jobs + CI Gate). Fix verified locally pre-push (pytest/ruff/mypy clean).
+  - Run 3 — empty commit `cd835db` → run **46326997341 = ALL GREEN** — new commits re-run checks.
+  - Gate polarities validated live across the day: green tree → CI Gate PASS (46324885085),
+    broken tree → CI Gate FAIL (46325712198); the `9c52e17` inversion fix proven in both directions.
+  - Merge-blocking outcome (honest per spec): protection NOT yet applied at demo time, so a
+    red CI Gate did NOT mechanically refuse a merge — recorded **BLOCKED pending AI-2**,
+    never simulated. The demo branch was never merged.
+  - Bonus: the first-ever sprint-branch runs caught two real CI-channel bugs pre-merge —
+    invented `replace()` expression (startup failure, fixed `be7d9b2`) and the inverted
+    CI Gate verdict (fixed `9c52e17`).
 
 ### S6.1-08 — Reviewer + security-reviewer gate, AI-2 package, completion report
 - **Status:** Ready.
