@@ -398,3 +398,62 @@ lookup) → start → real embed health → stop → external endpoint
 register(probe=real generation)/attach/structured generation/health/stop
 against a loopback stub (the real-engine round trip is S6-05's recorded
 integration test).
+
+## 10. Classification evaluation (S7-08) — DRAFT
+
+**Synthetic-only evaluation — not demonstrated real-world accuracy.**
+Every number in this section (and in any report of the runner's output)
+carries that sentence; per PD-028, synthetic-only testing is never
+reported as demonstrated real-world accuracy.
+
+Two env-gated modules exist (`docs/planning/S7_SPEC.md` §5.5, §6 S7-08);
+both skip cleanly everywhere the dev environment is not configured
+(Windows CI never needs them):
+
+- `service/tests/test_classification_integration.py` — the pipeline
+  against the REAL llama-server + dev generation model under the
+  offline guard: success path with real-quote validation, an
+  unknown-forcing input (unknown = succeeded outcome with grounded-or-
+  empty citations), and the §1.5 override rule live (AI → analyst → AI
+  rerun never overwrites the human value). The retry matrix is NOT
+  exercised live — it stays covered by the fake-provider tests.
+- `service/tests/test_classification_evaluation.py` — the §5.5 runner:
+  requires the §7 model env AND `CONTROLGAUGE_TEST_ALLOW_CLASSIFICATION_EVAL=1`
+  AND the dataset manifest `verified: true` (`evaluation/classification/`).
+  Until the owner's S7-09 label-verification gate flips the manifest, the
+  live run refuses with `dataset_not_verified`; the metric/invariant
+  helpers are still tested offline on hand-computed records.
+
+Full live recipe (dev box, in addition to §7's exports — separate
+`export` statements; one shell, never committed):
+
+```bash
+export CONTROLGAUGE_TEST_ALLOW_CLASSIFICATION_EVAL=1
+```
+
+Recorded results (slots filled by the recorded run, `pytest -s`):
+
+- Integration: **4/4 PASSED in 12.19 s** (2026-11-30, dev box): the
+  policy document classified `policy` with 1 grounded citation
+  (input_chars 1242); genre-free fragments classified `unknown` with 0
+  citations; the analyst correction to `policy` survived a subsequent
+  AI rerun (which itself said `report` both times — appended, never
+  overriding); the persisted `evidence_json` carries exactly the
+  `{quote, section_id}` pairs with locators joined at read. One seam
+  noted live: a locally-started provider's descriptor display name IS
+  the model id (`LlamaCppProvider.describe()` returns
+  `config.model_id`), so the attempt row's `model_display_name` records
+  the model id — the registry row's friendlier display name is a
+  route-layer concern (coordinator-visible note, S7-08 batch entry).
+- Draft runner metrics table: opens at S7-09 — the manifest is
+  unverified until the owner's label-verification gate, so the live
+  runner refuses (`dataset_not_verified`) by protocol. A throwaway
+  draft-signal run (uncommitted script, temp-verified copy) smoked the
+  runner's live mechanics and produced DRAFT-ONLY numbers for the
+  owner's label review — recorded in the S7-08 BATCH_JOBS entry with
+  the honesty sentence, never as results.
+
+Numeric acceptance thresholds (accuracy / false classifications /
+unknown handling / consistency): **NOT PINNED** — the owner pins them at
+S7-09 after label verification (S7_SPEC §5.5; open question 7 in the
+spec's list). No threshold in this section is an acceptance criterion.
