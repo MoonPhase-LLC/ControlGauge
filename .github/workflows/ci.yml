@@ -34,10 +34,17 @@ permissions:
   contents: read
 
 concurrency:
-  # One slot per logical branch: a push and its PR supersede each other;
-  # runs on main are never cancelled (a fork branch named "main" can only
-  # ever park its own run in that group, not cancel ours).
-  group: ci-${{ github.event.pull_request.head.ref || github.ref_name }}
+  # One slot per logical branch AND event: push and pull_request runs get
+  # SEPARATE groups so BOTH always run to completion. Sharing one group made
+  # opening a PR cancel the in-progress push run, whose CI Gate then voted
+  # failure (fail-closed, by design) on the SAME head SHA — and that failed
+  # required check blocked the PR's merge until a rerun (PR #22 evidence:
+  # push run 46347756479 cancelled 11s in while PR run 46347777450 was green,
+  # mergeable_state "blocked"). Within one event type the newer run still
+  # supersedes an older one for the same branch. Runs on main are never
+  # cancelled (a fork branch named "main" can only park its own run in that
+  # group, not cancel ours).
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: ${{ (github.event.pull_request.head.ref || github.ref_name) != 'main' }}
 
 env:

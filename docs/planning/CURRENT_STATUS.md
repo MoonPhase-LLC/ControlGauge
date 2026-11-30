@@ -5,7 +5,7 @@ documents describe plans or decisions; none of them track progress. Navigation:
 [MASTER_PLAN](MASTER_PLAN.md) · [BATCH_JOBS](BATCH_JOBS.md) · [EXECUTION_RULES](EXECUTION_RULES.md) ·
 [DECISION_LOG](DECISION_LOG.md)
 
-Last updated: 2026-11-30 (Sprint 6.1 SHIPPED @ `6106d6e` via PR #21 under branch protection Config A — first protected merge; this docs update rides PR #22).
+Last updated: 2026-11-30 (Sprint 6.1 SHIPPED @ `6106d6e` via PR #21 under branch protection Config A — first protected merge; docs pass merged `faef1ac` via PR #22; S6.1-09 concurrency hardening in flight).
 
 ## Position
 
@@ -15,7 +15,7 @@ Last updated: 2026-11-30 (Sprint 6.1 SHIPPED @ `6106d6e` via PR #21 under branch
 | Active batch | All S6.1-01..08 done (`BATCH_JOBS.md` Sprint 6.1); AI-2 branch protection APPLIED (PD-027, Config A) |
 | Next action | Sprint 7 kickoff = the owner's gate (scope + AI-2 classification decision). Standing security item: rotate the PAT at sprint end (live value pasted in chat 2026-11-25) |
 | Baseline | `origin/main` @ `6106d6e` (Sprint 6.1 merge via PR #21; prior: Sprint 6 @ `cd5d569`) |
-| Branch CI | Required check = `CI Gate` (branch protection Config A on `main` since 2026-11-30: strict + enforce_admins, no reviews — merges via PR only). Green evidence: branch runs 46324885085 + 46334223731; PR run 46346932787 (all 8 jobs); demo polarities 46325712198 red / 46326459178 + 46326997341 green |
+| Branch CI | Required check = `CI Gate` (branch protection Config A on `main` since 2026-11-30: strict + enforce_admins, no reviews — merges via PR only). Concurrency groups are event-scoped (push ≠ PR — S6.1-09) so a cancelled run can never poison the required check. Green evidence: branch runs 46324885085 + 46334223731; PR run 46346932787 (all 8 jobs); demo polarities 46325712198 red / 46326459178 + 46326997341 green |
 | Sprint 5 commits | Kickoff docs `b4451e8`; S5-01 `58a2fa1`, S5-02 `ceea877`, S5-03 `d62fff1`, S5-04 `d7c0ba8`, S5-05 `f163967`, S5-06 `5959a4c`, S5-07 `d97cd58`; review fix round `5934465`; merge `5925928`; CI fix-forwards `e1ff803`/`e55a1be` and `6945871`/`fd9d356` |
 | Open PRs | None (Sprint 6.1 = PR #21, merged) |
 

@@ -23,20 +23,30 @@ loopback only).
 | `push` → `claude/**` | every push to a sprint/agent branch | the pre-merge validation channel: agent pushes could not open PRs (PD-020), so branch-push CI is how work gets validated before a merge |
 | `workflow_dispatch` | manual run from the Actions UI | owner can trigger a run even when the agent PAT lacks the Actions-write scope |
 
-Concurrency: one slot per logical branch — group
-`ci-<PR head ref or pushed branch name>`, with `cancel-in-progress` on every
-branch except `main` (a merge to main is never cancelled; a fork branch
-named `main` can only park its own run in that group, never cancel ours).
+Concurrency: one slot per logical branch AND event — group
+`ci-<event>-<PR head ref or pushed branch name>`, with `cancel-in-progress`
+on every branch except `main` (a merge to main is never cancelled; a fork
+branch named `main` can only park its own run in that group, never cancel
+ours).
 
 **Duplicate runs are expected and accepted.** A branch with an open PR fires
-both a push run and a PR run for the same head SHA. The shared concurrency
-group dedups *in-flight* supersession (either event cancels the other); the
-sequential double-run remains. Rationale: (1) the repository is public, so
-hosted runners are unmetered — the cost is zero; (2) the two runs are not
-redundant — the push run validates the branch head before a PR exists, the
-PR run validates the merge result; (3) with `require branches up to date`
-enforcement (see §8) the merge ref equals the head SHA, so they validate
-identical content.
+both a push run and a PR run for the same head SHA, and the event-scoped
+groups mean NEITHER cancels the other — both run to completion. Rationale:
+(1) the repository is public, so hosted runners are unmetered — the cost is
+zero; (2) the two runs are not redundant — the push run validates the branch
+head before a PR exists, the PR run validates the merge result; (3) with
+`require branches up to date` enforcement (see §8) the merge ref equals the
+head SHA, so they validate identical content.
+
+**Why the groups must be event-scoped (S6.1-09, PR #22 evidence):** the
+original single shared group cancelled the push run when the PR opened, and
+the cancelled run's `CI Gate` voted `failure` — fail-closed by design,
+skipped/cancelled ≠ passed — as a second check-run on the SAME head SHA.
+Branch protection counts that failed required check, so the PR read
+`mergeable_state: blocked` despite its own green PR run, and only a rerun of
+the cancelled push run unblocked the merge. A cancelled run must never be
+able to poison the required check on a head SHA that another run is
+validating; separate groups make that structurally impossible.
 
 ## 2. Jobs and check-runs
 
