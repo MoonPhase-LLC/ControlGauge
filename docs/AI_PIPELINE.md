@@ -51,6 +51,25 @@ classifier — exact method (LLM-based vs. heuristic/rules-based vs. small local
 is an implementation decision for Sprint 7, not fixed here. Classification informs, but does not
 gate, retrieval (an `unknown`-classified artifact can still be evaluated).
 
+**Method decision (Sprint 7, PD-028):** classification is **LLM-based via the existing llama.cpp
+runtime** (the PD-024 mechanism — a supervised `llama-server` subprocess or an attached loopback
+OpenAI-compatible endpoint), not a heuristic/rules-based classifier and not a separate small
+classifier model. The classifier is model-agnostic: it depends only on the runtime's
+generation-capable interface, and the active generation provider at classification time is the
+classification model (no auto-start, no auto-download — model start stays an explicit user
+action). Accuracy and reliability are prioritized over CPU-only/low-resource optimization; the
+primary targets are the 32 GB and 288 GB VRAM workstations (PD-026 §5 already recommends the
+largest feasible tier per detected hardware). The owner's seven requirements
+(`docs/planning/DECISION_LOG.md` PD-028) are binding: (1) accuracy first; (2) model-agnostic;
+(3) evidence-based — the model cites the document content supporting its label, never the
+filename or assumption alone; (4) an explicit `unknown`/needs-review outcome exists and is never
+forced past; (5) strict separation between document-type classification and NIST 800-53 control
+assessment — a classification never implies control compliance; (6) deterministic validation
+enforces the closed taxonomy — malformed or unsupported output is rejected fail-closed, never
+silently accepted; (7) every attempt persists an audit record of the model, the classification
+result, the supporting evidence, and the validation outcome. Design detail:
+`docs/planning/S7_SPEC.md`.
+
 ## 5. Candidate Control Retrieval
 
 **This stage exists specifically so the LLM never evaluates "every artifact section against every
@@ -218,6 +237,17 @@ Failure modes and required behavior — must never fail silently or fall back to
   `cancelled` rerun must never supersede a prior successful run. Old candidates and their Analyst
   Decisions are never deleted, and a new candidate never inherits an approval from an older run's
   analogous suggestion — it always starts `needs_review`.
+
+**Classification vocabulary (Sprint 7):** classification attempts are tracked per artifact from
+Sprint 7 in a dedicated append-only record (`artifact_classification`, migration 0007) — **not**
+via `AnalysisRun`, which remains the §6 mapping-evaluation contract (Sprint 8+). Its vocabulary
+keeps three states strictly apart, never conflated: **unclassified** (classification never ran, or
+the artifact has no extractable text), **`unknown`** (a *succeeded* outcome — the model examined
+the supplied text and found it insufficient, ambiguous, or contradictory; a first-class result,
+never an error, mirroring `no_candidates_retrieved` above), and **failed** (the pipeline could not
+complete — model unavailable, malformed output after the single retry, timeout — recorded with a
+sanitized failure category and no content; a failed attempt is never recorded as `unknown` and
+never changes the artifact's current classification).
 
 ## 12. Prompt Injection Resistance
 

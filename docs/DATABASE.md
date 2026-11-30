@@ -539,4 +539,35 @@ Implementation notes (S6-05):
   not as a DB CHECK, and external-endpoint duplicate prevention is application-level (a 409
   before the probe), which leaves an app-level TOCTOU window. A UNIQUE index on the endpoint
   identity column plus CHECK constraints for both are planned with the next migration that
-  touches these tables.
+  touches these tables — folded into migration `0007_artifact_classification` (§12).
+
+## 12. Sprint 7 implementation notes (migration `0007_artifact_classification`, S7-02 — planned)
+
+Placeholder recorded at S7-01; finalized when S7-02 lands. Migration `0007_artifact_classification`
+(`down_revision = "0006_model_registry"`) adds:
+
+- **New `artifact_classification`** — the append-only per-attempt audit record (PD-028 #7): `id`
+  (UUID4 string PK), `artifact_id` (FK → `artifact.id` ON DELETE RESTRICT), `source`
+  (`'ai'`/`'analyst'`), `outcome` (`'succeeded'`/`'failed'`), `label` (taxonomy value, NULL iff
+  failed), `rationale` (≤500), `evidence_json` (≤64k; a JSON array of `{quote, section_id}`),
+  model identity fields (`model_provider`, `model_id`, `model_display_name`, `model_version`,
+  `model_digest` — plain columns, deliberately **no FKs to the model tables** so the audit
+  survives future model-management deletes, the D-013 `analysis_run` precedent),
+  `prompt_template_version`, `input_chars`, `validation_outcome` (`'passed'`/`'rejected'`),
+  `failure_category` (fixed sanitized vocabulary, set iff failed), `attempt` (per-artifact
+  monotonic, 1-based, `UNIQUE (artifact_id, attempt)`), `created_at`. Named CHECK constraints
+  (`acs_*`) pair label/outcome, failure/outcome, and the model-field sets per source.
+- **`artifact` tightened (table rebuild):** `classification`, when non-NULL, must be one of the
+  seven taxonomy values (`classification_known`), and `classification`/`classification_source`
+  are NULL together or non-NULL together (`classification_pairing`). No backfill — every existing
+  row has `classification IS NULL`; the migration asserts this fail-closed and refuses to run
+  otherwise (never silently rewrites). The `trg_artifact_identity_fixed` trigger is dropped
+  before the swap and recreated identically after.
+- **Folded §11 item N2** (per coordinator directive — 0007 is the next schema-touching migration):
+  `CREATE UNIQUE INDEX uq_external_endpoint_base_url ON external_endpoint (base_url)` — the
+  database-level backstop that closes the endpoint duplicate TOCTOU window; the application-level
+  409 pre-probe stays as the better-UX first line.
+- **Folded §11 item N4:** `model_source` is rebuilt with
+  `CHECK (catalog_model_id IS NULL OR (length(catalog_model_id) <= 100 AND catalog_model_id GLOB
+  '[a-z0-9][a-z0-9.-]*'))` (SQLite `GLOB` is case-sensitive and whole-string, exactly the anchored
+  pattern); the manifest-loader/API-layer validation stays — defense in depth, not replacement.
