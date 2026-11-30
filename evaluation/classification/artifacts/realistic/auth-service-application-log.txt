@@ -1,0 +1,48 @@
+2026-11-04 08:00:02 INFO  auth-service v4.8.2 starting; config profile=production
+2026-11-04 08:00:03 INFO  session store attached; ttl=3600s; encryption=enabled
+2026-11-04 08:00:03 WARN  password policy cache empty; will refresh on first request
+2026-11-04 08:00:11 INFO  policy cache refreshed; 14 rules loaded
+2026-11-04 08:01:37 INFO  login success user=svc-backup method=token src=10.20.4.11
+2026-11-04 08:02:14 INFO  login success user=ops.tech1 method=password src=10.20.8.35
+2026-11-04 08:04:51 WARN  login failed user=ops.tech1 method=password src=10.20.8.35 reason=bad_password attempts=1
+2026-11-04 08:05:02 INFO  login success user=ops.tech1 method=password src=10.20.8.35
+2026-11-04 08:06:29 INFO  token issued user=svc-backup scope=backup.read expires=21600s
+2026-11-04 08:11:05 WARN  login failed user=field.crew2 method=password src=10.44.2.90 reason=locked_account attempts=1
+2026-11-04 08:11:06 INFO  lockout notice queued for user=field.crew2
+2026-11-04 08:15:33 INFO  mfa challenge issued user=facilities.lead method=totp
+2026-11-04 08:15:39 INFO  mfa verified user=facilities.lead attempts=1
+2026-11-04 08:22:47 INFO  login success user=field.crew5 method=password src=10.44.6.12
+2026-11-04 08:31:19 WARN  token refresh denied user=svc-reporting reason=expired_grant
+2026-11-04 08:31:20 INFO  token reissued user=svc-reporting scope=report.read
+2026-11-04 08:40:08 INFO  login success user=admin.audit method=password src=10.20.1.7 mfa=required
+2026-11-04 08:40:09 INFO  mfa verified user=admin.audit method=webauthn
+2026-11-04 08:52:31 WARN  login failed user=root method=password src=10.99.1.4 reason=no_such_user attempts=1
+2026-11-04 08:52:32 WARN  login failed user=admin method=password src=10.99.1.4 reason=no_such_user attempts=1
+2026-11-04 08:52:33 WARN  threshold trip src=10.99.1.4 failures=2 window=60s action=cooldown
+2026-11-04 09:01:44 INFO  session expired user=field.crew5 idle=3600s
+2026-11-04 09:03:12 INFO  login success user=ops.tech3 method=password src=10.20.8.61
+2026-11-04 09:07:55 INFO  password changed user=field.crew2 by=helpdesk.reset strength=ok
+2026-11-04 09:07:56 INFO  lockout cleared user=field.crew2
+2026-11-04 09:14:28 WARN  mfa failed user=facilities.lead method=totp attempts=1
+2026-11-04 09:14:35 INFO  mfa verified user=facilities.lead attempts=2
+2026-11-04 09:21:03 INFO  login success user=svc-meterpoll method=token src=10.20.4.52
+2026-11-04 09:30:41 INFO  group membership updated user=ops.tech3 group=meter-ops added_by=admin.audit
+2026-11-04 09:30:42 INFO  entitlement recalculated user=ops.tech3 roles=3
+2026-11-04 09:41:17 WARN  login failed user=ops.tech7 method=password src=10.20.8.77 reason=bad_password attempts=1
+2026-11-04 09:41:29 WARN  login failed user=ops.tech7 method=password src=10.20.8.77 reason=bad_password attempts=2
+2026-11-04 09:41:44 INFO  login success user=ops.tech7 method=password src=10.20.8.77
+2026-11-04 09:55:09 INFO  token revoked user=svc-backup by=admin.audit reason=ticket-4311
+2026-11-04 10:02:33 INFO  login success user=svc-backup method=token src=10.20.4.11
+2026-11-04 10:05:18 INFO  health probe ok latency=9ms sessions=214
+2026-11-04 10:05:19 INFO  session store compaction started
+2026-11-04 10:05:24 INFO  session store compaction finished reclaimed=18mb
+2026-11-04 10:17:52 WARN  login failed user=contractor.jt method=password src=10.31.5.2 reason=disabled_account attempts=1
+2026-11-04 10:18:40 INFO  account disabled user=contractor.jt by=identity.admin reason=engagement_end
+2026-11-04 10:30:07 INFO  mfa enrollment completed user=field.crew9 method=webauthn
+2026-11-04 10:44:55 INFO  login success user=field.crew9 method=password mfa=webauthn src=10.44.9.3
+2026-11-04 11:01:12 INFO  audit bundle shipped records=4821 destination=audit-archive-01
+2026-11-04 11:02:00 INFO  health probe ok latency=8ms sessions=198
+2026-11-04 11:15:36 WARN  clock skew detected delta=1.8s source=timesource-02; within tolerance
+2026-11-04 11:30:21 INFO  policy cache refreshed; 14 rules loaded (scheduled)
+2026-11-04 11:47:09 INFO  login success user=ops.tech1 method=password src=10.20.8.35
+2026-11-04 12:00:00 INFO  hourly summary logins=41 failed=9 mfa=6 lockouts=1

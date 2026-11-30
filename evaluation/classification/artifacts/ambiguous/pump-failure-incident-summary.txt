@@ -1,0 +1,68 @@
+EXAMPLE UTILITIES CORP -- INTERNAL
+Incident Summary: Booster Station 3 Pump 2 trip
+Incident ID: OPS-INC-2026-0442
+Prepared by: Operations Engineering
+Date of incident: 2026-10-09
+Date of summary: 2026-10-16
+
+WHAT HAPPENED
+
+At 03:41 on 2026-10-09, Pump 2 at Booster Station 3 tripped on a
+high-winding-temperature alarm and did not restart. Pump 1 carried the
+station alone; discharge pressure stayed within limits and no customers
+were affected. The on-call operator acknowledged the alarm at 03:44 and
+stationed a technician on site by 04:30. The pump was returned to
+service at 11:52 the same day after the cooling circuit was cleared.
+
+FINDINGS SO FAR
+
+1. The winding-temperature alarm was real: the cooling heat exchanger
+   was fouled with scale, reducing heat rejection by an estimated third.
+2. Scale accumulation is consistent with the station's hard water supply
+   and the exchanger's cleaning interval (currently 18 months).
+3. The restart lockout worked as designed; no equipment damage was
+   found on inspection.
+4. The station's alarm journal shows two earlier elevated-temperature
+   warnings (October 2 and October 6) that were acknowledged but not
+   ticketed.
+
+ACTIONS TAKEN
+
+- Heat exchanger backflushed and chemically cleaned on October 9.
+- Cleaning interval shortened from 18 to 9 months for Station 3.
+- Elevated-temperature alarms at this station are now auto-ticketed.
+
+RAW ALARM JOURNAL EXCERPTS (as exported, verbatim)
+
+2026-10-09 03:41:02 P2-WIND-TMP HI 142.7C TRIP
+2026-10-09 03:41:02 P2-RUN STATUS STOPPED
+2026-10-09 03:41:05 STN3-DISCH-PRS 61.2 PSI OK P1-ONLY
+2026-10-09 03:44:11 ACK by operator.oncall badge 2214
+2026-10-09 04:02:55 P1-WIND-TMP 118.4C OK
+2026-10-09 04:30:00 TECH ARRIVE site note "dispatch 03:52"
+2026-10-09 09:12:40 HX-DP 0.84 BAR (ref 0.31) FOUL SUSPECT
+2026-10-09 10:58:17 HX BACKFLUSH STARTED
+2026-10-09 11:31:52 HX BACKFLUSH COMPLETE DP 0.33 BAR
+2026-10-09 11:40:05 CHEM CLEAN STARTED vendor batch C-88
+2026-10-09 11:49:33 CHEM CLEAN COMPLETE RINSE OK
+2026-10-09 11:52:00 P2-START PERMIT GRANTED
+2026-10-09 11:52:07 P2-RUN STATUS RUNNING
+2026-10-09 11:55:44 P2-WIND-TMP 96.1C OK STABLE 3MIN
+
+EARLIER WARNINGS (verbatim)
+
+2026-10-02 21:18:33 P2-WIND-TMP 128.9C HI-WARN ACK 21:20
+2026-10-06 22:04:11 P2-WIND-TMP 131.5C HI-WARN ACK 22:06
+
+NEXT STEPS
+
+1. Extend the shortened cleaning interval review to Stations 1 and 2 by
+   November 15 (owner: maintenance planning).
+2. Add auto-ticketing for elevated-temperature warnings station-wide by
+   the November system release (owner: control systems).
+3. Verify the scale inhibitor dosing rate against the current water
+   analysis (owner: chemistry).
+
+This summary will be closed when all three next steps carry completion
+evidence. Corrections to the findings go to Operations Engineering
+before closure.

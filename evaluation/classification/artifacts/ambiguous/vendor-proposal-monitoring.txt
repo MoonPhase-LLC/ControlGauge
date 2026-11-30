@@ -1,0 +1,68 @@
+PROPOSAL: Reservoir Telemetry Monitoring Service
+Prepared for: Example Utilities Corp, Asset Management Division
+Prepared by: Sentinel Instruments Ltd (vendor reference SI-PR-8841)
+Date: 2026-10-27
+Validity: 90 days
+
+COVER LETTER
+
+Dear Asset Management Division,
+
+Thank you for the opportunity to propose a telemetry monitoring service
+for the eleven remote reservoir sites in the Elm district. Our proposal
+covers sensing retrofit, a managed data service, and quarterly
+reporting, for a three-year term. We have operated similar services for
+regional water utilities since 2011, and we believe the phased approach
+in Section 2 fits your budget cycle: instrumentation first, reporting
+after the winter.
+
+Sincerely,
+Commercial Office, Sentinel Instruments Ltd
+
+1. UNDERSTANDING OF REQUIREMENTS
+
+Your request letter (your ref AM-2026-31) asks for continuous level and
+temperature telemetry, battery-backed operation through outages, alerts
+into your existing work-order system, and a quarterly written summary
+of each site's condition. You require that no site data leave the
+region, which we satisfy by hosting in the regional data center you
+nominate.
+
+2. PROPOSED APPROACH
+
+Phase 1 (months 1-2): retrofit four priority sites with level and
+temperature sensors, solar-battery power, and regional modems.
+Phase 2 (months 3-4): retrofit the remaining seven sites.
+Phase 3 (month 5 onward): managed service -- data hosting, alerting into
+your work-order system, and quarterly reports.
+
+3. TECHNICAL SPECIFICATION (APPENDIX A)
+
+  Level sensor:    pressure transducer, range 0-12 m, accuracy +/-5 mm
+  Temperature:     PT1000 immersion probe, -20 to 60 C, +/-0.2 C
+  Enclosure:       IP66 polycarbonate, -30 to 60 C rated
+  Power:           40 W solar + 12 V 38 Ah gel battery, 14-day autonomy
+  Telemetry:       regional LTE modem, store-and-forward buffer 72 h
+  Sample rate:     level 15 min, temperature 60 min
+  Alert delivery:  webhook to your work-order API, retry 5x/15 min
+  Data retention:  raw 24 months, daily aggregates 10 years
+  Calibration:     factory cert + field verification at commissioning
+
+4. PRICING SUMMARY (APPENDIX B)
+
+  Item                                  Unit cost    Qty    Total
+  Sensor retrofit, sites 1-4            4,800/site     4   19,200
+  Sensor retrofit, sites 5-11           4,650/site     7   32,550
+  Managed service, annual              21,000/year     3   63,000
+  Commissioning and travel              one-time            5,400
+  Quarterly written report              included            0
+  Three-year total                                       120,150
+
+5. ASSUMPTIONS AND EXCLUSIONS
+
+Prices assume tower or mast mounting is available at each site and that
+your work-order API accepts webhooks with the schema in Appendix C.
+Civil works to repair damaged masts and winter road closures beyond two
+days per site are excluded and quoted separately. The quarterly written
+report summarizes site condition, alert counts, and battery health; it
+is an operational summary, not an engineering assessment of your assets.

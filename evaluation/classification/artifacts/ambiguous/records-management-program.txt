@@ -1,0 +1,62 @@
+EXAMPLE UTILITIES CORP
+Corporate Records Management Program
+Program charter EUC-PRG-003 -- approved 2026-01-15, next review 2028-01
+
+PART A -- PROGRAM REQUIREMENTS
+
+A.1 Purpose. The Records Management Program governs how business units
+create, classify, keep, and dispose of records. This charter states the
+binding requirements every unit shall meet.
+
+A.2 Requirement -- single schedule. Every record shall be classified
+under the corporate schedule (EUC-POL-014). Local variants are
+prohibited; a unit needing a new entry shall petition the Records
+Office.
+
+A.3 Requirement -- named custodians. Each unit shall name a records
+custodian in writing. The custodian shall complete the records
+curriculum within 60 days of appointment and annually thereafter.
+
+A.4 Requirement -- retrieval standard. Any record in the corporate
+library shall be retrievable within two business days of a proper
+request. Units shall not maintain private archives that bypass the
+library.
+
+A.5 Requirement -- disposal discipline. Disposal shall occur only on the
+schedule's authority and only with the destruction certificate
+EUC-F-118. A legal hold suspends disposal without exception.
+
+A.6 Requirement -- annual attestation. Each unit lead shall attest each
+January that the unit's records practice follows this program. The
+attestation names the custodian and lists any known gaps.
+
+A.7 Requirement -- audit cooperation. Units shall give Internal Audit
+read access to their library sections and shall respond to audit
+requests within five business days.
+
+A.8 Requirement -- new systems. Before a business system is approved for
+use, its records output shall be mapped to the schedule and its export
+capability demonstrated to the Records Office.
+
+PART B -- PROGRAM OPERATIONS
+
+The Records Office runs the program day to day: it maintains the
+schedule, runs the custodian curriculum, operates the library, and
+reports program health to the Executive Policy Board each quarter.
+
+PART C -- APPENDIX: QUARTERLY CUSTODIAN STEPS
+
+C.1 Reconcile the unit's new-record list against the library index.
+C.2 Sample ten records and check their classification metadata.
+C.3 Confirm no disposal occurred without a destruction certificate.
+C.4 Confirm the legal-hold register has no entries older than 90 days
+    without a status note.
+C.5 Send the quarterly checklist form EUC-F-121 to the Records Office
+    by the fifth business day after quarter close.
+
+PART D -- APPENDIX: GLOSSARY
+
+Custodian: the named person accountable for a unit's records practice.
+Library: the corporate records repository and its indexes.
+Destruction certificate: the signed record of a schedule-authorized
+disposal.

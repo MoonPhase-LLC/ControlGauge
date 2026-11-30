@@ -1,0 +1,48 @@
+2026-03-14 06:00:01 fw-core-01 ACCEPT tcp 10.20.0.0/16:*
+2026-03-14 06:00:01 fw-core-01 ACCEPT udp 10.20.0.0/16:53 -> 10.20.1.10:53
+2026-03-14 06:00:04 fw-core-01 DENY  tcp 10.44.9.3:51244 -> 10.20.1.7:22 rule=mgmt-edge
+2026-03-14 06:00:07 fw-core-01 ACCEPT tcp 10.31.5.2:49122 -> 10.20.3.5:443
+2026-03-14 06:00:09 fw-edge-02 DENY  tcp 203.0.113.7:3389 -> 10.20.1.4:3389 rule=no-external-rdp
+2026-03-14 06:00:12 fw-core-01 ACCEPT tcp 10.20.4.11:22331 -> 10.20.9.40:445
+2026-03-14 06:00:15 fw-core-01 ACCEPT tcp 10.20.4.52:22100 -> 10.20.9.41:445
+2026-03-14 06:00:19 fw-edge-02 ACCEPT tcp 198.51.100.22:44810 -> 10.20.6.10:443 rule=vendor-vpn
+2026-03-14 06:00:24 fw-core-01 DENY  udp 10.44.2.90:* -> 10.20.1.10:53 rule=dns-edge-only
+2026-03-14 06:00:29 fw-core-01 ACCEPT tcp 10.20.8.35:50120 -> 10.20.2.30:5432
+2026-03-14 06:00:33 fw-core-01 ACCEPT tcp 10.20.8.61:50488 -> 10.20.2.30:5432
+2026-03-14 06:00:38 fw-edge-02 DENY  tcp 203.0.113.7:47122 -> 10.20.6.10:22 rule=no-external-ssh
+2026-03-14 06:00:41 fw-core-01 ACCEPT tcp 10.20.1.7:22310 -> 10.20.9.0/24:88
+2026-03-14 06:00:46 fw-core-01 ACCEPT tcp 10.31.5.2:49290 -> 10.20.5.12:443
+2026-03-14 06:00:51 fw-edge-02 ACCEPT udp 198.51.100.22:* -> 10.20.6.1:1194 rule=vendor-vpn
+2026-03-14 06:00:57 fw-core-01 DENY  tcp 10.44.6.12:51002 -> 10.20.2.30:5432 rule=db-from-ops-only
+2026-03-14 06:01:02 fw-core-01 ACCEPT tcp 10.20.2.30:5432 <- 10.20.8.35:50120 ESTABLISHED
+2026-03-14 06:01:06 fw-core-01 ACCEPT icmp 10.20.9.5 -> 10.44.0.0/14 rule=probe-meters
+2026-03-14 06:01:11 fw-edge-02 DENY  tcp 192.0.2.44:58412 -> 10.20.1.4:445 rule=no-external-smb
+2026-03-14 06:01:15 fw-core-01 ACCEPT tcp 10.20.4.11:22332 -> 10.20.9.40:445
+2026-03-14 06:01:20 fw-core-01 ACCEPT tcp 10.20.8.77:50590 -> 10.20.2.30:5432
+2026-03-14 06:01:24 fw-edge-02 ACCEPT tcp 198.51.100.22:44900 -> 10.20.6.11:443 rule=vendor-vpn
+2026-03-14 06:01:30 fw-core-01 DENY  tcp 10.44.9.3:51260 -> 10.20.1.7:22 rule=mgmt-edge
+2026-03-14 06:01:35 fw-core-01 ACCEPT udp 10.20.0.0/16:* -> 10.20.1.11:123 rule=ntp-internal
+2026-03-14 06:01:40 fw-edge-02 DENY  udp 203.0.113.7:* -> 10.20.1.11:123 rule=no-external-ntp
+2026-03-14 06:01:46 fw-core-01 ACCEPT tcp 10.31.5.2:49344 -> 10.20.5.12:443
+2026-03-14 06:01:52 fw-core-01 ACCEPT tcp 10.20.8.35:50144 -> 10.20.2.31:5432
+2026-03-14 06:01:58 fw-core-01 DENY  tcp 10.44.2.90:51120 -> 10.20.2.30:5432 rule=db-from-ops-only
+2026-03-14 06:02:03 fw-edge-02 ACCEPT tcp 198.51.100.22:44920 -> 10.20.6.12:443 rule=vendor-vpn
+2026-03-14 06:02:09 fw-core-01 ACCEPT tcp 10.20.1.7:22311 -> 10.20.9.0/24:88
+2026-03-14 06:02:15 fw-core-01 DENY  tcp 192.0.2.44:58430 -> 10.20.6.10:443 rule=geo-blocklist
+2026-03-14 06:02:21 fw-core-01 ACCEPT tcp 10.20.4.52:22102 -> 10.20.9.41:445
+2026-03-14 06:02:27 fw-edge-02 DENY  tcp 203.0.113.7:47160 -> 10.20.6.10:8080 rule=no-external-admin
+2026-03-14 06:02:33 fw-core-01 ACCEPT tcp 10.20.8.61:50502 -> 10.20.2.31:5432
+2026-03-14 06:02:40 fw-core-01 ACCEPT icmp 10.20.9.6 -> 10.44.0.0/14 rule=probe-meters
+2026-03-14 06:02:46 fw-core-01 DENY  udp 10.44.6.12:* -> 10.20.1.11:123 rule=ntp-internal-only
+2026-03-14 06:02:52 fw-edge-02 ACCEPT tcp 198.51.100.22:44944 -> 10.20.6.10:443 rule=vendor-vpn
+2026-03-14 06:02:58 fw-core-01 ACCEPT tcp 10.31.5.2:49390 -> 10.20.7.2:8443
+2026-03-14 06:03:04 fw-core-01 DENY  tcp 10.99.1.4:* -> any rule=quarantine-subnet
+2026-03-14 06:03:11 fw-core-01 ACCEPT tcp 10.20.4.11:22340 -> 10.20.9.40:445
+2026-03-14 06:03:18 fw-edge-02 DENY  tcp 192.0.2.44:58455 -> 10.20.1.4:143 rule=no-external-mail
+2026-03-14 06:03:25 fw-core-01 ACCEPT tcp 10.20.8.35:50160 -> 10.20.2.30:5432
+2026-03-14 06:03:32 fw-core-01 ACCEPT tcp 10.20.8.77:50612 -> 10.20.2.30:5432
+2026-03-14 06:03:40 fw-core-01 ACCEPT tcp 10.20.1.7:22315 -> 10.20.9.0/24:88
+2026-03-14 06:03:47 fw-edge-02 DENY  tcp 203.0.113.7:47201 -> 10.20.1.7:22 rule=no-external-ssh
+2026-03-14 06:03:55 fw-core-01 ACCEPT udp 10.20.0.0/16:* -> 10.20.1.10:53 rule=dns-internal
+2026-03-14 06:04:02 fw-core-01 ACCEPT tcp 10.44.9.3:51300 -> 10.20.7.2:8443 rule=field-portal
+# hourly slice 06:00-06:04 of fw-edge-02/fw-core-01 session log, rotated export

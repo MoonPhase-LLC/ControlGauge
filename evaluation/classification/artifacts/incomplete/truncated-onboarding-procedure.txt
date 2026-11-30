@@ -1,0 +1,60 @@
+EXAMPLE UTILITIES CORP -- CUSTOMER OPERATIONS
+New Meter Shop Onboarding Procedure
+Procedure ID: CUS-PRO-052 -- Version 1.1
+Applies to: meter shop technicians, dispatch, billing support
+
+This procedure walks a new meter shop technician through their first
+supported week: account setup, bench calibration sign-off, the paired
+ride-along, and the first solo dispatch.
+
+STEP 1: Accounts and access (day 1).
+  1.1  Your supervisor requests the meter-shop access bundle in the
+       identity portal. The bundle includes the work-order system, the
+       meter inventory, and the read-only billing view.
+  1.2  Enroll your second factor before the end of day one; bench
+       systems refuse logins without it.
+  1.3  Sign the field equipment receipt for your test kit and handheld.
+
+STEP 2: Bench calibration sign-off (days 1-2).
+  2.1  Complete the bench module: phantom load operation, standard
+       meter verification, and the class-0.2 reference handling.
+  2.2  Run the five-meter verification set. Your results shall match
+       the reference set within the bench tolerance sheet.
+  2.3  The bench lead signs the calibration sign-off card; keep the
+       card in your test kit.
+
+STEP 3: Systems walk-through (day 2).
+  3.1  With your supervisor, open one live work order of each type:
+       install, exchange, and investigate.
+  3.2  Practice the status transitions on the training tenant only;
+       the production tenant stays read-only until step 5.
+
+STEP 4: Paired ride-along (days 3-4).
+  4.1  Ride with a senior technician on two full routes.
+  4.2  You perform each step under observation; the senior technician
+       countersigns your handheld entries.
+  4.3  Any safety concern stops the job; the ride-along is rescheduled,
+       not waived.
+
+STEP 5: Solo authorization (day 5).
+  5.1  The supervisor reviews the ride-along countersigns and the bench
+       card and files the solo authorization.
+  5.2  Production access moves from read-only to standard.
+  5.3  Your first solo route is a light route: no more than fifteen
+       work orders, none flagged high-risk.
+
+STEP 6: First-week check-in (day 10).
+  6.1  The supervisor reviews your first route's exception rate against
+       the crew baseline.
+  6.2  Exceptions above twice the baseline trigger a second ride-along
+       within two weeks.
+
+STEP 7: Record keeping.
+  7.1  File the signed bench card, the ride-along countersign sheet,
+       and the solo authorization in the training record.
+  7.2  The training record is retained for the employment term plus
+       three years.
+
+STEP 8: If anything is missing.
+  8.1  Contact the dispatch training coordinator if any account, kit,
+  8.2  The coordinator owns the gap to closure and reports open gaps in

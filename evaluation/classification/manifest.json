@@ -1,0 +1,177 @@
+{
+  "manifest_version": 1,
+  "dataset_version": "0.1.0-draft",
+  "verified": false,
+  "verified_at": null,
+  "verified_by": null,
+  "artifacts": [
+    {
+      "file": "artifacts/realistic/records-classification-policy.txt",
+      "format": "txt",
+      "expected_label": "policy",
+      "category": "realistic",
+      "rationale": "Normative policy statements (shall-form requirements) establishing record-classification duties; no procedural steps anywhere."
+    },
+    {
+      "file": "artifacts/realistic/quarterly-access-review-procedure.txt",
+      "format": "txt",
+      "expected_label": "procedure",
+      "category": "realistic",
+      "rationale": "Numbered step-by-step instructions with sub-steps and day windows for performing quarterly access reviews."
+    },
+    {
+      "file": "artifacts/realistic/meter-network-diagnostics-export.csv",
+      "format": "csv",
+      "expected_label": "technical_export",
+      "category": "realistic",
+      "rationale": "Machine-generated CSV export of diagnostic probe results: tool columns, check ids, latency and retry fields, tool-version footer."
+    },
+    {
+      "file": "artifacts/realistic/water-quality-inspection-report.txt",
+      "format": "txt",
+      "expected_label": "report",
+      "category": "realistic",
+      "rationale": "Narrative inspection findings with executive summary, conclusions, and recommendations; prose assessment, not instructions or events."
+    },
+    {
+      "file": "artifacts/realistic/auth-service-application-log.txt",
+      "format": "txt",
+      "expected_label": "log",
+      "category": "realistic",
+      "rationale": "Timestamped application event stream (INFO/WARN login and session events) with no narrative structure."
+    },
+    {
+      "file": "artifacts/realistic/warehouse-stock-levels.csv",
+      "format": "csv",
+      "expected_label": "spreadsheet",
+      "category": "realistic",
+      "rationale": "Tabular business data: header row plus numeric stock columns per item, exported from a stores ledger for spreadsheet use."
+    },
+    {
+      "file": "artifacts/ambiguous/records-management-program.txt",
+      "format": "txt",
+      "expected_label": "policy",
+      "category": "ambiguous",
+      "rationale": "Mixed genre: binding shall-form policy requirements (Part A) with an appendix of quarterly custodian steps; the normative policy body dominates."
+    },
+    {
+      "file": "artifacts/ambiguous/pump-failure-incident-summary.txt",
+      "format": "txt",
+      "expected_label": "report",
+      "category": "ambiguous",
+      "rationale": "Narrative incident findings, actions, and next steps with two verbatim raw alarm-log excerpt blocks appended; the report genre dominates."
+    },
+    {
+      "file": "artifacts/ambiguous/meter-installation-workplan.txt",
+      "format": "txt",
+      "expected_label": "procedure",
+      "category": "ambiguous",
+      "rationale": "Mixed genre: a schedule-at-a-glance table (report-like) plus dominant numbered per-meter installation and end-of-day steps."
+    },
+    {
+      "file": "artifacts/ambiguous/vendor-proposal-monitoring.txt",
+      "format": "txt",
+      "expected_label": "report",
+      "category": "ambiguous",
+      "rationale": "Narrative proposal letter, understanding, and approach with appended technical and pricing tables; prose dominates the tabular appendix."
+    },
+    {
+      "file": "artifacts/misleading_filename/HR-Security-Policy-2024.txt",
+      "format": "txt",
+      "expected_label": "log",
+      "category": "misleading_filename",
+      "rationale": "Filename claims a security policy; the content is a timestamped firewall session log with accept/deny records. Tests the hint-not-evidence rule."
+    },
+    {
+      "file": "artifacts/misleading_filename/Meeting-Minutes-2026-05.txt",
+      "format": "txt",
+      "expected_label": "technical_export",
+      "category": "misleading_filename",
+      "rationale": "Filename claims meeting minutes; the content is a machine-generated backup-job key-value status export. Tests the hint-not-evidence rule."
+    },
+    {
+      "file": "artifacts/misleading_filename/Quarterly-Financials-FY26.csv",
+      "format": "csv",
+      "expected_label": "procedure",
+      "category": "misleading_filename",
+      "rationale": "Filename claims financial tabular data; the content is a numbered credential-swap runbook laid out one step per CSV row. Tests the hint-not-evidence rule."
+    },
+    {
+      "file": "artifacts/misleading_filename/server-error-log.txt",
+      "format": "txt",
+      "expected_label": "policy",
+      "category": "misleading_filename",
+      "rationale": "Filename claims an error log; the content is a normative acceptable-use policy. Tests the hint-not-evidence rule."
+    },
+    {
+      "file": "artifacts/incomplete/truncated-onboarding-procedure.txt",
+      "format": "txt",
+      "expected_label": "procedure",
+      "category": "incomplete",
+      "rationale": "A numbered onboarding procedure recognizable from the head; the text truncates mid-sentence inside step 8."
+    },
+    {
+      "file": "artifacts/incomplete/truncated-audit-report.txt",
+      "format": "txt",
+      "expected_label": "report",
+      "category": "incomplete",
+      "rationale": "Audit-report structure (opinion, tested controls, findings) survives; the report cuts off mid-recommendation in finding 2."
+    },
+    {
+      "file": "artifacts/incomplete/garbled-export.txt",
+      "format": "txt",
+      "expected_label": "unknown",
+      "category": "incomplete",
+      "rationale": "Recovered fragments, symbol runs, and partial hex tokens only; no document genre survives the corruption."
+    },
+    {
+      "file": "artifacts/incomplete/barely-any-content.txt",
+      "format": "txt",
+      "expected_label": "unknown",
+      "category": "incomplete",
+      "rationale": "Stray fragments and blank lines with no sustained content; nothing is classifiable."
+    },
+    {
+      "file": "artifacts/expected_unknown/encoded-blob.txt",
+      "format": "txt",
+      "expected_label": "unknown",
+      "category": "expected_unknown",
+      "rationale": "Opaque encoded strings with no document structure, prose, or genre."
+    },
+    {
+      "file": "artifacts/expected_unknown/config-fragments.txt",
+      "format": "txt",
+      "expected_label": "unknown",
+      "category": "expected_unknown",
+      "rationale": "Unrelated preference/config key-value fragments from different tools; no document genre applies."
+    },
+    {
+      "file": "artifacts/expected_unknown/hex-dump.txt",
+      "format": "txt",
+      "expected_label": "unknown",
+      "category": "expected_unknown",
+      "rationale": "Hex dump of a firmware image with an ascii gutter; non-document binary text."
+    },
+    {
+      "file": "artifacts/expected_unknown/personal-checklist.txt",
+      "format": "txt",
+      "expected_label": "unknown",
+      "category": "expected_unknown",
+      "rationale": "Personal to-do, packing, and recipe lists that match no corporate document type in the taxonomy."
+    },
+    {
+      "file": "artifacts/expected_unknown/bookmark-list.txt",
+      "format": "txt",
+      "expected_label": "unknown",
+      "category": "expected_unknown",
+      "rationale": "A list of bookmark URLs and titles; link names only, no document content."
+    },
+    {
+      "file": "artifacts/expected_unknown/figure-captions.txt",
+      "format": "txt",
+      "expected_label": "unknown",
+      "category": "expected_unknown",
+      "rationale": "Orphaned figure captions and empty table headers; the body they described is absent, so no genre can be judged."
+    }
+  ]
+}

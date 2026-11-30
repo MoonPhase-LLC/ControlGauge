@@ -1,0 +1,59 @@
+EXAMPLE UTILITIES CORP -- FIELD OPERATIONS
+Work Plan and Installation Steps: Elm District AMI Meter Swap, Phase 2
+Plan ID: FLD-WP-2026-77
+Crew: meter services crew B
+Window: 2026-11-09 to 2026-11-20, 08:00-16:30
+Planned count: 1,180 meters
+
+SCHEDULE AT A GLANCE
+
+  Nov 09  Elm Ave blocks 100-300, 210 meters
+  Nov 10  Elm Ave blocks 400-600, 195 meters
+  Nov 11  Birch St blocks 100-400, 230 meters
+  Nov 12  Birch St blocks 500-700, 175 meters
+  Nov 13  buffer / rework queue
+  Nov 16  Cedar Ct all blocks, 240 meters
+  Nov 17  Cedar Ct remainder + depot lane, 130 meters
+  Nov 18-20 buffer, audits, closeout
+
+INSTALLATION STEPS (per meter)
+
+1. Confirm the work order on the handheld and match the meter serial to
+   the order. A mismatch stops work on that address until dispatch
+   resolves it.
+2. Knock, announce, and wait the required two minutes before entering a
+   gated yard. No entry without consent except as the access ordinance
+   allows.
+3. Photograph the existing installation: meter face, serial plate, and
+   the surrounding condition before any removal.
+4. Verify the service is de-energized at the meter jaw per the field
+   safety bulletin SB-114; wear the rated gloves for the service class.
+5. Remove the old meter and record the removed serial and the final
+   read on the handheld.
+6. Inspect the jaw clips. Replace the jaw set when the clips show heat
+   marks or stripped threads; jaw sets come from the crew truck stock,
+   bin M-3.
+7. Seat the new meter, torque the jaw bolts to the bulletin's spec, and
+   photograph the seated installation.
+8. Energize and watch the first display cycle: the meter shall show the
+   firmware banner, then the network join, then the register read.
+9. Confirm the handheld shows a successful join within five minutes. If
+   the join fails twice, tag the meter "RF follow-up" and continue; do
+   not spend more than ten minutes per meter on RF issues.
+10. Leave the door tag with the customer code and the completion date.
+
+END-OF-DAY STEPS
+
+A. Sync the handheld; the day's work orders shall show completed or
+   blocked, never open.
+B. Reconcile truck stock: meters issued, meters installed, meters
+   returned. Counts shall match the handheld.
+C. Upload photographs; the office checks the set on a sample of five
+   addresses per day.
+
+CLOSEOUT (Nov 18-20)
+
+The crew lead walks a two percent sample, the office reconciles the
+swap list against billing, and exceptions go to the rework queue with a
+five-business-day target. Phase 2 closes when the rework queue is
+empty and the billing reconciliation has no open mismatches.

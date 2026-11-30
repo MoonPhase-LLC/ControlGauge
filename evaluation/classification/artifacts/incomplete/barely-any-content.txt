@@ -1,0 +1,31 @@
+recovered file -- fragments only
+.
+.
+.
+...meter...
+.
+.
+"route 12"...
+.
+.
+.
+.
+0x00 0x00
+.
+.
+.
+...crew...
+.
+.
+.
+.
+.
+...?
+.
+.
+0x1F
+.
+.
+.
+.
+end?
