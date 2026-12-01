@@ -1646,8 +1646,9 @@ cargo 114p/8f documented set (never "fix"), vitest 92/92 (S7-06 close), Playwrig
   REIMPLEMENTED in the runner (casefold + whitespace-collapse — no import from
   `classification.rules`, so a production regression cannot mask itself); every
   output carries "PROVISIONAL ENGINEERING GATES (owner 2026-12-01)" + the honesty
-  sentence. Offline gates at the commit: targeted 8p/1sk offline (live skips
-  cleanly), ruff + format clean, mypy strict clean linux + win32.
+  sentence. Offline gates at the commit: targeted 7p/2sk offline (live skips
+  cleanly; the live gated invocation is 8p/1sk), ruff + format clean, mypy
+  strict clean linux + win32.
 - **Live 5×24 eval run 1** (2026-12-01, 4 m 40 s wall, test green 8p/1sk, report
   `eval-20261201T201833Z.json` schema v1): accuracy 59/120 = 0.4917 FAIL,
   incorrect_confident 35 FAIL, unknown_detection 25/45 = 0.5556 FAIL,
