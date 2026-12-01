@@ -5,19 +5,19 @@ documents describe plans or decisions; none of them track progress. Navigation:
 [MASTER_PLAN](MASTER_PLAN.md) · [BATCH_JOBS](BATCH_JOBS.md) · [EXECUTION_RULES](EXECUTION_RULES.md) ·
 [DECISION_LOG](DECISION_LOG.md)
 
-Last updated: 2026-12-01 (Sprint 7 S7-09 close-out — owner label verdict verified the dataset v1.0.0 @ `643b299`; runner upgraded to the owner's PROVISIONAL ENGINEERING GATES `3bd8334`; accuracy gate re-adjudicated `6880d58` (PD-029, ratification pending); live 5×24 eval recorded RED — overall FAIL, a valid outcome per the owner's red-result directive; reviewer gate + PR next).
+Last updated: 2026-12-01 (Sprint 7 **SHIPPED** — PR #24 merged @ `main` `e620cfe`, merge-commit CI run 46752997062 all green, protection intact post-merge; close-out docs pass: consolidated known-shortcomings index added (owner fix backlog, § below) + post-merge position refresh).
 
 ## Position
 
 | Item | Value |
 |---|---|
-| Current sprint | Sprint 7 — artifact classification (`docs/SPRINTS.md`; AI-2 = LLM via llama.cpp, PD-028, 7 binding owner requirements incl. evidence-based classification + explicit unknown outcome) |
-| Active batch | S7-09 close-out landed on the branch: owner label verdict (dataset **verified v1.0.0** @ `643b299`; 23 labels stand, #10 vendor-proposal → unknown) → runner upgrade to the owner's PROVISIONAL ENGINEERING GATES (`3bd8334`: 5 runs/artifact, 6 recorded-never-asserted gates, schema-versioned JSON report, runner-reimplemented V4 fabrication check) → accuracy re-adjudication (`6880d58`, PD-029 owner-ratification-pending) → live 5×24 eval **recorded RED: OVERALL FAIL** (accuracy 0.80, incorrect-confident 36, unknown-detection 0.533, consistency 0.875; fabricated citations 0 and traceability 1.0 PASS) — a valid outcome, PR proceeds on software success) → dataset-guard fix `8c8715c` (provenance walk skips the gitignored results/ evidence dir — reports pin model identity by design) → docs pass + reviewer-gate fixes (`2529077`). Details: DEV_MODELS §10 + BATCH_JOBS S7-09 |
-| Next action | Push the S7-09 commits → PR (Config A: green `CI Gate` at the merge SHA, `--no-ff`) → merge §7 → Sprint 8 kickoff. Reviewer gate = **APPROVE** 2026-12-01 (fresh adversarial re-run: fast+full validate exit 0, cargo 114p/8f baseline exact, Playwright 4/4, live integration 4/4, both eval reports' gate math independently recomputed exact; 0 blocking — N1–N3 doc slips fixed in the docs pass). Standing security item: rotate the PAT at sprint end (live value pasted in chat 2026-11-25). Post-merge model work (NOT a merge blocker): validate classification on the 32 GB / 288 GB VRAM tiers with identical criteria — no 7B-specific optimization |
-| Baseline | `origin/main` @ `4dbd143` (S6.1-09 merge via PR #23; prior: Sprint 6.1 `6106d6e`, Sprint 6 `cd5d569`) |
+| Current sprint | None — Sprint 7 (artifact classification, PD-028) **COMPLETE**; Sprint 8 = Evidence-to-Control Mapping, kickoff pending (owner gate) |
+| Active batch | Close-out docs pass (2026-12-01, owner-requested): consolidated known-shortcomings index (owner fix backlog — § below) + post-merge position refresh. Batch history: BATCH_JOBS S7-09; eval record: DEV_MODELS §10 |
+| Next action | Sprint 8 kickoff (Evidence-to-Control Mapping — "largest integration point, highest risk", MASTER_PLAN; gates 9–12 + 14). Owner items to schedule: PD-029 ratification, 32/288 GB tier validation (identical criteria, no 7B-specific optimization), PAT rotation, S5+S6 manual UI acceptance. The RED eval does NOT block Sprint 8 — software success ≠ model success (DEV_MODELS §10) |
+| Baseline | `origin/main` @ `e620cfe` (Sprint 7 merge via PR #24; prior: S6.1-09 `4dbd143`, Sprint 6 `cd5d569`) |
 | Branch CI | Required check = `CI Gate` (branch protection Config A on `main` since 2026-11-30: strict + enforce_admins, no reviews — merges via PR only). Concurrency groups are event-scoped (push ≠ PR — S6.1-09) so a cancelled run can never poison the required check. Green evidence: branch runs 46324885085 + 46334223731; PR run 46346932787 (all 8 jobs); demo polarities 46325712198 red / 46326459178 + 46326997341 green |
 | Sprint 5 commits | Kickoff docs `b4451e8`; S5-01 `58a2fa1`, S5-02 `ceea877`, S5-03 `d62fff1`, S5-04 `d7c0ba8`, S5-05 `f163967`, S5-06 `5959a4c`, S5-07 `d97cd58`; review fix round `5934465`; merge `5925928`; CI fix-forwards `e1ff803`/`e55a1be` and `6945871`/`fd9d356` |
-| Open PRs | None (Sprint 6.1 = PR #21, merged) |
+| Open PRs | None (Sprint 7 = PR #24, merged) |
 
 ## Verified facts (2026-11-05 Sprint 4; 2026-11-16 Sprint 4.5; 2026-11-17 Sprint 5)
 
@@ -63,11 +63,12 @@ Last updated: 2026-12-01 (Sprint 7 S7-09 close-out — owner label verdict verif
 | 5 Local model runtime | Complete (merged to `main` 2026-11-17, PD-025; manual UI acceptance run still operator-gated) |
 | 6 Hardware detection + model catalog/recommendations | Complete (merged to `main` 2026-11-23 @ `cd5d569`, §7, reviewer APPROVE; CI green 7/7 post-fix-forward-4; manual UI acceptance run still operator-gated) |
 | 6.1 Cross-platform validation + dev-infra hardening | Complete (PRs #21/#22/#23 merged 2026-11-30 under protection Config A, PD-027; S6.1-09 `4dbd143`) |
-| 7 Artifact classification | In progress (kickoff 2026-11-30, PD-028; `claude/sprint-7-artifact-classification`) |
+| 7 Artifact classification | Complete (PR #24 merged 2026-12-01 @ `e620cfe`, §7 Config A; reviewer APPROVE; software side closed — gated eval recorded RED per the owner's PROVISIONAL ENGINEERING GATES, a valid outcome; tier validation queued; PD-029 ratification pending) |
 | 8–16 | Not started |
 
 ## Blockers and pending decisions
 
+- Known shortcomings & deferred items (owner fix backlog): see the consolidated index below.
 - Open: A-2 configurable path / model location, P-1, P-2, C-2.
 - Resolved 2026-11-17 (PD-023): Sprint 5 dev models — Qwen2.5-7B-Instruct Q4_K_M (generation) +
   nomic-embed-text-v1.5 Q4_K_M (embedding), development/validation only; Sprint 6 curates
@@ -110,6 +111,92 @@ Last updated: 2026-12-01 (Sprint 7 S7-09 close-out — owner label verdict verif
   kept (unmerged docs). `claude/sprint-0-review-fixes` (one unmerged commit, old `AGENTS.md`) exists
   only on the owner's Windows machine.
 - Follow-up candidates: OSCAL part properties (S3-05); re-parse, DOCX headers/footers, OCR (S4-06).
+
+## Known shortcomings & deferred items (owner fix backlog, 2026-12-01)
+
+Consolidated close-out record, owner-requested 2026-12-01: **recorded only — nothing here is
+assigned or in flight; the owner fixes these personally later.** Each item names its canonical
+home; this section is an index, not a replacement. None of it blocks Sprint 8. (Sprint-6
+DATABASE §11 deferrals — endpoint UNIQUE index + `catalog_model_id` CHECK — are NOT listed:
+migration `0007` folded both, DATABASE §11/§12.)
+
+### Model quality (Sprint 7 eval — RED by design of the gates)
+
+1. **Classification eval = OVERALL FAIL** on the owner's PROVISIONAL ENGINEERING GATES (run 2
+   `eval-20261201T204229Z.json`, schema v2 = THE recorded result): accuracy 60/75 = 0.8000
+   (< 0.95), incorrect-confident 36 (= 0 gate), unknown-detection 24/45 = 0.5333 (= 100% gate),
+   consistency 21/24 = 0.8750 (= 100% gate); fabricated-citations 0 and traceability 1.0 PASS.
+   Stable failure patterns (identical in runs 1–2, 5/5 each): meter-diagnostics CSV → log,
+   warehouse CSV → technical_export, Meeting-Minutes → log, config-fragments → log,
+   hex-dump → technical_export; vendor-proposal + figure-captions inconsistent; `spreadsheet`
+   never predicted in 240 generations; over-abstention 0/75 (never abstains on a known genre).
+   Owner directive: record without premature size attribution; next step = validate on the
+   32 GB / 288 GB tiers with identical criteria; NO 7B-specific optimization.
+   Canonical: DEV_MODELS §10, BATCH_JOBS S7-09.
+2. **PD-029 ratification pending** — the accuracy-gate denominator (expected-known attempts;
+   the all-attempts reading 0.4917 kept as ungated context) was a coordinator adjudication
+   (`6880d58`); the 0.95 threshold is unchanged. Owner ruling finalizes it.
+   Canonical: DECISION_LOG PD-029.
+3. **Attempt rows record `model_id` in `model_display_name`** — the manager's display-name
+   replacement is route-layer only; pipeline identity reads the provider (S7-08 live finding;
+   review deferral N4). Owner/architect question: what the audit table should show.
+   Canonical: BATCH_JOBS S7-09 review-deferral block.
+
+### Sprint 7 code/spec deferrals (reviewer non-blocking, deliberately not fixed)
+
+4. **N3 — duplicate endpoint registration race loser answers 500** (IntegrityError) where 409
+   would be kinder; the DB UNIQUE backstop (migration 0007) works, only the loser's status code
+   is unpolished. Canonical: BATCH_JOBS S7 review-fix deferral block.
+5. **N5 — V4 grounding lacks Unicode NFC/NFD normalization** — casefold + whitespace-collapse
+   only; the spec pins exactly that normalization, so widening is an owner call.
+   Canonical: BATCH_JOBS S7 review-fix deferral block; S7_SPEC §3.6.
+6. **S7_SPEC §7 open questions (8) await owner rulings**: (1) filename-hint weight in the
+   prompt, (2) no model-reported confidence, (3) no auto-classify-on-parse, (4) no service-side
+   batch job, (5) classification-model override (Sprint 8+ flag), (6) numeric acceptance
+   thresholds (provisionally pinned by the 2026-12-01 owner gates; PD-029 ratification
+   completes this one), (7) analyst correction on never-parsed artifacts, (8) UI display names
+   for taxonomy values. Canonical: S7_SPEC §7.
+
+### Dataset notes (ground truth frozen v1.0.0 — never model-adjusted)
+
+7. **Independent blind-audit divergences** (2026-12-01, content-only): an independent auditor
+   chose differently from ground truth on borderline labels (e.g. Quarterly-Financials CSV →
+   procedure, meter-diagnostics export → technical_export) — context for any FUTURE dataset
+   revision only; the owner-verified v1.0.0 manifest stands. Canonical: BATCH_JOBS S7-09.
+
+### Cross-sprint hardening candidates
+
+8. **Windows timing flakes (first-occurrence class, rerun-verified green, no retry-masking):**
+   S6.1 main merge-commit run — `test_upload_end_to_end_through_the_real_worker`
+   (wait_idle(30) timeout, run 46350687359); Sprint 7 PR run —
+   `test_assessment_persists_across_a_real_service_restart` ("no frame received within 15.0 s",
+   run 46749198789, job 143007293966). Both are real-child handshake timeouts; hardening (not
+   retry-masking) is an owner call. Canonical: BATCH_JOBS (S6.1 incident note; the S7 flake's
+   BATCH_JOBS entry rides the Sprint 8 kickoff per convention).
+9. **Sprint 6 hardware-detection limits:** the Windows DXGI path and the uneven-VRAM-bank
+   straggler scenario are fixture-verified only (never exercised on real Windows hardware).
+   Canonical: BATCH_JOBS S6.
+10. **cargo test 114p/8f documented failing set** — the 8 Rust failures are a standing
+    documented baseline (`scripts/cargo-test-baseline.txt`; agents never "fix" them for CI
+    greening); repairing them is an owner call. Canonical: scripts/cargo-test-baseline.txt,
+    docs/CI.md.
+11. **S6.1 security-gate non-blockings (owner-optional):** (a) `claude*.yml`'s 2 checkouts lack
+    `persist-credentials: false` (pre-existing; ci.yml's 5 checkouts have it); (b) a branch can
+    mint its own green `CI Gate` (name-matching + branch-version workflow execution — inherent
+    GitHub limit; compensating control = the human §7 merge actor diffs
+    `git diff main...PR -- .github/ scripts/` on EVERY merge, docs/CI.md §3); (c)
+    protection-tampering detection is an unimplemented owner option. Canonical: S6.1-08
+    security gate report, docs/CI.md §3.
+
+### Standing operator items
+
+12. **S5+S6 manual UI acceptance** — import → download → start → health → stop from the BUILT
+    app, still operator-gated; required before calling those sprints fully shipped.
+    Canonical: CURRENT_STATUS Blockers (Sprint 5 open item).
+13. **PAT rotation due** — the fine-grained token's live value was pasted in chat 2026-11-25;
+    rotate at sprint end. Canonical: CURRENT_STATUS Position (standing security item).
+14. **OPEN_QUESTIONS.md** — P-1, P-2, C-2, A-2 remain open (product/compliance/UX/architecture
+    judgment). Canonical: OPEN_QUESTIONS.md.
 
 ## Last verified test results (local, Windows 11, 2026-11-05)
 
@@ -191,6 +278,7 @@ Last updated: 2026-12-01 (Sprint 7 S7-09 close-out — owner label verdict verif
 
 ## Update log (newest first; keep to one line each)
 
+- 2026-12-01 — Sprint 7 SHIPPED: PR #24 merged @ `e620cfe` (owner GO; PR-run windows flake `test_assessment_persists_across_a_real_service_restart` 15 s handshake timeout = first occurrence, rerun green, recorded, no code change); merge-commit run 46752997062 all green; protection intact post-merge. Close-out docs pass: consolidated known-shortcomings index (owner fix backlog, 14 items) + post-merge position refresh.
 - 2026-12-01 — Sprint 7 S7-09 close-out landed: owner label verdict `643b299` (dataset verified v1.0.0; #10 → unknown) → runner upgrade `3bd8334` (owner PROVISIONAL ENGINEERING GATES: 5 runs/artifact, 6 gates recorded-never-asserted, versioned JSON report, runner-reimplemented V4 check) → accuracy re-adjudication `6880d58` (expected-known-attempts denominator; PD-029 ratification pending) → live 5×24 eval recorded RED (run 2 = THE result: accuracy 0.80 FAIL, incorrect-confident 36, unknown-detection 0.533, consistency 0.875; fabricated 0 + traceability 1.0 PASS; OVERALL FAIL — valid outcome, PR proceeds on software success) → dataset-guard fix `8c8715c` → docs pass `2529077` (DEV_MODELS §10, BATCH_JOBS S7-09, PD-029) → reviewer gate APPROVE (0 blocking; N1–N3 doc slips fixed); push + PR next.
 - 2026-11-30 — Sprint 7 developer run C landed: Fix-0 `9674b5e` (coordinator adjudication — unknown-context providers use the default 8192-token budget; external-endpoint classification no longer dead-ends) + S7-06 UI `f34891f` (badges/correction form/history/batch loop; vitest 92/92) + S7-07 dataset `f09647b` (24 synthetic artifacts 6/4/4/4/6 + strict loader; ASCII discipline caught 10 em-dash files, 2 files padded to the 30-line floor) + S7-08 `5400f9b` (live integration 4/4 in 12.19 s incl. the override rule; runner refuses `dataset_not_verified` until the owner flips the manifest; draft-signal 48/48, agreement 22/24 — draft-only); pytest 1111p/41sk, mypy 157f clean; S7-09 owner label-verification gate next.
 - 2026-11-30 — Sprint 7 developer run B landed: S7-04 pipeline service `3bcc5e5` (guards/retry/wall-cap/analyst override; `classified_at` NOT added — schema frozen at 0007, per-attempt `created_at` is the timestamp of record) + S7-05 routes + Rust/TS shape sync `fa95b6e` (§3.8 fixed contract; Artifact struct + ArtifactOut + TS gained the 2 classification fields in the same commit); pytest 1065p/36sk, cargo 114p/8f (baseline byte-identical), vitest 85/85; known interaction recorded: external endpoints report `context_tokens=0` → classification always records `context_too_small` (owner/architect question for S7-08).
