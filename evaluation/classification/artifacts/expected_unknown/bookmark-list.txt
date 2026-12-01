@@ -1,0 +1,30 @@
+Weather radar loop -- https://weather.example.com/radar/loop
+Regional river levels -- https://water.example.com/levels
+ tide chart -- https://tides.example.com/monthly
+Trail conditions -- https://trails.example.com/conditions
+Astronomy picture -- https://sky.example.com/picture-of-the-day
+Chess openings -- https://games.example.com/chess/openings
+Chess endgame drills -- https://games.example.com/chess/endgames
+Recipe: no-knead bread -- https://food.example.com/recipes/no-knead
+Recipe: lentil soup -- https://food.example.com/recipes/lentil-soup
+Maps: elevation profile -- https://maps.example.com/tools/elevation
+Maps: printing -- https://maps.example.com/help/printing
+Library account -- https://library.example.com/account
+Library new arrivals -- https://library.example.com/new
+Transit trip planner -- https://transit.example.com/plan
+Transit fare calculator -- https://transit.example.com/fares
+DIY: sharpening -- https://tools.example.com/guides/sharpening
+DIY: winterizing -- https://tools.example.com/guides/winterize
+Bird identifier -- https://nature.example.com/bird-id
+Plant identifier -- https://nature.example.com/plant-id
+Community repair cafe -- https://community.example.com/repair-cafe
+Tool library -- https://community.example.com/tool-library
+Free courses -- https://learn.example.com/catalog
+Typing practice -- https://learn.example.com/typing
+World clock -- https://time.example.com/world
+Sunrise/sunset -- https://time.example.com/sun
+Currency reference -- https://money.example.com/reference
+Unit converter -- https://reference.example.com/units
+Acronym finder -- https://reference.example.com/acronyms
+Old manuals archive -- https://archive.example.com/manuals
+Public domain sheet music -- https://archive.example.com/music

@@ -3,12 +3,24 @@ import { FileUp, Loader2 } from "lucide-react";
 import { ErrorNotice, formatDateTime } from "@/components/screen";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { listArtifactSections, listArtifacts, uploadEvidence } from "@/service/commands";
+import { classifyArtifact, listArtifactSections, listArtifacts, uploadEvidence } from "@/service/commands";
 import { describeServiceError } from "@/service/errors";
-import type { Artifact, ArtifactList, ArtifactSection, ParseStatus } from "@/service/types";
+import type {
+  Artifact,
+  ArtifactList,
+  ArtifactSection,
+  ClassificationAttempt,
+  ClassificationHistory,
+  ParseStatus,
+} from "@/service/types";
+import { ClassificationDetail } from "./ClassificationDetail";
+import { CorrectionForm } from "./CorrectionForm";
 import {
   ACCEPTED_EXTENSIONS,
   STATUS_LABELS,
+  classificationDisplay,
+  classificationTone,
+  describeClassificationFailure,
   describeDetail,
   formatBytes,
   hasAcceptedExtension,
@@ -19,6 +31,9 @@ import {
 // Sprint 4 evidence upload and per-file ingestion status. File names,
 // locators and extracted text are untrusted evidence: every one is rendered
 // as a React text node (escaped), never as markup (SECURITY T-21).
+// Sprint 7 adds classification display/correction over the same rows: the
+// badge derives from `artifact.classification*`; attempt history and
+// evidence quotes are untrusted text rendered inert (S7_SPEC §4).
 
 /** Defaults until the service reports its limits (PD-016). */
 const DEFAULT_MAX_FILE_BYTES = 50 * 1024 * 1024;
@@ -28,6 +43,8 @@ const SECTION_PAGE = 20;
 
 type UploadState = "waiting" | "uploading" | "uploaded" | "duplicate" | "rejected";
 type UploadRow = { key: number; name: string; state: UploadState; message?: string };
+
+type BatchSummary = { succeeded: number; failed: number; unknown: number };
 
 const TONE_CLASSES: Record<StatusTone, string> = {
   progress: "border-border text-muted-foreground",
@@ -45,6 +62,58 @@ function StatusBadge({ status }: { status: ParseStatus }) {
       {tone === "progress" ? <Loader2 aria-hidden="true" className="size-3 animate-spin" /> : null}
       {STATUS_LABELS[status]}
     </span>
+  );
+}
+
+/** The classification badge (S7_SPEC §4.2): emerald label + AI tag; amber
+ * "Unknown — needs review" for an AI `unknown`; "Corrected" tag for an
+ * analyst-set value. Rendered only for the seven known vocabulary values. */
+function ClassificationBadge({ label, source }: { label: string; source: string | null }) {
+  const display = classificationDisplay(label);
+  if (!display) return null;
+  const analyst = source === "analyst";
+  const needsReview = label === "unknown" && !analyst;
+  const text = needsReview ? "Unknown — needs review" : display;
+  const tag = analyst ? "Corrected" : "AI";
+  const described = needsReview
+    ? "Classified as unknown by AI — needs review"
+    : `Classified as ${display}${analyst ? " by the analyst" : " by AI"}`;
+  return (
+    <span
+      role="img"
+      aria-label={described}
+      title={described}
+      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium ${TONE_CLASSES[classificationTone(label)]}`}
+    >
+      {text}
+      <span className="rounded bg-muted px-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+        {tag}
+      </span>
+    </span>
+  );
+}
+
+/** The muted "Unclassified" badge for artifacts with extractable text. */
+function UnclassifiedBadge() {
+  return (
+    <span
+      role="img"
+      aria-label="Not classified yet"
+      title="Not classified yet"
+      className="inline-flex items-center rounded-md border border-border px-2 py-0.5 text-xs font-medium text-muted-foreground"
+    >
+      Unclassified
+    </span>
+  );
+}
+
+/** The POST guard's shape (S7_SPEC §3.3): extractable text and not yet
+ * classified. Drives both the per-row Classify button and the batch count. */
+function classifiable(artifact: Artifact): boolean {
+  return (
+    (artifact.parse_status === "parsed" || artifact.parse_status === "partial") &&
+    artifact.section_count > 0 &&
+    artifact.classification === null
   );
 }
 
@@ -67,6 +136,16 @@ export function EvidencePanel({ assessmentId }: { assessmentId: string }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const mounted = useRef(true);
   const keySeq = useRef(0);
+  // Sprint 7 classification state, keyed by artifact id: cached attempt
+  // histories (power the row's "AI suggested" line), the newest failed AI
+  // attempt per artifact (the inline failure message + Retry), per-row
+  // statuses while the batch loop runs, and its summary line.
+  const [historyById, setHistoryById] = useState<Record<string, ClassificationHistory>>({});
+  const [failures, setFailures] = useState<Record<string, ClassificationAttempt>>({});
+  const [rowStatus, setRowStatus] = useState<Record<string, string>>({});
+  const [batchSummary, setBatchSummary] = useState<BatchSummary | null>(null);
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [correctingId, setCorrectingId] = useState<string | null>(null);
 
   useEffect(() => {
     mounted.current = true;
@@ -89,6 +168,96 @@ export function EvidencePanel({ assessmentId }: { assessmentId: string }) {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  /** Folds one completed attempt into the caches: the history list and the
+   * newest-failed-AI-attempt map (a success clears that artifact's entry —
+   * a failure is never rendered as a classification). */
+  const applyAttempt = useCallback((attempt: ClassificationAttempt) => {
+    setHistoryById((prev) => {
+      const existing = prev[attempt.artifact_id];
+      return {
+        ...prev,
+        [attempt.artifact_id]: {
+          artifact_id: attempt.artifact_id,
+          attempts: [attempt, ...(existing?.attempts ?? [])],
+        },
+      };
+    });
+    if (attempt.source === "ai" && attempt.outcome === "failed") {
+      setFailures((prev) => ({ ...prev, [attempt.artifact_id]: attempt }));
+      return;
+    }
+    setFailures((prev) => {
+      if (!(attempt.artifact_id in prev)) return prev;
+      const next = { ...prev };
+      delete next[attempt.artifact_id];
+      return next;
+    });
+  }, []);
+
+  /** Classifies one artifact: per-row status while in flight, then the
+   * outcome folded into the caches and the list refreshed. Resolves with
+   * the attempt (or undefined when a guard/transport error rejected). */
+  const classifyOne = useCallback(
+    async (artifactId: string): Promise<ClassificationAttempt | undefined> => {
+      setRowStatus((prev) => ({ ...prev, [artifactId]: "Classifying…" }));
+      try {
+        const attempt = await classifyArtifact(artifactId);
+        if (!mounted.current) return undefined;
+        applyAttempt(attempt);
+        setRowStatus((prev) => ({
+          ...prev,
+          [artifactId]:
+            attempt.outcome === "succeeded"
+              ? (classificationDisplay(attempt.label) ?? "Classified")
+              : "Failed",
+        }));
+        return attempt;
+      } catch (err) {
+        if (!mounted.current) return undefined;
+        setRowStatus((prev) => ({ ...prev, [artifactId]: describeServiceError(err).message }));
+        return undefined;
+      } finally {
+        await refresh();
+      }
+    },
+    [applyAttempt, refresh],
+  );
+
+  /** The §4.4 batch affordance: sequential per-artifact POSTs in a UI loop,
+   * each with its own 300 s Rust deadline — a slow model blocks at most one
+   * artifact's request. Per-row statuses update live; a summary line lands
+   * at the end. */
+  const classifyUnclassified = useCallback(async () => {
+    const targets = (list?.artifacts ?? []).filter(classifiable);
+    if (targets.length === 0 || batchBusy) return;
+    setBatchBusy(true);
+    setBatchSummary(null);
+    setRowStatus({});
+    const summary: BatchSummary = { succeeded: 0, failed: 0, unknown: 0 };
+    for (const artifact of targets) {
+      const attempt = await classifyOne(artifact.id);
+      if (attempt?.outcome === "succeeded") {
+        if (attempt.label === "unknown") summary.unknown += 1;
+        else summary.succeeded += 1;
+      } else {
+        summary.failed += 1;
+      }
+    }
+    if (mounted.current) {
+      setBatchSummary(summary);
+      setBatchBusy(false);
+    }
+  }, [list, batchBusy, classifyOne]);
+
+  const onCorrected = useCallback(
+    (attempt: ClassificationAttempt) => {
+      applyAttempt(attempt);
+      setCorrectingId(null);
+      void refresh();
+    },
+    [applyAttempt, refresh],
+  );
 
   const inProgress = list?.artifacts.some((a) => a.parse_status === "pending" || a.parse_status === "parsing");
   useEffect(() => {
@@ -231,9 +400,33 @@ export function EvidencePanel({ assessmentId }: { assessmentId: string }) {
           <p className="text-sm text-muted-foreground">No evidence has been uploaded to this assessment yet.</p>
         ) : (
           <section aria-labelledby="evidence-files">
-            <h3 id="evidence-files" className="mb-2 text-sm font-medium">
-              Files ({list.total}, {formatBytes(list.total_bytes)})
-            </h3>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <h3 id="evidence-files" className="text-sm font-medium">
+                Files ({list.total}, {formatBytes(list.total_bytes)})
+              </h3>
+              {list.artifacts.filter(classifiable).length > 0 ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void classifyUnclassified()}
+                  disabled={batchBusy}
+                >
+                  {batchBusy ? (
+                    <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                  ) : null}
+                  {batchBusy
+                    ? "Classifying…"
+                    : `Classify unclassified (${list.artifacts.filter(classifiable).length})`}
+                </Button>
+              ) : null}
+            </div>
+            {batchSummary ? (
+              <p aria-live="polite" className="mb-2 text-sm text-muted-foreground" data-testid="batch-summary">
+                Classified: {batchSummary.succeeded} succeeded, {batchSummary.failed} failed,{" "}
+                {batchSummary.unknown} unknown
+              </p>
+            ) : null}
             <ul className="flex flex-col divide-y rounded-lg border" aria-live="polite">
               {list.artifacts.map((artifact) => (
                 <ArtifactRow
@@ -241,6 +434,15 @@ export function EvidencePanel({ assessmentId }: { assessmentId: string }) {
                   artifact={artifact}
                   open={openId === artifact.id}
                   onToggle={() => setOpenId(openId === artifact.id ? null : artifact.id)}
+                  batchBusy={batchBusy}
+                  failure={failures[artifact.id] ?? null}
+                  rowStatus={rowStatus[artifact.id] ?? null}
+                  history={historyById[artifact.id] ?? null}
+                  correcting={correctingId === artifact.id}
+                  onClassify={() => void classifyOne(artifact.id)}
+                  onCorrectToggle={() => setCorrectingId(correctingId === artifact.id ? null : artifact.id)}
+                  onCorrected={onCorrected}
+                  onHistory={(h) => setHistoryById((prev) => ({ ...prev, [h.artifact_id]: h }))}
                 />
               ))}
             </ul>
@@ -251,11 +453,54 @@ export function EvidencePanel({ assessmentId }: { assessmentId: string }) {
   );
 }
 
-function ArtifactRow({ artifact, open, onToggle }: { artifact: Artifact; open: boolean; onToggle: () => void }) {
+function ArtifactRow({
+  artifact,
+  open,
+  onToggle,
+  batchBusy,
+  failure,
+  rowStatus,
+  history,
+  correcting,
+  onClassify,
+  onCorrectToggle,
+  onCorrected,
+  onHistory,
+}: {
+  artifact: Artifact;
+  open: boolean;
+  onToggle: () => void;
+  batchBusy: boolean;
+  failure: ClassificationAttempt | null;
+  rowStatus: string | null;
+  history: ClassificationHistory | null;
+  correcting: boolean;
+  onClassify: () => void;
+  onCorrectToggle: () => void;
+  onCorrected: (attempt: ClassificationAttempt) => void;
+  onHistory: (history: ClassificationHistory) => void;
+}) {
   const detail = describeDetail(artifact.parse_status, artifact.parse_detail);
   const hasText = artifact.section_count > 0;
+  const canClassify = classifiable(artifact);
+  const classified =
+    classificationDisplay(artifact.classification) !== null && artifact.classification_source !== null;
+  // The "AI suggested" line (§4.2): the newest succeeded AI attempt whose
+  // label differs from the analyst-set value. Needs the cached history,
+  // which any action on this artifact (or opening the detail) populates.
+  const aiSuggested = (() => {
+    if (artifact.classification_source !== "analyst" || !history) return null;
+    const latest = history.attempts.find(
+      (a) => a.source === "ai" && a.outcome === "succeeded" && a.label !== null && a.label !== artifact.classification,
+    );
+    return latest ? classificationDisplay(latest.label) : null;
+  })();
   return (
-    <li className="flex flex-col gap-2 p-3" data-testid="artifact-row">
+    <li
+      className="flex flex-col gap-2 p-3"
+      data-testid="artifact-row"
+      title={hasText ? undefined : "Classification needs extracted text."}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <p className="font-medium break-all">{artifact.filename}</p>
@@ -264,9 +509,39 @@ function ArtifactRow({ artifact, open, onToggle }: { artifact: Artifact; open: b
             <time dateTime={artifact.uploaded_at}>{formatDateTime(artifact.uploaded_at)}</time>
             {hasText ? ` · ${artifact.section_count} section${artifact.section_count === 1 ? "" : "s"}` : ""}
           </p>
+          {aiSuggested ? (
+            <p className="text-xs text-muted-foreground" data-testid="ai-suggested">
+              AI suggested: {aiSuggested}
+            </p>
+          ) : null}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <StatusBadge status={artifact.parse_status} />
+          {classified ? (
+            <ClassificationBadge label={artifact.classification ?? ""} source={artifact.classification_source} />
+          ) : canClassify ? (
+            <UnclassifiedBadge />
+          ) : null}
+          {canClassify ? (
+            <Button type="button" variant="outline" size="sm" onClick={onClassify} disabled={batchBusy}>
+              Classify
+            </Button>
+          ) : null}
+          {failure && hasText ? (
+            <Button type="button" variant="outline" size="sm" onClick={onClassify} disabled={batchBusy}>
+              Retry
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onCorrectToggle}
+            aria-expanded={correcting}
+            data-testid="correct-classification"
+          >
+            {correcting ? "Cancel correction" : "Correct classification"}
+          </Button>
           {hasText ? (
             <Button type="button" variant="outline" size="sm" onClick={onToggle} aria-expanded={open}>
               {open ? "Hide text" : "View text"}
@@ -274,8 +549,26 @@ function ArtifactRow({ artifact, open, onToggle }: { artifact: Artifact; open: b
           ) : null}
         </div>
       </div>
+      {failure ? (
+        <p role="alert" className="text-sm text-destructive" data-testid="classification-failure">
+          Classification failed — {describeClassificationFailure(failure.failure_category)}
+        </p>
+      ) : null}
+      {rowStatus ? (
+        <p aria-live="polite" className="text-xs text-muted-foreground" data-testid="row-status">
+          {rowStatus}
+        </p>
+      ) : null}
       {detail ? <p className="text-sm text-muted-foreground">{detail}</p> : null}
-      {open ? <SectionsView artifactId={artifact.id} total={artifact.section_count} /> : null}
+      {correcting ? (
+        <CorrectionForm artifact={artifact} busy={batchBusy} onSaved={onCorrected} onCancel={onCorrectToggle} />
+      ) : null}
+      {open ? (
+        <div className="flex flex-col gap-4">
+          <SectionsView artifactId={artifact.id} total={artifact.section_count} />
+          <ClassificationDetail artifact={artifact} onHistory={onHistory} />
+        </div>
+      ) : null}
     </li>
   );
 }

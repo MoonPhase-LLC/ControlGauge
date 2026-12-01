@@ -15,6 +15,9 @@ from sqlalchemy.exc import IntegrityError, StatementError
 
 from controlgauge_service.db import Database, initialize_database
 from controlgauge_service.db.models import (
+    ARTIFACT_TAXONOMY,
+    Artifact,
+    ArtifactClassification,
     Assessment,
     CatalogRelease,
     Control,
@@ -477,3 +480,201 @@ def test_sync_inserts_then_updates_without_deleting(database: Database) -> None:
         assert row is not None
         assert (row.name, row.version, row.source_reference) == ("X renamed", "1.1", None)
         assert s.get(Assessment, "a1") is not None
+
+
+# --- Sprint 7: artifact classification (migration 0007, DATABASE.md §12) ---------
+
+
+def test_artifact_taxonomy_is_the_closed_vocabulary() -> None:
+    """PD-028: exactly seven values, never an eighth. The migration, the
+    validator, the routes and the UI mirror all import this tuple."""
+    assert ARTIFACT_TAXONOMY == (
+        "policy",
+        "procedure",
+        "technical_export",
+        "report",
+        "log",
+        "spreadsheet",
+        "unknown",
+    )
+
+
+def _add_artifact(db: Database, artifact_id: str = "art-1") -> None:
+    """The minimal parent chain for classification rows: framework ->
+    assessment -> artifact. Separate transactions: the ORM has no
+    relationships, so flush order would not respect the FK otherwise."""
+    _add_framework(db)
+    with db.session(write=True) as s:
+        s.add(Assessment(id="as-1", framework_id="fw-a", name="x"))
+    with db.session(write=True) as s:
+        s.add(
+            Artifact(
+                id=artifact_id,
+                assessment_id="as-1",
+                filename="evidence.txt",
+                sha256_hash="a" * 64,
+                size_bytes=10,
+                format="txt",
+                mime_type="text/plain",
+            )
+        )
+
+
+def _ai_classification(
+    artifact_id: str = "art-1", attempt: int = 1, **overrides: object
+) -> ArtifactClassification:
+    row = ArtifactClassification(
+        id=f"ac-{attempt}",
+        artifact_id=artifact_id,
+        source="ai",
+        outcome="succeeded",
+        label="policy",
+        rationale="states it",
+        model_provider="local_model",
+        model_id="mf-1",
+        model_display_name="Model",
+        model_version="v1",
+        model_digest="b" * 64,
+        prompt_template_version="1",
+        input_chars=120,
+        validation_outcome="passed",
+        attempt=attempt,
+    )
+    for key, value in overrides.items():
+        setattr(row, key, value)
+    return row
+
+
+def test_artifact_classification_column_shape_matches_database_md(
+    database: Database,
+) -> None:
+    insp = inspect(database.engine)
+    assert {c["name"]: c["nullable"] for c in insp.get_columns("artifact_classification")} == {
+        "id": False,
+        "artifact_id": False,
+        "source": False,
+        "outcome": False,
+        "label": True,
+        "rationale": True,
+        "evidence_json": True,
+        "model_provider": True,
+        "model_id": True,
+        "model_display_name": True,
+        "model_version": True,
+        "model_digest": True,
+        "prompt_template_version": True,
+        "input_chars": False,
+        "validation_outcome": True,
+        "failure_category": True,
+        "attempt": False,
+        "created_at": False,
+    }
+
+
+def test_classification_unique_indexes_exist(database: Database) -> None:
+    insp = inspect(database.engine)
+    # Folded §11 N2: the endpoint duplicate rule's TOCTOU backstop is a
+    # standalone UNIQUE index over the rule's full scope.
+    endpoint_indexes = {i["name"]: bool(i["unique"]) for i in insp.get_indexes("external_endpoint")}
+    assert endpoint_indexes["uq_external_endpoint_backend_base_url_capabilities"] is True
+    # The attempt history's uniqueness is a named table UNIQUE constraint
+    # (SQLite backs it with an auto-index, so the inspector reports it via
+    # get_unique_constraints, not get_indexes).
+    classification_constraints = {
+        c["name"]: c["column_names"] for c in insp.get_unique_constraints("artifact_classification")
+    }
+    assert classification_constraints["uq_artifact_classification_artifact_id_attempt"] == [
+        "artifact_id",
+        "attempt",
+    ]
+    classification_indexes = {
+        i["name"]: bool(i["unique"]) for i in insp.get_indexes("artifact_classification")
+    }
+    assert classification_indexes["ix_artifact_classification_artifact_id"] is False
+
+
+def test_artifact_classification_column_pairing(database: Database) -> None:
+    _add_artifact(database)
+    # classification without classification_source (and the inverse).
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.execute(text("UPDATE artifact SET classification = 'policy'"))
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.execute(text("UPDATE artifact SET classification_source = 'ai'"))
+    # Outside the taxonomy.
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.execute(
+            text("UPDATE artifact SET classification = 'gadget', classification_source = 'ai'")
+        )
+    # The happy path: a taxonomy value paired with its source.
+    with database.session(write=True) as s:
+        s.execute(
+            text("UPDATE artifact SET classification = 'policy', classification_source = 'analyst'")
+        )
+
+
+def test_artifact_classification_check_domains(database: Database) -> None:
+    _add_artifact(database)
+    with database.session(write=True) as s:
+        s.add(_ai_classification())
+    # (artifact_id, attempt) is unique -- a new attempt number is required.
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_ai_classification(attempt=1))
+    with database.session(write=True) as s:
+        s.add(_ai_classification(attempt=2))
+    # source / outcome / validation domains.
+    for field, bad in (
+        ("source", "crowd"),
+        ("outcome", "maybe"),
+        ("validation_outcome", "excellent"),
+    ):
+        with pytest.raises(IntegrityError), database.session(write=True) as s:
+            s.add(_ai_classification(attempt=3, **{field: bad}))
+    # label pairing: succeeded needs a taxonomy label, failed has none.
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_ai_classification(attempt=3, label="gadget"))
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_ai_classification(attempt=3, outcome="failed"))
+    # failure pairing + vocabulary.
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_ai_classification(attempt=3, outcome="failed", label=None))
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_ai_classification(attempt=3, failure_category="request_timeout"))
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_ai_classification(attempt=3, outcome="failed", label=None, failure_category="vibes"))
+    # model fields: an ai attempt names its model; an analyst attempt
+    # carries none of them.
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_ai_classification(attempt=3, model_provider=None))
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_ai_classification(attempt=3, source="analyst"))
+    # structural bounds.
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_ai_classification(attempt=0))
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_ai_classification(attempt=3, input_chars=-1))
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_ai_classification(attempt=3, evidence_json="x" * 64_001))
+
+
+def test_analyst_classification_round_trips(database: Database) -> None:
+    """An analyst correction is a plain succeeded attempt: no model fields,
+    no validation outcome, zero-citation evidence allowed."""
+    _add_artifact(database)
+    with database.session(write=True) as s:
+        s.add(
+            ArtifactClassification(
+                id="ac-1",
+                artifact_id="art-1",
+                source="analyst",
+                outcome="succeeded",
+                label="log",
+                rationale="human correction",
+                input_chars=0,
+                attempt=1,
+            )
+        )
+    with database.session() as s:
+        row = s.get(ArtifactClassification, "ac-1")
+        assert row is not None
+        assert (row.source, row.outcome, row.label) == ("analyst", "succeeded", "log")
+        assert row.model_provider is None and row.validation_outcome is None

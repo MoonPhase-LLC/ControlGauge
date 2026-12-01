@@ -41,6 +41,7 @@ from .routes.assessments import router as assessments_router
 from .routes.catalog import router as catalog_router
 from .routes.challenge import CHALLENGE_PATH
 from .routes.challenge import router as challenge_router
+from .routes.classification import router as classification_router
 from .routes.errors import install_error_handlers
 from .routes.frameworks import router as frameworks_router
 from .routes.hardware import router as hardware_router
@@ -143,6 +144,10 @@ def create_app(
     # Sprint 6 hardware-aware recommendations (S6-06): pure computation
     # over the manifest + cached hardware or a synthetic profile.
     app.include_router(recommendations_router)
+    # Sprint 7 artifact classification (S7-05): one pipeline service per
+    # request over the database + the model runtime manager, behind the
+    # same middleware; a completed attempt answers 200 (S7_SPEC §3.8).
+    app.include_router(classification_router)
     if startup_challenge is not None:
         app.include_router(challenge_router)
 

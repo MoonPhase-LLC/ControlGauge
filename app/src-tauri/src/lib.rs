@@ -220,6 +220,44 @@ async fn list_artifact_sections(
     service_api::list_artifact_sections(&ready(&state).await?, &id, limit, offset).await
 }
 
+// --- Sprint 7 (S7-05): classification commands ----------------------------------
+//
+// `classify_artifact` is a long op (a full model round trip) and carries
+// its own 300 s deadline in `service_api`; the correction and history
+// reads use the standard request timeout.
+
+#[tauri::command]
+async fn classify_artifact(
+    state: tauri::State<'_, SupervisorHandle>,
+    artifact_id: String,
+) -> Result<service_api::ClassificationAttempt, ServiceCallError> {
+    service_api::classify_artifact(&ready(&state).await?, &artifact_id).await
+}
+
+#[tauri::command]
+async fn correct_artifact_classification(
+    state: tauri::State<'_, SupervisorHandle>,
+    artifact_id: String,
+    label: String,
+    rationale: Option<String>,
+) -> Result<service_api::ClassificationAttempt, ServiceCallError> {
+    service_api::correct_artifact_classification(
+        &ready(&state).await?,
+        &artifact_id,
+        &label,
+        rationale.as_deref(),
+    )
+    .await
+}
+
+#[tauri::command]
+async fn list_classification_history(
+    state: tauri::State<'_, SupervisorHandle>,
+    artifact_id: String,
+) -> Result<service_api::ClassificationHistory, ServiceCallError> {
+    service_api::list_classification_history(&ready(&state).await?, &artifact_id).await
+}
+
 // --- Sprint 5 (S5-06): model management commands -------------------------------
 //
 // `import_model` is the one command whose argument is a machine-local
@@ -469,6 +507,9 @@ pub fn run() {
             list_artifacts,
             get_artifact,
             list_artifact_sections,
+            classify_artifact,
+            correct_artifact_classification,
+            list_classification_history,
             import_model,
             list_models,
             get_model,

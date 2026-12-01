@@ -1,0 +1,30 @@
+step_number,step_text,owner,system
+1,Renew the service account password in the vault console and copy the new secret,platform team,vault
+2,Stop the scheduler with the pause command so no job starts mid-swap,platform team,scheduler
+3,Export the current connection profile to a dated file in the keys folder,platform team,scheduler
+4,Edit the profile so the credential field references the new vault path,platform team,scheduler
+5,Run the connectivity self-test and wait for the OK line,platform team,scheduler
+6,Start the scheduler and confirm the next job picks up the new profile,platform team,scheduler
+7,Trigger one manual run of the nightly extract and watch it finish,platform team,scheduler
+8,Compare the row count of the manual run with the prior day's run,platform team,scheduler
+9,Record the swap in the change register with the ticket number,platform team,register
+10,Delete the dated export after the manual run succeeds,platform team,keys folder
+11,Verify the old secret is disabled in the vault and not merely expired,security on call,vault
+12,Confirm the audit dashboard shows the new profile hash,security on call,dashboard
+13,Confirm the old profile is removed from the scheduler rotation,platform team,scheduler
+14,Check the register entry for any follow-up actions and close them,platform team,register
+15,Run one more manual extract and confirm the row count holds steady,platform team,scheduler
+16,Confirm the nightly extract succeeds on its own the next morning,platform team,scheduler
+17,Verify the vault entry shows the new secret with the current date,security on call,vault
+18,Confirm the dated export file is gone from the keys folder,security on call,keys folder
+19,Confirm the dashboard shows no failed runs for the overnight window,security on call,dashboard
+20,File the completed checklist page with the change record,platform team,register
+21,Confirm the old secret shows disabled rather than deleted in the vault log,security on call,vault
+22,Confirm no scheduled job ran against the old profile after the swap,platform team,scheduler
+23,Spot-check one exported row against the source system of record,security on call,dashboard
+24,Confirm the register entry carries the reviewer's initials,platform team,register
+25,Verify the connectivity self-test report is saved with the record,platform team,keys folder
+26,Confirm the vault entry is excluded from the stale-credential sweep,security on call,vault
+27,Confirm the overnight extract alert channel stayed quiet,platform team,scheduler
+28,Have the on-call engineer acknowledge the completed checklist page,security on call,register
+29,Close the change record and set the review date one year out,platform team,register

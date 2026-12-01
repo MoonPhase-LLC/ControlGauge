@@ -1,0 +1,33 @@
+Figure 1. Meter socket wiring before replacement.
+Figure 2. Meter socket wiring after replacement.
+Figure 3. Jaw clip wear patterns: (a) nominal, (b) heat-marked, (c) stripped.
+Figure 4. Handheld join-status screen with the five-minute timer.
+
+Table 1. Torque specifications by service class.
+
+Table 2. Exception codes and their rework queues.
+
+Figure 5. Route sheet layout used for the paired ride-along.
+Figure 6. Route sheet layout used for solo authorization days.
+
+Table 3. Bench tolerance sheet values, class 0.2 reference set.
+
+Figure 7. Photograph orientation guide: meter face, serial plate, surroundings.
+Figure 8. Photograph orientation guide: seated installation after torquing.
+
+Table 4. Stock bins on the crew truck: meters, jaw sets, door tags.
+
+Figure 9. Door tag placement on the meter panel door.
+Figure 10. Door tag fields completed for a gated-yard address.
+
+Table 5. End-of-day reconciliation: issued, installed, returned.
+
+Figure 11. Truck stock bin M-3, jaw set storage.
+Figure 12. Truck stock bin M-3 after reconciliation.
+
+Table 6. Billing reconciliation mismatch codes.
+
+Figure 13. Handheld sync screen: completed, blocked, open counts.
+Figure 14. Handheld sync screen after the closeout audit.
+
+Table 7. Rework queue aging targets by exception type.

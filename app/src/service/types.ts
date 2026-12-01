@@ -238,6 +238,9 @@ export type Artifact = {
   section_count: number;
   uploaded_at: string;
   parsed_at: string | null;
+  /** Mirrored winner of the append-only attempt history; null while unclassified (S7_SPEC §3.10). */
+  classification: string | null;
+  classification_source: "ai" | "analyst" | null;
 };
 
 export type UploadLimits = {
@@ -266,6 +269,55 @@ export type SectionList = {
   total: number;
   limit: number;
   offset: number;
+};
+
+// --- Sprint 7 artifact classification ---------------------------------------------
+// Mirror `service/src/controlgauge_service/routes/classification.py`
+// (S7_SPEC §3.10). Evidence quotes and rationale come from model output /
+// analyst input: untrusted text, rendered as inert text nodes only (T-21).
+
+/** The closed document-type vocabulary (`ARTIFACT_TAXONOMY`, S7_SPEC §1.2). */
+export type ClassificationLabel =
+  | "policy"
+  | "procedure"
+  | "technical_export"
+  | "report"
+  | "log"
+  | "spreadsheet"
+  | "unknown";
+
+/** One resolved citation; `locator` is joined from the immutable section at read time. */
+export type ClassificationEvidence = {
+  quote: string;
+  section_id: string;
+  locator: string | null;
+};
+
+/** One append-only classification attempt (succeeded or failed). */
+export type ClassificationAttempt = {
+  id: string;
+  artifact_id: string;
+  source: string;
+  outcome: string;
+  label: ClassificationLabel | null;
+  rationale: string | null;
+  evidence: ClassificationEvidence[] | null;
+  model_provider: string | null;
+  model_id: string | null;
+  model_display_name: string | null;
+  model_version: string | null;
+  model_digest: string | null;
+  prompt_template_version: string | null;
+  input_chars: number;
+  validation_outcome: string | null;
+  failure_category: string | null;
+  attempt: number;
+  created_at: string;
+};
+
+export type ClassificationHistory = {
+  artifact_id: string;
+  attempts: ClassificationAttempt[];
 };
 
 // --- Sprint 5 model management ---------------------------------------------------

@@ -2,9 +2,9 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Artifact, ParseStatus } from "@/service/types";
+import type { Artifact, ClassificationAttempt, ParseStatus } from "@/service/types";
 import { EvidencePanel } from "./EvidencePanel";
-import { describeDetail, hasAcceptedExtension } from "./evidenceText";
+import { CLASSIFICATION_OPTIONS, describeDetail, hasAcceptedExtension } from "./evidenceText";
 
 // Sprint 4 evidence panel over Tauri's IPC mock. The real Rust/Python path
 // (including the parser sandbox) is covered by `cargo test` and pytest.
@@ -32,11 +32,16 @@ function artifact(n: number, filename: string, status: ParseStatus, extra: Parti
     section_count: status === "parsed" ? 2 : 0,
     uploaded_at: "2026-11-05T10:00:00Z",
     parsed_at: null,
+    classification: null,
+    classification_source: null,
     ...extra,
   };
 }
 
-function mockEvidence(initial: Artifact[] = []) {
+function mockEvidence(
+  initial: Artifact[] = [],
+  extra?: (cmd: string, args: unknown) => unknown,
+) {
   const artifacts = [...initial];
   const calls: { cmd: string; args: unknown }[] = [];
   const uploads: Uint8Array[] = [];
@@ -74,6 +79,10 @@ function mockEvidence(initial: Artifact[] = []) {
         limit: 20,
         offset: 0,
       };
+    }
+    if (extra) {
+      const result = extra(cmd, args);
+      if (result !== undefined) return result;
     }
     throw new Error(`unexpected command ${cmd}`);
   });
@@ -225,5 +234,289 @@ describe("evidence wording", () => {
     expect(hasAcceptedExtension("Policy.PDF")).toBe(true);
     expect(hasAcceptedExtension(".pdf")).toBe(false);
     expect(hasAcceptedExtension("x.pdf.exe")).toBe(false);
+  });
+});
+
+// --- Sprint 7 classification UI (S7_SPEC §4) ----------------------------------
+
+const ARTIFACT_1 = "22222222-2222-4222-8222-000000000001";
+
+function classificationAttempt(
+  n: number,
+  overrides: Partial<ClassificationAttempt> = {},
+): ClassificationAttempt {
+  return {
+    id: `ac-${n}`,
+    artifact_id: ARTIFACT_1,
+    source: "ai",
+    outcome: "succeeded",
+    label: "policy",
+    rationale: "The document states it establishes the access control policy.",
+    evidence: [{ quote: "access control policy", section_id: "s1", locator: "page 1" }],
+    model_provider: "local_model",
+    model_id: "mf-1",
+    model_display_name: "Test 7B",
+    model_version: "b12480",
+    model_digest: "b".repeat(64),
+    prompt_template_version: "1",
+    input_chars: 120,
+    validation_outcome: "passed",
+    failure_category: null,
+    attempt: n,
+    created_at: "2026-11-30T10:00:00Z",
+    ...overrides,
+  };
+}
+
+describe("classification badges", () => {
+  it("shows each §4.2 state with an accessible label", async () => {
+    mockEvidence([
+      artifact(1, "new.txt", "parsed"),
+      artifact(2, "scan.pdf", "empty"),
+      artifact(3, "policy.pdf", "parsed", { classification: "policy", classification_source: "ai" }),
+      artifact(4, "weird.txt", "parsed", { classification: "unknown", classification_source: "ai" }),
+      artifact(5, "fixed.txt", "parsed", { classification: "report", classification_source: "analyst" }),
+    ]);
+    render(<EvidencePanel assessmentId={ASSESSMENT} />);
+    const rows = await screen.findAllByTestId("artifact-row");
+
+    // Unclassified with text: muted badge + Classify button.
+    expect(within(rows[0]).getByRole("img", { name: "Not classified yet" })).toBeVisible();
+    expect(within(rows[0]).getByRole("button", { name: "Classify" })).toBeVisible();
+    // No text: no classification affordance at all.
+    expect(within(rows[1]).queryByText("Unclassified")).toBeNull();
+    expect(within(rows[1]).queryByRole("button", { name: "Classify" })).toBeNull();
+    // AI-classified: label badge + AI tag.
+    expect(within(rows[2]).getByRole("img", { name: "Classified as Policy by AI" })).toBeVisible();
+    expect(within(rows[2]).getByText("AI")).toBeVisible();
+    // AI unknown: amber needs-review wording, never a plain label.
+    expect(
+      within(rows[3]).getByRole("img", { name: "Classified as unknown by AI — needs review" }),
+    ).toBeVisible();
+    expect(within(rows[3]).getByText("Unknown — needs review")).toBeVisible();
+    // Analyst-corrected: Corrected tag instead of AI.
+    expect(within(rows[4]).getByRole("img", { name: "Classified as Report by the analyst" })).toBeVisible();
+    expect(within(rows[4]).getByText("Corrected")).toBeVisible();
+    // The correction affordance exists on every row regardless of parse status.
+    expect(within(rows[1]).getByTestId("correct-classification")).toBeVisible();
+  });
+
+  it("renders a failed AI attempt as an inline failure + Retry, never as unknown", async () => {
+    const ipc = mockEvidence([artifact(1, "new.txt", "parsed")], (cmd) => {
+      if (cmd !== "classify_artifact") return;
+      return classificationAttempt(1, {
+        outcome: "failed",
+        label: null,
+        rationale: null,
+        evidence: null,
+        validation_outcome: null,
+        failure_category: "model_not_ready",
+      });
+    });
+    render(<EvidencePanel assessmentId={ASSESSMENT} />);
+    const row = await screen.findByTestId("artifact-row");
+    await userEvent.click(within(row).getByRole("button", { name: "Classify" }));
+    expect(await screen.findByTestId("classification-failure")).toHaveTextContent(
+      "Classification failed — The classification model is not running.",
+    );
+    // Still unclassified (the failure never mints a classification), with Retry.
+    expect(within(row).getByRole("img", { name: "Not classified yet" })).toBeVisible();
+    expect(within(row).getByRole("button", { name: "Retry" })).toBeVisible();
+    expect(within(row).queryByText("Unknown — needs review")).toBeNull();
+    expect(ipc.calls.filter((c) => c.cmd === "classify_artifact")).toHaveLength(1);
+  });
+});
+
+describe("correction form", () => {
+  it("mirrors the taxonomy in the select, binds the rationale, and saves", async () => {
+    const saved: Record<string, unknown>[] = [];
+    mockEvidence([artifact(1, "policy.pdf", "parsed")], (cmd, args) => {
+      if (cmd === "correct_artifact_classification") {
+        saved.push(args as Record<string, unknown>);
+        return classificationAttempt(2, { source: "analyst", label: "procedure", rationale: "It is numbered steps." });
+      }
+      return undefined;
+    });
+    render(<EvidencePanel assessmentId={ASSESSMENT} />);
+    const row = await screen.findByTestId("artifact-row");
+    await userEvent.click(within(row).getByTestId("correct-classification"));
+
+    const form = await screen.findByTestId("correction-form");
+    // The select mirrors the closed taxonomy, in order, by display name
+    // (plus the placeholder, since the artifact is unclassified).
+    const options = within(form).getByRole("combobox");
+    const names = Array.from(options.querySelectorAll("option")).map((o) => o.textContent);
+    expect(names).toEqual([
+      "Choose a document type…",
+      "Policy",
+      "Procedure",
+      "Technical export",
+      "Report",
+      "Log",
+      "Spreadsheet",
+      "Unknown",
+    ]);
+    expect(CLASSIFICATION_OPTIONS).toHaveLength(7);
+
+    await userEvent.selectOptions(options, "procedure");
+    const note = within(form).getByLabelText("Note (optional)");
+    await userEvent.type(note, "It is numbered steps.");
+    expect(within(form).getByText("21 / 500")).toBeVisible();
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(saved).toHaveLength(1));
+    // Invoke keys are camelCase; the rationale travels trimmed.
+    expect(saved[0]).toMatchObject({ artifactId: ARTIFACT_1, label: "procedure", rationale: "It is numbered steps." });
+  });
+
+  it("surfaces a rejected correction through the service-error path", async () => {
+    mockEvidence(
+      [artifact(1, "policy.pdf", "parsed", { classification: "policy", classification_source: "ai" })],
+      (cmd) => {
+        if (cmd === "correct_artifact_classification") {
+          throw {
+            kind: "api_error",
+            status: 422,
+            code: "classification_label_invalid",
+            message: "The classification label is not one of the allowed values.",
+            fields: [],
+          };
+        }
+        return undefined;
+      },
+    );
+    render(<EvidencePanel assessmentId={ASSESSMENT} />);
+    const row = await screen.findByTestId("artifact-row");
+    await userEvent.click(within(row).getByTestId("correct-classification"));
+    const form = await screen.findByTestId("correction-form");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The classification label is not one of the allowed values.",
+    );
+  });
+});
+
+describe("classification detail", () => {
+  it("renders the model line, evidence quotes as inert text, and the history", async () => {
+    mockEvidence(
+      [artifact(1, "policy.pdf", "parsed", { classification: "policy", classification_source: "ai" })],
+      (cmd) => {
+        if (cmd === "list_classification_history") {
+          return {
+            artifact_id: ARTIFACT_1,
+            attempts: [
+              classificationAttempt(2, {
+                evidence: [{ quote: "<img src=x onerror=alert(1)> policy", section_id: "s1", locator: "page 1" }],
+              }),
+              classificationAttempt(1, {
+                outcome: "failed",
+                label: null,
+                rationale: null,
+                evidence: null,
+                validation_outcome: null,
+                failure_category: "request_timeout",
+                model_display_name: "Test 7B",
+              }),
+            ],
+          };
+        }
+        return undefined;
+      },
+    );
+    const { container } = render(<EvidencePanel assessmentId={ASSESSMENT} />);
+    const row = await screen.findByTestId("artifact-row");
+    await userEvent.click(within(row).getByRole("button", { name: "View text" }));
+
+    const detail = await screen.findByTestId("classification-detail");
+    expect(within(detail).getByText(/Model: Test 7B · local model · b12480 · Validated/)).toBeVisible();
+    expect(within(detail).getByText("Prompt template v1")).toBeVisible();
+    // The quote is inert text: no element, just the escaped node.
+    expect(
+      within(detail).getByText("<img src=x onerror=alert(1)> policy"),
+    ).toBeVisible();
+    expect(container.querySelector("img")).toBeNull();
+    expect(within(detail).getByText("page 1")).toBeVisible();
+    // Attempt history: newest first, the failure in fixed wording.
+    expect(within(detail).getByText(/#2 · AI · Succeeded · Policy/)).toBeVisible();
+    expect(within(detail).getByText(/#1 · AI · Failed — Classification took longer than the time limit/)).toBeVisible();
+    // The standing compliance-separation caption.
+    expect(
+      within(detail).getByText(
+        "Classification describes the document type only. It is not an assessment of compliance.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("shows the AI-suggested line after an analyst correction differs", async () => {
+    mockEvidence(
+      [artifact(1, "fixed.txt", "parsed", { classification: "report", classification_source: "analyst" })],
+      (cmd) => {
+        if (cmd === "list_classification_history") {
+          return {
+            artifact_id: ARTIFACT_1,
+            attempts: [
+              classificationAttempt(2, { source: "analyst", label: "report", rationale: "It is a report.", evidence: null }),
+              classificationAttempt(1, { label: "policy", rationale: "The document states it establishes the access control policy." }),
+            ],
+          };
+        }
+        return undefined;
+      },
+    );
+    render(<EvidencePanel assessmentId={ASSESSMENT} />);
+    const row = await screen.findByTestId("artifact-row");
+    await userEvent.click(within(row).getByRole("button", { name: "View text" }));
+    expect(await screen.findByTestId("ai-suggested")).toHaveTextContent("AI suggested: Policy");
+  });
+});
+
+describe("batch classification", () => {
+  it("classifies unclassified artifacts sequentially with mixed outcomes", async () => {
+    const order: string[] = [];
+    const ipc = mockEvidence(
+      [artifact(1, "a.txt", "parsed"), artifact(2, "b.txt", "parsed"), artifact(3, "c.txt", "parsed")],
+      (cmd, args) => {
+        if (cmd === "classify_artifact") {
+          const id = (args as { artifactId: string }).artifactId;
+          order.push(id);
+          if (id === ipc.artifacts[0].id) {
+            ipc.artifacts[0] = { ...ipc.artifacts[0], classification: "policy", classification_source: "ai" };
+            return classificationAttempt(1, { artifact_id: id, label: "policy" });
+          }
+          if (id === ipc.artifacts[1].id) {
+            ipc.artifacts[1] = { ...ipc.artifacts[1], classification: "unknown", classification_source: "ai" };
+            return classificationAttempt(1, {
+              artifact_id: id,
+              label: "unknown",
+              evidence: [],
+              rationale: "Not enough text.",
+            });
+          }
+          return classificationAttempt(1, {
+            artifact_id: id,
+            outcome: "failed",
+            label: null,
+            rationale: null,
+            evidence: null,
+            validation_outcome: null,
+            failure_category: "request_timeout",
+          });
+        }
+        return undefined;
+      },
+    );
+    render(<EvidencePanel assessmentId={ASSESSMENT} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Classify unclassified (3)" }));
+
+    expect(
+      await screen.findByTestId("batch-summary"),
+    ).toHaveTextContent("Classified: 1 succeeded, 1 failed, 1 unknown");
+    // Sequential: one artifact's POST resolves before the next starts.
+    expect(order).toEqual([ipc.artifacts[0].id, ipc.artifacts[1].id, ipc.artifacts[2].id]);
+    expect(ipc.calls.filter((c) => c.cmd === "classify_artifact")).toHaveLength(3);
+    // The unknown row shows the amber needs-review badge afterwards.
+    const rows = screen.getAllByTestId("artifact-row");
+    expect(within(rows[1]).getByText("Unknown — needs review")).toBeVisible();
+    expect(within(rows[2]).getByTestId("classification-failure")).toBeVisible();
   });
 });

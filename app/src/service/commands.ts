@@ -6,6 +6,9 @@ import type {
   AssessmentList,
   AttachResult,
   CatalogRelease,
+  ClassificationAttempt,
+  ClassificationHistory,
+  ClassificationLabel,
   ControlDetail,
   ControlList,
   ControlQuery,
@@ -101,6 +104,34 @@ export function getArtifact(id: string): Promise<Artifact> {
 
 export function listArtifactSections(id: string, limit: number, offset: number): Promise<SectionList> {
   return invoke<SectionList>("list_artifact_sections", { id, limit, offset });
+}
+
+// --- Sprint 7 classification commands ---------------------------------------------
+// A completed attempt (succeeded or failed) resolves; only the pre-call
+// guards reject (S7_SPEC §3.8). The batch loop in the UI reads per-artifact
+// outcomes without exception handling per row.
+
+/** Classifies one artifact: a long op (a full model round trip). */
+export function classifyArtifact(artifactId: string): Promise<ClassificationAttempt> {
+  return invoke<ClassificationAttempt>("classify_artifact", { artifactId });
+}
+
+/** Persists the analyst correction: a fast service-side write. */
+export function correctArtifactClassification(
+  artifactId: string,
+  label: ClassificationLabel,
+  rationale?: string,
+): Promise<ClassificationAttempt> {
+  return invoke<ClassificationAttempt>("correct_artifact_classification", {
+    artifactId,
+    label,
+    rationale: rationale ?? null,
+  });
+}
+
+/** The append-only attempt history, newest first. */
+export function listClassificationHistory(artifactId: string): Promise<ClassificationHistory> {
+  return invoke<ClassificationHistory>("list_classification_history", { artifactId });
 }
 
 // --- Sprint 5 model management ---------------------------------------------------

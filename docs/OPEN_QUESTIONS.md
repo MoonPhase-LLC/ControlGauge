@@ -117,6 +117,11 @@ resolution inline and mark Resolved) or as new ones surface during implementatio
 - AI-2: Should classification (`AI_PIPELINE.md` §4) be LLM-based, a lighter heuristic/rules
   classifier, or a small dedicated local classifier model? Affects Sprint 7 scope and possibly
   requires its own small model.
+  **Resolved (owner, 2026-11-30, PD-028):** LLM-based via the existing llama.cpp runtime —
+  model-agnostic, evidence-based (cited document content, not filenames), explicit
+  unknown/needs-review outcome, strict separation from control assessment, deterministic
+  taxonomy validation with fail-closed rejection, full audit record. Test set: coordinator
+  drafts ~20–30 pre-labeled artifacts; owner verifies labels before acceptance criteria pin.
 - AI-3: What is the required/target evaluation methodology and quality bar for Sprint 14's
   evaluation harness, given no existing benchmark? Who creates the hand-labeled evaluation set?
 

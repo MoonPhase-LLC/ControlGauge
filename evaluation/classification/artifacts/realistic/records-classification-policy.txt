@@ -1,0 +1,89 @@
+EXAMPLE UTILITIES CORP
+Information Records Classification Policy
+Policy ID: EUC-POL-014
+Version: 2.1
+Effective date: 2026-02-01
+Policy owner: Corporate Records Office
+Approved by: Executive Policy Board
+
+1. PURPOSE
+
+This policy establishes how Example Utilities Corp classifies its
+information records so that they are retained, protected, and disposed of
+consistently across all business units. It applies to records in any
+format, including documents, spreadsheets, exports, and message archives.
+
+2. SCOPE
+
+This policy applies to all employees, contractors, and service providers
+who create or handle records on behalf of Example Utilities Corp. It
+covers records held on corporate systems and records held on behalf of
+the company by third parties.
+
+3. POLICY STATEMENTS
+
+3.1 Every record shall be assigned exactly one classification from the
+    corporate schedule: Operational, Financial, Safety, or Personal.
+
+3.2 The classification shall be recorded in the record's metadata at the
+    time the record is created or received.
+
+3.3 Records classified as Financial shall be retained for seven fiscal
+    years after the close of the period they document.
+
+3.4 Records classified as Safety shall be retained for the life of the
+    asset they concern plus five years.
+
+3.5 Records classified as Personal shall be access-restricted to the
+    records office and the requesting business unit.
+
+3.6 No record shall be destroyed while it is subject to a legal hold,
+    regardless of its retention schedule.
+
+3.7 Departments shall not invent local classification schemes. Requests
+    for new schedule entries go to the Corporate Records Office.
+
+3.8 Access to records shall follow the least-privilege principle: access
+    is granted for the role performed, never for personal convenience.
+
+3.9 The Corporate Records Office shall review this policy at least once
+    every two years, or sooner when regulation or business structure
+    changes.
+
+4. ROLES AND RESPONSIBILITIES
+
+4.1 The Corporate Records Office owns the classification schedule, the
+    retention periods, and this policy.
+
+4.2 Business unit leads ensure their teams apply the schedule to the
+    records they create.
+
+4.3 Internal Audit verifies classification practice on its normal audit
+    cycle and reports exceptions to the Executive Policy Board.
+
+4.4 Every employee is responsible for classifying the records they
+    create and for asking the Records Office when the schedule is
+    unclear.
+
+5. DEFINITIONS
+
+Record: recorded information, in any medium, created or received in the
+course of business and kept as evidence of that activity.
+
+Classification: the schedule category that determines a record's
+retention, protection, and disposal requirements.
+
+Legal hold: a directive that suspends disposal for records relevant to
+an audit, investigation, or proceeding.
+
+6. ENFORCEMENT
+
+Violations of this policy are handled under the corporate disciplinary
+standards. Suspected loss of restricted records is reported to the
+Records Office within one business day.
+
+7. REFERENCES
+
+Corporate Retention Schedule EUC-RET-002
+Access Management Policy EUC-POL-006
+Records Request Procedure EUC-PRO-021

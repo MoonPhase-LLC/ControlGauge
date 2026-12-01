@@ -1,0 +1,56 @@
+EXAMPLE UTILITIES CORP -- INTERNAL AUDIT
+Audit Report: Meter Reading Data Flow
+Audit ID: IA-2026-014
+Fieldwork: 2026-09-08 to 2026-09-19
+Report date: 2026-10-02
+Distribution: Operations Director; Controller; Audit Committee
+
+OVERALL OPINION
+
+Meter reading data flow from field collection to billing is generally
+well controlled. We identified two findings that require management
+action: manual read corrections lack a second-person review, and the
+exception queue for failed reads has no aging report. Neither finding
+indicates revenue leakage in the sampled period.
+
+BACKGROUND AND OBJECTIVE
+
+The audit covered the twelve-month window from July 2025 to June 2026.
+Our objective was to confirm that meter reads collected in the field
+reach billing without unauthorized alteration, that corrections are
+authorized and traceable, and that failed reads are worked promptly.
+The audit did not cover meter accuracy testing, which is a separate
+program.
+
+WHAT WE TESTED AND FOUND WORKING
+
+1. Field-to-system transfer. We traced 60 field routes from handheld
+   export to the billing staging tables. All 60 reconciled: route
+   counts, read counts, and device identifiers matched, and no
+   duplicate route loads were found.
+
+2. Access to correction functions. The correction screen is restricted
+   to the meter-data team, and the twelve provisioned users all held
+   current authorizations. Separation of duties between correction and
+   approval roles is configured as designed.
+
+3. Billing interface controls. Record counts and control totals
+   between staging and billing matched for all twelve monthly cycles,
+   and interface errors were reprocessed within one business day.
+
+FINDINGS
+
+Finding 1 -- Manual read corrections lack second-person review (high).
+Of 40 sampled manual corrections, 9 were entered and approved by the
+same person using a shared supervisor login during storm-week overtime.
+The correction log shows the shared login, not the individual, on all
+nine. Storm-week volume was six times normal, which explains the
+workaround but not the control gap. Recommendation: disable shared
+correction logins, issue named storm-roster accounts, and configure the
+correction screen to reject self-approval.
+
+Finding 2 -- Failed-read exception queue has no aging report (medium).
+The exception queue held 214 items older than 30 days at fieldwork end,
+the oldest 143 days. Estimates produced from estimated reads are later
+reversed, which creates customer complaints and rework. The team
+triages by exception type but has no report showing age. Recommendation

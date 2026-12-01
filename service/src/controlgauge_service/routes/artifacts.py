@@ -64,6 +64,10 @@ class ArtifactOut(BaseModel):
     section_count: int
     uploaded_at: datetime
     parsed_at: datetime | None
+    #: Sprint 7 (migration 0007): the mirrored winner of the append-only
+    #: attempt history; NULL while unclassified (S7_SPEC §3.10).
+    classification: str | None
+    classification_source: str | None
 
 
 class UploadResult(BaseModel):
@@ -125,6 +129,8 @@ def _to_out(a: Artifact) -> ArtifactOut:
         section_count=a.section_count,
         uploaded_at=a.uploaded_at,
         parsed_at=a.parsed_at,
+        classification=a.classification,
+        classification_source=a.classification_source,
     )
 
 

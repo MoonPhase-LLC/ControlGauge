@@ -2,10 +2,12 @@
 back cleanly.
 
 Seeds a Sprint 5 (0005) database with `model_file` rows, upgrades to
-head, and asserts the registry distinction exists: origin/verification
-backfilled, `model_source` 1:1 with correct `files_json`, the schema
-matches the ORM metadata (`alembic check`), the new CHECK domains refuse
-bad values, and a downgrade removes the new tables cleanly.
+`0006_model_registry`, and asserts the registry distinction exists:
+origin/verification backfilled, `model_source` 1:1 with correct
+`files_json`, the new CHECK domains refuse bad values, and a downgrade
+removes the new tables cleanly. (The `alembic check` schema-agreement
+assertion lives in `test_migration_0007.py` -- it needs the database at
+script head.)
 """
 
 from __future__ import annotations
@@ -43,15 +45,6 @@ def _downgrade_to(database: Database, target: str) -> None:
         with connection.begin():
             config.attributes["connection"] = connection
             command.downgrade(config, target)
-
-
-def _assert_no_pending_schema_changes(database: Database) -> None:
-    """`alembic check`: the ORM metadata and the migrated schema agree."""
-    config = _config()
-    with database.engine.connect() as raw:
-        connection = raw.execution_options(**{IMMEDIATE_OPTION: True})
-        config.attributes["connection"] = connection
-        command.check(config)
 
 
 _SEED = (
@@ -135,16 +128,16 @@ def test_migration_0006_backfills_registry(seeded_0005: Database, tmp_path: Path
         files = json.loads(rows[0][6])
         assert files[0]["filename"] == "emb.gguf"
 
-        # The migrated schema matches the ORM metadata exactly.
-        _assert_no_pending_schema_changes(seeded_0005)
+        # `alembic check` needs the database at script head, which is now
+        # `0007_artifact_classification`; the schema-agreement assertion for
+        # the head revision lives in `test_migration_0007.py`.
     finally:
         seeded_0005.dispose()
 
-    # Re-opened at head through the normal startup path: still clean.
+    # Re-opened through the normal startup path: migrated forward to head.
     database = initialize_database(tmp_path)
     try:
-        assert current_revision(database) == "0006_model_registry"
-        _assert_no_pending_schema_changes(database)
+        assert current_revision(database) == "0007_artifact_classification"
     finally:
         database.dispose()
 

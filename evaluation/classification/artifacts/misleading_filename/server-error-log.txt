@@ -1,0 +1,80 @@
+EXAMPLE UTILITIES CORP
+Acceptable Use of Corporate Systems
+Policy ID: EUC-POL-022
+Version: 3.0
+Effective date: 2026-06-01
+Owner: Chief Information Officer
+
+1. PURPOSE AND SCOPE
+
+This policy states how employees, contractors, and guests may use the
+company's computers, networks, accounts, and messaging systems. It
+applies to all use of corporate systems, whether on site or remote, and
+to any personal device that connects to corporate networks.
+
+2. ACCEPTABLE USE
+
+2.1 Corporate systems are provided for business purposes. Limited,
+    reasonable personal use is permitted when it does not interfere
+    with work, consume significant resources, or create risk.
+
+2.2 Users shall keep their accounts and devices unlocked only while in
+    use and shall lock the screen whenever they step away.
+
+2.3 Work product belongs to the company. Users shall not store
+    corporate work product in personal storage services.
+
+2.4 Users shall use only accounts issued to them and shall never share
+    credentials with any person, including IT staff.
+
+2.5 Software shall be installed only through the corporate software
+    portal. Local administrator rights are granted by exception only.
+
+3. PROHIBITED USE
+
+3.1 No user shall attempt to access systems, data, or mailboxes that
+    their role does not require, regardless of technical exposure.
+
+3.2 No user shall connect unapproved network equipment, personal
+    routers, or wireless access points to corporate networks.
+
+3.3 No user shall disable, bypass, or tamper with protection software,
+    logging, or device management on any corporate device.
+
+3.4 No user shall send mass unsolicited mail from corporate systems or
+    use corporate addresses for outside commercial activity.
+
+3.5 No user shall connect removable media found in public or received
+    unsolicited; such media goes to IT for disposition.
+
+3.6 No user shall transmit company confidential material to any
+    external recipient without the protection the classification
+    requires.
+
+4. MONITORING AND PRIVACY
+
+4.1 Corporate systems are logged for security and operational purposes.
+    Users should have no expectation of privacy in activity on
+    corporate systems beyond what law grants.
+
+4.2 Monitoring is performed under the privacy standard EUC-STD-009 and
+    reviewed by the works council representative.
+
+5. INCIDENT REPORTING
+
+5.1 Suspected compromise, lost devices, and suspicious messages shall
+    be reported to the security desk within one hour of discovery.
+
+5.2 Users shall not investigate suspected intrusions themselves.
+
+6. ENFORCEMENT
+
+Use that violates this policy may result in suspension of access and
+discipline up to termination, and may be referred to legal authorities
+where the law requires.
+
+7. RELATED DOCUMENTS
+
+Access Management Policy EUC-POL-006
+Remote Work Standard EUC-STD-011
+Data Protection Policy EUC-POL-019

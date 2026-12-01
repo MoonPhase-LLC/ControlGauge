@@ -1,0 +1,80 @@
+EXAMPLE UTILITIES CORP
+Quarterly Access Review Procedure
+Procedure ID: EUC-PRO-031
+Version: 1.4
+Applies to: all business units
+Process owner: Identity & Access Administration
+
+This procedure describes the steps for performing the quarterly review
+of user access to corporate systems. It implements requirement 3.8 of
+the Information Records Classification Policy and the access review
+obligations in the corporate control framework. The review confirms
+that every active account maps to a current role and that departed
+staff and stale service accounts are removed.
+
+STEP 1: Prepare the review workspace (first business day of the
+quarter).
+  1.1  Identity & Access Administration exports the current account
+       list for each in-scope system.
+  1.2  The export is filtered to exclude disabled accounts that have
+       been inactive for more than 90 days.
+  1.3  The review workspace is created and each business unit lead is
+       granted access to their own section only.
+
+STEP 2: Assign reviewers (first business day of the quarter).
+  2.1  Each business unit lead is assigned the accounts of their unit.
+  2.2  Shared mailboxes and service accounts are assigned to the
+       platform team lead.
+  2.3  Assignments are recorded in the review workspace.
+
+STEP 3: Review each account (days 2-10 of the quarter).
+  3.1  For each account the reviewer records one outcome:
+       - Confirm: the account is required for a current role.
+       - Modify: the account needs different entitlements; state them.
+       - Revoke: the account is no longer required.
+  3.2  The reviewer must not confirm their own account; their manager
+       reviews it instead.
+  3.3  Accounts that cannot be decided are flagged "escalate" with a
+       short reason.
+
+STEP 4: Process modifications and revocations (days 11-15).
+  4.1  Identity & Access Administration applies Modify decisions within
+       two business days.
+  4.2  Revoke decisions are executed within one business day.
+  4.3  Each change is recorded with the reviewer's decision reference.
+
+STEP 5: Escalate undecided accounts (days 11-15).
+  5.1  Escalated accounts go to the system owner named in the workspace.
+  5.2  The system owner answers within five business days.
+  5.3  Accounts still undecided after that move to the security manager,
+       who decides before the quarter closes.
+
+STEP 6: Reconcile service accounts (day 16).
+  6.1  The platform team lead confirms each service account still has a
+       documented purpose and owner.
+  6.2  Service accounts without a named owner are disabled, not
+       deleted, pending owner identification.
+
+STEP 7: Compile the evidence pack (days 17-18).
+  7.1  The completed workspace, the change records, and the escalation
+       outcomes are collected into the quarterly evidence pack.
+  7.2  The evidence pack is named with the quarter and stored in the
+       compliance library.
+
+STEP 8: Report completion (day 19).
+  8.1  Identity & Access Administration reports completion status to
+       the compliance manager.
+  8.2  Units that did not finish are listed with their open counts.
+
+STEP 9: Close the review (day 20).
+  9.1  The compliance manager closes the quarter's review in writing.
+  9.2  Open items carry into a tracked follow-up list with owners and
+       due dates in the next quarter.
+
+STEP 10: Retain the records.
+  10.1 The evidence pack is retained for seven years under schedule
+       category Financial-Audit.
+
+Revision history
+  1.4 (2026-09-02): added step 6 reconciliation for service accounts.
+  1.3 (2026-03-11): evidence pack naming aligned with the library.

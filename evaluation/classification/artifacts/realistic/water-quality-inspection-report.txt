@@ -1,0 +1,71 @@
+EXAMPLE UTILITIES CORP
+Water Quality Inspection Report -- Northfield Treatment Plant
+Report ID: WQI-2026-118
+Inspection date: 2026-10-21
+Inspection type: scheduled quarterly
+Lead inspector: T. Marsh, Water Quality Division
+Reviewed by: Plant Manager, Northfield
+
+EXECUTIVE SUMMARY
+
+The quarterly inspection of the Northfield Treatment Plant found the
+facility in good overall condition. Two of the nine inspected process
+areas require follow-up: the chlorine contact basin's residual analyzer
+drifted beyond its calibration tolerance, and the filter backwash
+recovery pit shows surface spalling that needs repair before the winter
+freeze. No sample exceeded a compliance limit during the inspection
+window. One previously reported deficiency (valve tagging at the
+clearwell) was verified as closed.
+
+FINDINGS
+
+Finding 1 -- Chlorine residual analyzer drift (medium priority).
+The residual analyzer at the contact basin read 0.62 mg/L while the
+bench reference read 0.55 mg/L, a difference above the plant's 5
+percent tolerance. Operations compensated with manual grab samples
+twice per shift, which kept reporting accurate. The analyzer was last
+calibrated 97 days ago; the plant's standard is 60 days. Recommendation:
+recalibrate within 10 business days and shorten the calibration reminder
+cycle for this instrument.
+
+Finding 2 -- Backwash recovery pit spalling (medium priority).
+Concrete spalling exposes aggregate on roughly two square meters of the
+recovery pit apron. The pit remains serviceable, but freeze-thaw cycles
+will enlarge the spalled area. Recommendation: schedule patch repair
+with the facilities crew before December and re-inspect after the first
+hard freeze.
+
+Finding 3 -- Valve tagging at the clearwell (closed).
+The missing identification tags reported in WQI-2026-089 were present
+and legible. The corrective action is verified complete.
+
+Observations (no action required).
+Chemical storage containment is intact and inventoried. Safety showers
+flow-tested within range. The plant's operating records were complete
+for the sampled week, and shift logs were countersigned as required.
+
+SAMPLE RESULTS
+
+Samples collected at the plant tap and the distribution entry point met
+all monitored limits for the inspection window: turbidity 0.08 NTU,
+free chlorine 0.74 mg/L at the tap, and heterotrophic plate count below
+the reporting threshold. Laboratory turnaround was four business days.
+
+CONCLUSIONS
+
+Northfield continues to operate reliably. The analyzer drift is a
+maintenance-cycle issue rather than a treatment performance issue, and
+grab-sample compensation was appropriate. The recovery pit repair is
+routine asset maintenance that should not be deferred past the freeze.
+
+RECOMMENDATIONS
+
+1. Recalibrate the contact basin residual analyzer within 10 business
+   days and set its calibration reminder to 60 days.
+2. Repair the recovery pit apron before December; photograph the repair
+   for the asset file.
+3. Keep the twice-per-shift grab sampling until the analyzer holds
+   tolerance for one full week.
+
+Distribution: Plant Manager Northfield; Water Quality Division file;
+Maintenance Scheduler.
