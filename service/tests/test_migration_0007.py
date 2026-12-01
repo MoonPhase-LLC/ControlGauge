@@ -172,15 +172,16 @@ def test_migration_0007_upgrades_and_preserves_rows(seeded_0006: Database, tmp_p
             connection.execute(text("UPDATE artifact SET parse_status = 'partial'"))
             connection.rollback()
 
-        # The migrated schema matches the ORM metadata exactly.
-        _assert_no_pending_schema_changes(seeded_0006)
+        # `alembic check` needs the database at script head, which is now
+        # `0008_analysis_runs`; the schema-agreement assertion for the head
+        # revision lives in `test_migration_0008.py`.
     finally:
         seeded_0006.dispose()
 
     # Re-opened at head through the normal startup path: still clean.
     database = initialize_database(tmp_path)
     try:
-        assert current_revision(database) == "0007_artifact_classification"
+        assert current_revision(database) == "0008_analysis_runs"
         _assert_no_pending_schema_changes(database)
     finally:
         database.dispose()

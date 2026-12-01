@@ -15,15 +15,26 @@ from sqlalchemy.exc import IntegrityError, StatementError
 
 from controlgauge_service.db import Database, initialize_database
 from controlgauge_service.db.models import (
+    ANALYSIS_FAILURE_CATEGORIES,
+    ANALYSIS_RUN_STATUSES,
+    ANALYSIS_STOP_REASONS,
     ARTIFACT_TAXONOMY,
+    CHUNKER_VERSION,
+    EMBEDDING_SUBJECT_KINDS,
+    SECTION_OUTCOMES,
+    AnalysisRun,
+    AnalysisRunSectionResult,
+    AnalysisRunSectionTarget,
     Artifact,
     ArtifactClassification,
+    ArtifactSection,
     Assessment,
     CatalogRelease,
     Control,
     ControlEnhancement,
     ControlFamily,
     ControlPart,
+    EmbeddingVector,
     Framework,
 )
 from controlgauge_service.framework_catalog import (
@@ -678,3 +689,512 @@ def test_analyst_classification_round_trips(database: Database) -> None:
         assert row is not None
         assert (row.source, row.outcome, row.label) == ("analyst", "succeeded", "log")
         assert row.model_provider is None and row.validation_outcome is None
+
+
+# --- Sprint 8: analysis runs (migration 0008, DATABASE.md §13) --------------------
+
+
+def test_analysis_vocabularies_are_the_closed_sets() -> None:
+    """The migration, the (upcoming) coordinator/validator and the UI mirror
+    all import these tuples -- never a second copy (spec §3.7)."""
+    assert ANALYSIS_RUN_STATUSES == (
+        "queued",
+        "running",
+        "succeeded",
+        "partially_succeeded",
+        "failed",
+        "cancelled",
+        "interrupted",
+    )
+    assert ANALYSIS_STOP_REASONS == (
+        "model_not_ready",
+        "embedding_model_not_ready",
+        "embedding_index_unavailable",
+        "framework_data_missing",
+        "cancelled_by_user",
+        "service_restart",
+        "coordinator_error",
+    )
+    assert SECTION_OUTCOMES == (
+        "pending",
+        "running",
+        "no_candidates_retrieved",
+        "evaluated_no_mappings",
+        "evaluated_with_mappings",
+        "failed",
+    )
+    assert ANALYSIS_FAILURE_CATEGORIES == (
+        "model_not_ready",
+        "framework_data_missing",
+        "invalid_output",
+        "request_timeout",
+        "transport_error",
+        "child_exited",
+        "server_error",
+        "auth_rejected",
+        "context_too_small",
+        "input_too_long",
+        "embedding_index_unavailable",
+        "embedding_failed",
+    )
+    assert EMBEDDING_SUBJECT_KINDS == ("control", "enhancement", "section")
+    assert CHUNKER_VERSION == "sprint4-structural-v1"
+
+
+def _add_analysis_parents(db: Database) -> None:
+    """framework -> release -> assessment -> control -> enhancement ->
+    artifact -> sections. Separate transactions: the ORM has no
+    relationships, so flush order would not respect the FKs otherwise."""
+    _add_framework(db)
+    _add_release(db)
+    with db.session(write=True) as s:
+        s.add(Assessment(id="as-1", framework_id="fw-a", name="x", catalog_release_id="rel-a"))
+    with db.session(write=True) as s:
+        s.add(_control("c1", "C-1"))
+    with db.session(write=True) as s:
+        s.add(
+            ControlEnhancement(
+                id="e1",
+                control_id="c1",
+                catalog_release_id="rel-a",
+                source_id="c1.1",
+                identifier="C-1(1)",
+                title="t",
+                position=0,
+            )
+        )
+    with db.session(write=True) as s:
+        s.add(
+            Artifact(
+                id="art-1",
+                assessment_id="as-1",
+                filename="evidence.txt",
+                sha256_hash="a" * 64,
+                size_bytes=10,
+                format="txt",
+                mime_type="text/plain",
+                parse_status="parsed",
+                section_count=2,
+            )
+        )
+    with db.session(write=True) as s:
+        s.add(
+            ArtifactSection(
+                id="sec-1", artifact_id="art-1", sequence_index=0, content="alpha", locator="p1"
+            )
+        )
+    with db.session(write=True) as s:
+        s.add(
+            ArtifactSection(
+                id="sec-2", artifact_id="art-1", sequence_index=1, content="beta", locator="p2"
+            )
+        )
+
+
+def _analysis_run(run_id: str = "run-1", **overrides: object) -> AnalysisRun:
+    row = AnalysisRun(
+        id=run_id,
+        artifact_id="art-1",
+        status="queued",
+        framework_id="fw-a",
+        catalog_release_id="rel-a",
+        framework_version="1",
+        chunker_version=CHUNKER_VERSION,
+        retrieval_top_n=8,
+        retrieval_config_version="v1",
+        prompt_template_version="1",
+    )
+    for key, value in overrides.items():
+        setattr(row, key, value)
+    return row
+
+
+def _section_result(result_id: str = "sr-1", **overrides: object) -> AnalysisRunSectionResult:
+    row = AnalysisRunSectionResult(
+        id=result_id,
+        analysis_run_id="run-1",
+        artifact_section_id="sec-1",
+        outcome="pending",
+    )
+    for key, value in overrides.items():
+        setattr(row, key, value)
+    return row
+
+
+def _section_target(target_id: str = "st-1", **overrides: object) -> AnalysisRunSectionTarget:
+    row = AnalysisRunSectionTarget(
+        id=target_id,
+        analysis_run_id="run-1",
+        artifact_section_id="sec-1",
+        control_id="c1",
+        enhancement_id=None,
+        supplied_order=0,
+    )
+    for key, value in overrides.items():
+        setattr(row, key, value)
+    return row
+
+
+def _vector(vector_id: str = "ev-1", **overrides: object) -> EmbeddingVector:
+    row = EmbeddingVector(
+        id=vector_id,
+        config_digest="b" * 64,
+        subject_kind="section",
+        subject_id="sec-1",
+        catalog_release_id=None,
+        dimension=4,
+        vector=b"\x00\x00\x80?\x00\x00\x00@\x00\x00@@\x00\x00\x80@",
+    )
+    for key, value in overrides.items():
+        setattr(row, key, value)
+    return row
+
+
+def test_analysis_run_column_shape_matches_spec(database: Database) -> None:
+    insp = inspect(database.engine)
+    assert {c["name"]: c["nullable"] for c in insp.get_columns("analysis_run")} == {
+        "id": False,
+        "artifact_id": False,
+        "status": False,
+        "stop_reason": True,
+        "superseded_by_analysis_run_id": True,
+        "model_provider": True,
+        "model_id": True,
+        "model_display_name": True,
+        "model_version": True,
+        "model_digest": True,
+        "embedding_model_provider": True,
+        "embedding_model_id": True,
+        "embedding_model_display_name": True,
+        "embedding_model_version": True,
+        "embedding_model_digest": True,
+        "embedding_dimensions": True,
+        "embedding_normalization": True,
+        "embedding_similarity_metric": True,
+        "embedding_config_version": True,
+        "framework_id": False,
+        "catalog_release_id": False,
+        "framework_version": False,
+        "parser_version": True,
+        "chunker_version": False,
+        "retrieval_top_n": False,
+        "retrieval_config_version": False,
+        "prompt_template_version": False,
+        "inference_settings": True,
+        "created_at": False,
+        "started_at": True,
+        "completed_at": True,
+    }
+    assert {c["name"]: c["nullable"] for c in insp.get_columns("analysis_run_section_result")} == {
+        "id": False,
+        "analysis_run_id": False,
+        "artifact_section_id": False,
+        "outcome": False,
+        "failure_category": True,
+        "attempt_count": False,
+        "started_at": True,
+        "completed_at": True,
+    }
+    assert {c["name"]: c["nullable"] for c in insp.get_columns("analysis_run_section_target")} == {
+        "id": False,
+        "analysis_run_id": False,
+        "artifact_section_id": False,
+        "control_id": False,
+        "enhancement_id": True,
+        "supplied_order": False,
+        "created_at": False,
+    }
+    assert {c["name"]: c["nullable"] for c in insp.get_columns("embedding_vector")} == {
+        "id": False,
+        "config_digest": False,
+        "subject_kind": False,
+        "subject_id": False,
+        "catalog_release_id": True,
+        "dimension": False,
+        "vector": False,
+        "embedded_at": False,
+    }
+
+
+def test_analysis_check_constraints_are_present(database: Database) -> None:
+    """Every spec §3 CHECK lands with its convention-applied name
+    (`ck_<table>_<spec-name>` -- the 0007 naming discipline)."""
+    insp = inspect(database.engine)
+    assert {
+        "ck_analysis_run_analysis_run_status_known",
+        "ck_analysis_run_analysis_run_stop_reason_known",
+        "ck_analysis_run_analysis_run_stop_reason_pairing",
+        "ck_analysis_run_embedding_dimensions_positive",
+        "ck_analysis_run_analysis_run_top_n_positive",
+    } <= {c["name"] for c in insp.get_check_constraints("analysis_run")}
+    assert {
+        "ck_analysis_run_section_result_section_outcome_known",
+        "ck_analysis_run_section_result_section_failure_category_known",
+        "ck_analysis_run_section_result_section_failure_pairing",
+        "ck_analysis_run_section_result_section_attempt_count_non_negative",
+    } <= {c["name"] for c in insp.get_check_constraints("analysis_run_section_result")}
+    assert {
+        "ck_embedding_vector_embedding_vector_kind_known",
+        "ck_embedding_vector_embedding_vector_dimension_positive",
+        "ck_embedding_vector_embedding_vector_release_pairing",
+    } <= {c["name"] for c in insp.get_check_constraints("embedding_vector")}
+
+
+def test_analysis_unique_and_partial_indexes_exist(database: Database) -> None:
+    insp = inspect(database.engine)
+    # Table-level UNIQUE constraints (SQLite backs them with auto-indexes,
+    # reported via get_unique_constraints).
+    result_constraints = {
+        c["name"]: c["column_names"]
+        for c in insp.get_unique_constraints("analysis_run_section_result")
+    }
+    assert result_constraints["uq_section_result_run_section"] == [
+        "analysis_run_id",
+        "artifact_section_id",
+    ]
+    vector_constraints = {
+        c["name"]: c["column_names"] for c in insp.get_unique_constraints("embedding_vector")
+    }
+    assert vector_constraints["uq_embedding_vector_subject"] == [
+        "config_digest",
+        "subject_kind",
+        "subject_id",
+    ]
+    # The NULL-correct uniqueness pair: two PARTIAL unique indexes.
+    target_indexes = {
+        i["name"]: bool(i["unique"]) for i in insp.get_indexes("analysis_run_section_target")
+    }
+    assert target_indexes["uq_section_target_control_only"] is True
+    assert target_indexes["uq_section_target_enhancement"] is True
+    assert target_indexes["ix_section_target_run_section"] is False
+    assert target_indexes["ix_section_target_control"] is False
+    assert target_indexes["ix_section_target_enhancement"] is False
+    run_indexes = {i["name"] for i in insp.get_indexes("analysis_run")}
+    assert {
+        "ix_analysis_run_artifact_id",
+        "ix_analysis_run_status_created",
+        "ix_analysis_run_superseded_by",
+    } <= run_indexes
+    assert "ix_section_result_section" in {
+        i["name"] for i in insp.get_indexes("analysis_run_section_result")
+    }
+    assert "ix_embedding_vector_digest" in {i["name"] for i in insp.get_indexes("embedding_vector")}
+
+
+def test_analysis_triggers_exist(database: Database) -> None:
+    """Triggers are DDL the ORM does not mirror (spec §3.7) -- pinned by
+    name; their firing behavior is proven in `test_migration_0008.py`."""
+    with database.engine.connect() as connection:
+        names = {
+            row[0]
+            for row in connection.execute(
+                text("SELECT name FROM sqlite_master WHERE type='trigger'")
+            ).fetchall()
+        }
+    assert {
+        "trg_analysis_run_identity_fixed",
+        "trg_analysis_run_supersession",
+        "trg_section_result_same_artifact",
+        "trg_section_target_same_artifact",
+    } <= names
+
+
+def test_analysis_run_check_domains(database: Database) -> None:
+    _add_analysis_parents(database)
+    with database.session(write=True) as s:
+        s.add(_analysis_run())
+    # status domain.
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_analysis_run("run-bad", status="executing"))
+    # pairing both ways.
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_analysis_run("run-early-stop", status="running", stop_reason="coordinator_error"))
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_analysis_run("run-no-stop", status="failed"))
+    # structural bounds.
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_analysis_run("run-zero-n", retrieval_top_n=0))
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_analysis_run("run-zero-dim", embedding_dimensions=0))
+
+
+def test_section_result_check_domains(database: Database) -> None:
+    _add_analysis_parents(database)
+    with database.session(write=True) as s:
+        s.add(_analysis_run())
+    with database.session(write=True) as s:
+        s.add(_section_result())
+    # outcome domain.
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_section_result("sr-bad", outcome="skipped"))
+    # failure pairing both ways + category vocabulary.
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_section_result("sr-failed-no-cat", outcome="failed"))
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_section_result("sr-pending-cat", failure_category="request_timeout"))
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(
+            _section_result(
+                "sr-bad-cat",
+                outcome="failed",
+                failure_category="exploded",
+                attempt_count=1,
+            )
+        )
+    # attempt_count is structural, never negative.
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_section_result("sr-neg", attempt_count=-1))
+    # duplicate (run, section) rows refuse (D8).
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_section_result("sr-dup"))
+    # a different section of the same run is a legal row; attempt_count
+    # defaults to 0 (never reached the model).
+    with database.session(write=True) as s:
+        s.add(_section_result("sr-sec2", artifact_section_id="sec-2"))
+    with database.session() as s:
+        row = s.get(AnalysisRunSectionResult, "sr-sec2")
+        assert row is not None
+        assert row.attempt_count == 0
+
+
+def test_section_target_partial_uniqueness(database: Database) -> None:
+    """The NULL-correct uniqueness pair at the ORM level: control-only
+    duplicates refuse, enhancement duplicates refuse, control-only and
+    enhancement rows for the same section coexist."""
+    _add_analysis_parents(database)
+    with database.session(write=True) as s:
+        s.add(_analysis_run())
+    with database.session(write=True) as s:
+        s.add(_section_target())
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_section_target("st-dup"))
+    with database.session(write=True) as s:
+        s.add(_section_target("st-enh", enhancement_id="e1", supplied_order=1))
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_section_target("st-dup-enh", enhancement_id="e1", supplied_order=2))
+    with database.session(write=True) as s:
+        s.add(_section_target("st-sec2", artifact_section_id="sec-2", supplied_order=0))
+
+
+def test_embedding_vector_check_domains_and_round_trip(database: Database) -> None:
+    _add_analysis_parents(database)
+    with database.session(write=True) as s:
+        s.add(_vector())
+    # subject_kind domain.
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_vector("ev-bad", subject_kind="artifact"))
+    # dimension is positive.
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_vector("ev-zero", dimension=0))
+    # release pairing both ways.
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_vector("ev-section-release", catalog_release_id="rel-a"))
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_vector("ev-control-no-release", subject_kind="control", subject_id="c1"))
+    # one vector per (configuration, subject).
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_vector("ev-dup"))
+    # the bytes round-trip; a catalog-reference vector carries its release.
+    with database.session(write=True) as s:
+        s.add(
+            _vector(
+                "ev-enh",
+                subject_kind="enhancement",
+                subject_id="e1",
+                catalog_release_id="rel-a",
+            )
+        )
+    with database.session() as s:
+        row = s.get(EmbeddingVector, "ev-1")
+        assert row is not None
+        assert row.vector == b"\x00\x00\x80?\x00\x00\x00@\x00\x00@@\x00\x00\x80@"
+        assert row.dimension == 4
+        assert row.catalog_release_id is None
+        enhanced = s.get(EmbeddingVector, "ev-enh")
+        assert enhanced is not None
+        assert enhanced.catalog_release_id == "rel-a"
+
+
+def test_same_artifact_triggers_bind_orm_writes(database: Database) -> None:
+    """The same-artifact triggers fire for ORM writers too (every writer is
+    bound, not just raw SQL)."""
+    _add_analysis_parents(database)
+    with database.session(write=True) as s:
+        s.add(_analysis_run())
+    # sec-2 belongs to art-1 (the run's artifact): accepted.
+    with database.session(write=True) as s:
+        s.add(_section_result("sr-sec2", artifact_section_id="sec-2"))
+    # A second artifact enters the same assessment; its section is
+    # cross-artifact for the run.
+    with database.session(write=True) as s:
+        s.add(
+            Artifact(
+                id="art-2",
+                assessment_id="as-1",
+                filename="other.txt",
+                sha256_hash="d" * 64,
+                size_bytes=5,
+                format="txt",
+                mime_type="text/plain",
+                parse_status="parsed",
+                section_count=1,
+            )
+        )
+    with database.session(write=True) as s:
+        s.add(
+            ArtifactSection(
+                id="sec-o", artifact_id="art-2", sequence_index=0, content="other", locator="p1"
+            )
+        )
+    with (
+        pytest.raises(IntegrityError, match="section_result_same_artifact"),
+        database.session(write=True) as s,
+    ):
+        s.add(_section_result("sr-cross", artifact_section_id="sec-o"))
+    with (
+        pytest.raises(IntegrityError, match="section_target_same_artifact"),
+        database.session(write=True) as s,
+    ):
+        s.add(_section_target("st-cross", artifact_section_id="sec-o"))
+
+
+def test_analysis_run_identity_is_immutable_through_the_orm(database: Database) -> None:
+    """D-013 through the ORM: lifecycle columns move, identity columns do
+    not (trigger `trg_analysis_run_identity_fixed`)."""
+    _add_analysis_parents(database)
+    with database.session(write=True) as s:
+        s.add(_analysis_run())
+    with database.session(write=True) as s:
+        row = s.get(AnalysisRun, "run-1")
+        assert row is not None
+        row.status = "running"
+        row.started_at = datetime.now(UTC)
+    with database.session() as s:
+        row = s.get(AnalysisRun, "run-1")
+        assert row is not None
+        assert row.status == "running" and row.started_at is not None
+    with (
+        pytest.raises(IntegrityError, match="analysis_run_identity_fixed"),
+        database.session(write=True) as s,
+    ):
+        row = s.get(AnalysisRun, "run-1")
+        assert row is not None
+        row.retrieval_top_n = 5
+    with (
+        pytest.raises(IntegrityError, match="analysis_run_supersession_fixed"),
+        database.session(write=True) as s,
+    ):
+        row = s.get(AnalysisRun, "run-1")
+        assert row is not None
+        row.superseded_by_analysis_run_id = "run-1"  # self-reference
+    # Setting the pointer to another run is the one legal change.
+    with database.session(write=True) as s:
+        s.add(_analysis_run("run-2"))
+    with database.session(write=True) as s:
+        row = s.get(AnalysisRun, "run-1")
+        assert row is not None
+        row.superseded_by_analysis_run_id = "run-2"
+    with database.session() as s:
+        row = s.get(AnalysisRun, "run-1")
+        assert row is not None
+        assert row.superseded_by_analysis_run_id == "run-2"
