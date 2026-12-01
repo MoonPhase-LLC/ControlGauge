@@ -1584,7 +1584,41 @@ batch close, `--full` before the reviewer gate):
   skips: 4 integration + 1 eval); ruff + format clean; mypy strict clean (157 files) linux +
   win32; vitest 92/92 unchanged; `scripts/validate` fast exit 0. Dev box Linux.
 
-Baselines grow-only from: pytest 1111p/41sk offline Linux (S7-08 close), mypy/ruff clean linux+win32,
+### Sprint 7 review fix round — reviewer-gate conditions
+- **Status:** DONE (2026-12-01). Reviewer verdict 2026-12-01: **APPROVE WITH CONDITIONS**
+  (fresh adversarial re-run from scratch: fast + full exit 0, 1111p/41sk, vitest 92/92, cargo
+  114p/8f baseline exact, Playwright 4/4, live integration 4/4; ALL 7 documented deviations
+  ACCEPTED; sole blocking condition = B1 below). This round applies EXACTLY B1 + N1 + N2 —
+  nothing else changed. Fix commit `fe56e99` (branch CI run 46543329911).
+- **B1 (blocking — test fix):** `TestWallCap::test_call_timeout_shrinks_to_the_remaining_wall`
+  asserted the shrunken call deadline `<= 0.05` with zero epsilon. On windows-latest
+  `time.monotonic()` returned the identical value at both reads, so
+  `remaining = fl(t0 + 0.05) - t0` exceeded the cap by ~1.1e-14 — bit-identical
+  `0.05000000000001137 <= 0.05` on two runs (CI job 142264059277) = deterministic test defect,
+  NOT a flake, NOT run-C code. Fix: epsilon slack `0 < _call[2] <= 0.05 + 1e-9` with a comment
+  naming the clock-doesn't-advance rounding case. Intent preserved exactly (deadline > 0 AND
+  shrinks below the 120 s default); no other assertion in the class touched.
+- **N1 (docs):** `S7_SPEC.md` §3.4 cited a nonexistent "V6" — the validator rules are V1–V5;
+  now reads "never satisfies the citation rules (V3–V5, §3.6)".
+- **N2 (routes):** PATCH `/artifacts/{id}/classification` validated the label/rationale
+  semantics BEFORE the canonical-UUID/artifact lookup, so an off-vocabulary label on a
+  nonexistent artifact answered 422 `classification_label_invalid` instead of 404. Reordered to
+  POST's §3.3 guard order: canonical UUID → existence (404) → semantic 422s; the fixed §3.8
+  message texts are unchanged. The existence check is a read-only peek — the write transaction
+  re-checks the artifact, so the fail-closed TOCTOU semantics are unchanged. New route test
+  `test_correction_semantics_never_precede_the_404` pins 404 `artifact_not_found` for an
+  off-vocabulary label on a missing artifact (canonical-but-unknown id AND a non-UUID id).
+- **Deferred (reviewer non-blocking — recorded only, NOT fixed):** N3 — a lost TOCTOU race on
+  duplicate endpoint registration answers 500 (IntegrityError) where 409 would be kinder;
+  N4 — `display_name` attempt rows record the model id (the S7-08 live finding; owner/architect
+  question); N5 — V4 grounding normalizes casefold + whitespace-collapse but not Unicode
+  NFC/NFD (spec pins exactly that normalization; widening is an owner call).
+- **Gates:** targeted `test_classification_service.py` + `test_classification_routes.py` =
+  45p + 15p (60 passed); `scripts/validate` fast exit 0 — pytest **1112p/41sk** offline
+  (+1 = the new route test), ruff + format clean, mypy strict 157 files clean linux + win32,
+  vitest 92/92. Dev box Linux.
+
+Baselines grow-only from: pytest 1112p/41sk offline Linux (S7 review fix round close), mypy/ruff clean linux+win32,
 cargo 114p/8f documented set (never "fix"), vitest 92/92 (S7-06 close), Playwright 4/4.
 
 ## Later sprints (milestone level only)

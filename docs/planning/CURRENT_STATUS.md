@@ -5,14 +5,14 @@ documents describe plans or decisions; none of them track progress. Navigation:
 [MASTER_PLAN](MASTER_PLAN.md) · [BATCH_JOBS](BATCH_JOBS.md) · [EXECUTION_RULES](EXECUTION_RULES.md) ·
 [DECISION_LOG](DECISION_LOG.md)
 
-Last updated: 2026-11-30 (Sprint 7 developer run C — Fix-0 + S7-06 UI + S7-07 dataset + S7-08 env-gated live landed on `claude/sprint-7-artifact-classification`; S7-09 owner label-verification gate is next).
+Last updated: 2026-12-01 (Sprint 7 review fix round — B1 wall-cap epsilon slack + N1 spec V6 typo + N2 PATCH 404 precedence — landed on `claude/sprint-7-artifact-classification`; S7-09 owner label-verification gate in progress).
 
 ## Position
 
 | Item | Value |
 |---|---|
 | Current sprint | Sprint 7 — artifact classification (`docs/SPRINTS.md`; AI-2 = LLM via llama.cpp, PD-028, 7 binding owner requirements incl. evidence-based classification + explicit unknown outcome) |
-| Active batch | S7-01..S7-08 implemented @ `16f354e`/`60d0a77`/`6cd7b56`/`3bcc5e5`/`fa95b6e` + Fix-0 `9674b5e` (coordinator adjudication: unknown-context providers use the default input budget) + `f34891f` (UI) + `f09647b` (dataset) + `5400f9b` (env-gated live), on `claude/sprint-7-artifact-classification`; per-batch detail in `BATCH_JOBS.md` |
+| Active batch | Sprint 7 review fix round landed @ `fe56e99` (B1 wall-cap epsilon slack, N1 spec V6→V3–V5, N2 PATCH 404 precedence; N3/N4/N5 deferred — review-fix entry in `BATCH_JOBS.md`); S7-09 owner label-verification gate in progress |
 | Next action | **S7-09 OWNER GATE: verify/correct the 24 draft labels** (`evaluation/classification/manifest.json` — the 8 expected-unknown and the 8 draft-signal disagreement artifacts are the review focus; draft-signal table in BATCH_JOBS S7-08, draft-only) → on written sign-off set `verified:true` → runner goes green → metrics recorded in DEV_MODELS §10 with the honesty sentence → reviewer gate → PR merge (Config A). Standing security item: rotate the PAT at sprint end (live value pasted in chat 2026-11-25) |
 | Baseline | `origin/main` @ `4dbd143` (S6.1-09 merge via PR #23; prior: Sprint 6.1 `6106d6e`, Sprint 6 `cd5d569`) |
 | Branch CI | Required check = `CI Gate` (branch protection Config A on `main` since 2026-11-30: strict + enforce_admins, no reviews — merges via PR only). Concurrency groups are event-scoped (push ≠ PR — S6.1-09) so a cancelled run can never poison the required check. Green evidence: branch runs 46324885085 + 46334223731; PR run 46346932787 (all 8 jobs); demo polarities 46325712198 red / 46326459178 + 46326997341 green |
