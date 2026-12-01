@@ -34,15 +34,16 @@ from .classification_fixtures import (
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-#: Spec §5.3 draft-set shape: 24 artifacts, 6/4/4/4/6 across the five
-#: PD-028 categories.
+#: Spec §5.3 draft-set shape: 24 artifacts across the five PD-028
+#: categories. Category counts reflect the S7-09 owner verdict
+#: (2026-12-01): vendor-proposal-monitoring moved ambiguous -> expected_unknown.
 EXPECTED_ARTIFACT_COUNT = 24
 EXPECTED_CATEGORY_COUNTS = {
     "realistic": 6,
-    "ambiguous": 4,
+    "ambiguous": 3,
     "misleading_filename": 4,
     "incomplete": 4,
-    "expected_unknown": 6,
+    "expected_unknown": 7,
 }
 
 #: Dev-model substrings that must never appear in the synthetic dataset
@@ -67,16 +68,17 @@ def test_dataset_root_is_the_repo_tree() -> None:
     assert dataset_root() == REPO_ROOT / "evaluation" / "classification"
 
 
-def test_shipped_manifest_loads_draft_state(
+def test_shipped_manifest_loads_verified_state(
     manifest: ClassificationDatasetManifest,
 ) -> None:
     assert manifest.manifest_version == 1
-    assert manifest.dataset_version == "0.1.0-draft"
-    # S7-09 owner gate: the draft ships unverified; the metrics runner
-    # must refuse to compute numbers until the owner flips this.
-    assert manifest.verified is False
-    assert manifest.verified_at is None
-    assert manifest.verified_by is None
+    assert manifest.dataset_version == "1.0.0"
+    # S7-09 owner verdict 2026-12-01: labels verified (#10 corrected
+    # report -> unknown per the blind audit); the metrics runner may
+    # compute numbers against this ground truth.
+    assert manifest.verified is True
+    assert manifest.verified_at is not None
+    assert manifest.verified_by is not None
 
 
 def test_pd028_category_counts(manifest: ClassificationDatasetManifest) -> None:
@@ -110,13 +112,14 @@ def test_classification_exercises_carry_known_labels(
 def test_expected_unknown_population_matches_the_readme_note(
     manifest: ClassificationDatasetManifest,
 ) -> None:
-    """8 of 24 expect `unknown`: the six `expected_unknown` artifacts plus
-    the two `incomplete` ones whose genre does not survive (flagged in the
-    README for the owner's S7-09 review)."""
+    """9 of 24 expect `unknown` after the S7-09 owner verdict: the seven
+    `expected_unknown` artifacts (six original plus vendor-proposal-
+    monitoring, corrected from report) plus the two `incomplete` ones
+    whose genre does not survive."""
     unknown_expected = [
         entry.file for entry in manifest.artifacts if entry.expected_label == "unknown"
     ]
-    assert len(unknown_expected) == 8
+    assert len(unknown_expected) == 9
     for entry in manifest.artifacts:
         if entry.category == "expected_unknown":
             assert entry.expected_label == "unknown", entry.file
@@ -274,6 +277,8 @@ def test_file_suffix_mismatching_format_is_refused(tmp_path: Path, shipped: Any)
 def test_verified_without_signoff_pair_is_refused(tmp_path: Path, shipped: Any) -> None:
     payload = copy.deepcopy(shipped)
     payload["verified"] = True
+    payload["verified_at"] = None
+    payload["verified_by"] = None
     _write_manifest(tmp_path / "ds", payload)
     _refused_manifest(tmp_path / "ds", "dataset_invalid")
 
@@ -282,12 +287,14 @@ def test_verified_with_partial_pair_is_refused(tmp_path: Path, shipped: Any) -> 
     payload = copy.deepcopy(shipped)
     payload["verified"] = True
     payload["verified_at"] = "2026-12-01T12:00:00+00:00"
+    payload["verified_by"] = None
     _write_manifest(tmp_path / "ds", payload)
     _refused_manifest(tmp_path / "ds", "dataset_invalid")
 
 
 def test_unverified_with_signoff_pair_is_refused(tmp_path: Path, shipped: Any) -> None:
     payload = copy.deepcopy(shipped)
+    payload["verified"] = False
     payload["verified_at"] = "2026-12-01T12:00:00+00:00"
     payload["verified_by"] = "owner"
     _write_manifest(tmp_path / "ds", payload)

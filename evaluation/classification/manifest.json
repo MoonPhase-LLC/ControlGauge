@@ -1,9 +1,9 @@
 {
   "manifest_version": 1,
-  "dataset_version": "0.1.0-draft",
-  "verified": false,
-  "verified_at": null,
-  "verified_by": null,
+  "dataset_version": "1.0.0",
+  "verified": true,
+  "verified_at": "2026-12-01T19:40:47+00:00",
+  "verified_by": "owner",
   "artifacts": [
     {
       "file": "artifacts/realistic/records-classification-policy.txt",
@@ -69,11 +69,11 @@
       "rationale": "Mixed genre: a schedule-at-a-glance table (report-like) plus dominant numbered per-meter installation and end-of-day steps."
     },
     {
-      "file": "artifacts/ambiguous/vendor-proposal-monitoring.txt",
+      "file": "artifacts/expected_unknown/vendor-proposal-monitoring.txt",
       "format": "txt",
-      "expected_label": "report",
-      "category": "ambiguous",
-      "rationale": "Narrative proposal letter, understanding, and approach with appended technical and pricing tables; prose dominates the tabular appendix."
+      "expected_label": "unknown",
+      "category": "expected_unknown",
+      "rationale": "A vendor proposal is a bid/offer, not a findings or conclusions document; no taxonomy category fits, so it routes to human review. Owner verdict 2026-12-01 (S7-09, blind-audit recommendation): report -> unknown."
     },
     {
       "file": "artifacts/misleading_filename/HR-Security-Policy-2024.txt",
