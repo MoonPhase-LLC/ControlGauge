@@ -291,3 +291,9 @@ service/.alembic-dev.db*
 
 # Graphify generated code graph (local, rebuilt with: graphify extract . --code-only)
 graphify-out/
+
+# ---------------------------------------------------------------------------
+# Classification evaluation results (S7-09, owner gate 8: versioned JSON
+# reports from test_classification_evaluation.py — evidence, not source)
+# ---------------------------------------------------------------------------
+evaluation/classification/results/
