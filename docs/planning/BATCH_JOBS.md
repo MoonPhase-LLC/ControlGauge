@@ -1700,6 +1700,65 @@ cargo 114p/8f documented set (never "fix"), vitest 92/92 (S7-06 close), Playwrig
   refusal test self-disarmed on the verified manifest), ruff + format clean,
   mypy strict 157 files clean linux + win32, vitest 92/92. Dev box Linux.
 
+## Sprint 8 — Evidence-to-Control Mapping
+
+**Status:** Kickoff 2026-12-01 (owner kickoff directive; branch
+`claude/sprint-8-evidence-to-control-mapping`, base `31532c0` — main after the S7 close-out docs
+PR #25). The largest integration point and the highest-risk sprint (MASTER_PLAN): it gates
+sprints 9–12 and 14. Scope per `docs/SPRINTS.md` Sprint 8: hybrid candidate retrieval (embedding +
+lexical, D-023 index-rebuild rule), LLM candidate evaluation with injection-resistant prompt
+template v1, structured output schema + deterministic validation, the full `analysis_run` /
+`analysis_run_section_result` / `mapping_candidate` (+ join) / `analyst_decision` persistence and
+coordinator lifecycle (D-013/D-020/D-021/D-023/D-024/D-025), the mapping review UI with D-019
+coverage signals (never a sufficiency verdict), and the small hand-labeled evaluation sample
+(coordinator drafts → owner verifies — the S7 protocol, scoped-down precursor to Sprint 14).
+
+**Spec:** `docs/planning/S8_SPEC.md` (architect, 2026-12-01 — the binding design; batch entries
+below summarize, the spec details). Key decisions: run creation is **asynchronous** (POST → 202
+`queued`, a single coordinator thread claims runs FIFO — the D-025 lifecycle cases force this;
+Rust keeps the standard 10 s HTTP deadline, no long-deadline constants); migrations
+`0008_analysis_runs` + `0009_mapping_candidates` are pure additions (no table rebuilds) with nine
+D-024/D-025 enforcement triggers binding every writer; two tables beyond the DATABASE.md ERD —
+`analysis_run_section_target` (the supplied-candidate set persisted BEFORE any LLM call: the
+auditable ground truth for out-of-set rejection + D-019's per-target analysis-incomplete signal)
+and `embedding_vector` (the D-023 index store keyed by embedding-config digest; digest mismatch ⇒
+rebuild + purge, fail-closed, no degraded mode); confidence is grammar-shape-only and the
+deterministic validator owns the range (the b12480 numeric-grammar lesson; check requires finite
+0.0–1.0, bool excluded — `json.loads` parses `1e999`→`inf` and accepts NaN); restart sweep
+relabels `running→interrupted` AND `queued→failed` (`service_restart`); the supersession pointer
+is set-once immutable; no numpy, no run-level wall cap (cancellation is the lever). 13 open
+questions with provisional pins (S8_SPEC §15) — **Q1 retrieval defaults + Q3 eval-sample
+composition are the AI-1 kickoff owner gates**; nothing proceeds past them silently.
+
+**Deferred incident record (Sprint 7 flake — rides the Sprint 8 kickoff per convention):** the
+Sprint 7 PR #24 CI run 46749198789 went red on the windows pytest leg — job 143007293966,
+`test_supervised_process.py::test_assessment_persists_across_a_real_service_restart` failing with
+`TimeoutError: no frame received within 15.0 s` (real-child startup handshake). First occurrence
+of this test ever; the identical tree was green on the push run 46747134640 minutes earlier.
+Rerun-failed-jobs → green: confirmed first-occurrence timing flake, no code change, no
+retry-masking (same class as the S6.1 merge-commit `test_upload_end_to_end_through_the_real_worker`
+wait_idle(30) timeout, run 46350687359). Both are real-child handshake timeouts; hardening (not
+retry-masking) is an owner call — CURRENT_STATUS known-shortcomings item 8.
+
+**Batches** (order: DB first, UI last; all on this branch, `scripts/validate` fast green at every
+batch close, `--full` before the reviewer gate; baselines grow-only — pytest 1115p/42sk, mypy
+strict clean linux+win32, vitest 92/92 until S8-08, cargo 114p/8f documented set never "fix",
+Playwright 4/4):
+
+| Batch | Scope | Depends |
+|---|---|---|
+| S8-01 | Docs contracts: spec lands as `docs/planning/S8_SPEC.md`; `DATABASE.md` §13 placeholder (0008+0009 contents + ERD deviations); `AI_PIPELINE.md` §11 async-executor/restart-sweep note; BATCH_JOBS Sprint 8 header **+ the deferred S7 flake record** (above); CURRENT_STATUS position | none |
+| S8-02 | Migration `0008_analysis_runs` + ORM + triggers + `test_migration_0008.py` + schema tests; `alembic check` clean | S8-01 |
+| S8-03 | Migration `0009_mapping_candidates` + ORM + D-024 invariants triggers + `test_migration_0009.py` (all trigger refusals incl. second-framework fixture) | S8-02 |
+| S8-04 | Retrieval domain core: `framework_text.py`, `lexical.py`, `retrieval.py`, `embedindex.py` — pure functions + fake `EmbeddingCapable`; golden + cross-config + text-missing tests | S8-02 |
+| S8-05 | Evaluation + coordinator: `prompt.py`, `schema.py`, `rules.py` V1–V8, `errors.py`, `coordinator.py`, `service.py`; fake-provider battery (D-025 cases D1–D10, retry matrix, confidence-tension cases, prompt goldens, A2, E4, sweep, T-10) | S8-03 + S8-04 |
+| S8-06 | Run-lifecycle routes + `AnalysisRunOut`/`SectionResultOut` + Rust + TS — **shape sync in ONE commit**; route tests | S8-05 |
+| S8-07 | Candidate/decision/coverage routes + Out models + Rust + TS — **shape sync in ONE commit**; decision 409-revision, coverage coexistence, D-021 needs_review default | S8-06 |
+| S8-08 | Mapping review UI per S8_SPEC §9; vitest growth; Playwright stays 4/4 | S8-07 |
+| S8-09 | Eval dataset draft (`evaluation/mapping/`, 8 artifacts + 3 adversarial fixtures + `verified:false` manifest) + strict loader + structural tests | S8-05 |
+| S8-10 | Env-gated live integration (real gen+embed children; nullable-union grammar live check + contingency) + eval runner + DEV_MODELS §11 placeholder | S8-05 + S8-09 |
+| S8-11 | **Owner verification gate (human):** verify/correct ground truth → `verified:true` → runner green → sanity metrics + honesty sentence → finalize docs → reviewer gate | S8-10 |
+
 ## Later sprints (milestone level only)
 
 Detailed batches are created at the start of each sprint (PD-002). Do not pre-plan beyond this.

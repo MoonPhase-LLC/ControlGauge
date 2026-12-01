@@ -5,19 +5,19 @@ documents describe plans or decisions; none of them track progress. Navigation:
 [MASTER_PLAN](MASTER_PLAN.md) · [BATCH_JOBS](BATCH_JOBS.md) · [EXECUTION_RULES](EXECUTION_RULES.md) ·
 [DECISION_LOG](DECISION_LOG.md)
 
-Last updated: 2026-12-01 (Sprint 7 **SHIPPED** — PR #24 merged @ `main` `e620cfe`, merge-commit CI run 46752997062 all green, protection intact post-merge; close-out docs pass: consolidated known-shortcomings index added (owner fix backlog, § below) + post-merge position refresh).
+Last updated: 2026-12-01 (Sprint 8 kickoff — architect spec landed as `docs/planning/S8_SPEC.md`, batch plan S8-01..S8-11 in BATCH_JOBS; S7 close-out docs pass merged as PR #25 @ `main` `31532c0`; 13 owner open questions pending, Q1 retrieval defaults + Q3 eval-sample composition = the AI-1 kickoff gates).
 
 ## Position
 
 | Item | Value |
 |---|---|
-| Current sprint | None — Sprint 7 (artifact classification, PD-028) **COMPLETE**; Sprint 8 = Evidence-to-Control Mapping, kickoff pending (owner gate) |
-| Active batch | Close-out docs pass (2026-12-01, owner-requested): consolidated known-shortcomings index (owner fix backlog — § below) + post-merge position refresh. Batch history: BATCH_JOBS S7-09; eval record: DEV_MODELS §10 |
-| Next action | Sprint 8 kickoff (Evidence-to-Control Mapping — "largest integration point, highest risk", MASTER_PLAN; gates 9–12 + 14). Owner items to schedule: PD-029 ratification, 32/288 GB tier validation (identical criteria, no 7B-specific optimization), PAT rotation, S5+S6 manual UI acceptance. The RED eval does NOT block Sprint 8 — software success ≠ model success (DEV_MODELS §10) |
-| Baseline | `origin/main` @ `e620cfe` (Sprint 7 merge via PR #24; prior: S6.1-09 `4dbd143`, Sprint 6 `cd5d569`) |
+| Current sprint | Sprint 8 — Evidence-to-Control Mapping ("largest integration point, highest risk", MASTER_PLAN; gates sprints 9–12 + 14). Kickoff 2026-12-01 on `claude/sprint-8-evidence-to-control-mapping`; binding spec `docs/planning/S8_SPEC.md` (architect) landed in S8-01 |
+| Active batch | S8-01 docs contracts (spec + `DATABASE.md` §13 placeholder + `AI_PIPELINE.md` §11 executor note + BATCH_JOBS Sprint 8 header incl. the deferred S7 flake record). Batch history: BATCH_JOBS Sprint 8 table |
+| Next action | Owner rulings on S8_SPEC §15 open questions — **Q1 retrieval defaults (top-N 8, fusion 0.7/0.3, floors 0.25/0.10) and Q3 eval-sample composition (8 artifacts) are the AI-1 kickoff gates**; Q2/Q4–Q13 have provisional pins and can be ruled asynchronously. Then S8-02 (migration 0008). Owner items to schedule: PD-029 ratification, 32/288 GB tier validation (identical criteria, no 7B-specific optimization), PAT rotation, S5+S6 manual UI acceptance. The RED classification eval does NOT block Sprint 8 — software success ≠ model success (DEV_MODELS §10) |
+| Baseline | `origin/main` @ `31532c0` (S7 close-out docs PR #25; prior: Sprint 7 `e620cfe`, S6.1-09 `4dbd143`, Sprint 6 `cd5d569`) |
 | Branch CI | Required check = `CI Gate` (branch protection Config A on `main` since 2026-11-30: strict + enforce_admins, no reviews — merges via PR only). Concurrency groups are event-scoped (push ≠ PR — S6.1-09) so a cancelled run can never poison the required check. Green evidence: branch runs 46324885085 + 46334223731; PR run 46346932787 (all 8 jobs); demo polarities 46325712198 red / 46326459178 + 46326997341 green |
 | Sprint 5 commits | Kickoff docs `b4451e8`; S5-01 `58a2fa1`, S5-02 `ceea877`, S5-03 `d62fff1`, S5-04 `d7c0ba8`, S5-05 `f163967`, S5-06 `5959a4c`, S5-07 `d97cd58`; review fix round `5934465`; merge `5925928`; CI fix-forwards `e1ff803`/`e55a1be` and `6945871`/`fd9d356` |
-| Open PRs | None (Sprint 7 = PR #24, merged) |
+| Open PRs | None (S7 close-out = PR #25 merged `31532c0`; Sprint 7 = PR #24) |
 
 ## Verified facts (2026-11-05 Sprint 4; 2026-11-16 Sprint 4.5; 2026-11-17 Sprint 5)
 
@@ -64,7 +64,8 @@ Last updated: 2026-12-01 (Sprint 7 **SHIPPED** — PR #24 merged @ `main` `e620c
 | 6 Hardware detection + model catalog/recommendations | Complete (merged to `main` 2026-11-23 @ `cd5d569`, §7, reviewer APPROVE; CI green 7/7 post-fix-forward-4; manual UI acceptance run still operator-gated) |
 | 6.1 Cross-platform validation + dev-infra hardening | Complete (PRs #21/#22/#23 merged 2026-11-30 under protection Config A, PD-027; S6.1-09 `4dbd143`) |
 | 7 Artifact classification | Complete (PR #24 merged 2026-12-01 @ `e620cfe`, §7 Config A; reviewer APPROVE; software side closed — gated eval recorded RED per the owner's PROVISIONAL ENGINEERING GATES, a valid outcome; tier validation queued; PD-029 ratification pending) |
-| 8–16 | Not started |
+| 8 | Evidence-to-Control Mapping — in progress (kickoff 2026-12-01; architect spec landed S8-01; owner Q-rulings pending) |
+| 9–16 | Not started |
 
 ## Blockers and pending decisions
 
@@ -278,6 +279,7 @@ migration `0007` folded both, DATABASE §11/§12.)
 
 ## Update log (newest first; keep to one line each)
 
+- 2026-12-01 — Sprint 8 kickoff: architect spec landed as `docs/planning/S8_SPEC.md` (11 batches S8-01..S8-11, migrations 0008+0009 pure-add, async coordinator executor, 13 owner open questions — Q1 retrieval defaults + Q3 eval-sample composition = AI-1 gates); S8-01 docs contracts landed (DATABASE §13 placeholder, AI_PIPELINE §11 executor note, BATCH_JOBS Sprint 8 header + deferred S7 flake record); S7 close-out docs pass merged as PR #25 @ `31532c0`; `origin/claude/sprint-7-artifact-classification` deleted (verified merged first, PD-019 pattern).
 - 2026-12-01 — Sprint 7 SHIPPED: PR #24 merged @ `e620cfe` (owner GO; PR-run windows flake `test_assessment_persists_across_a_real_service_restart` 15 s handshake timeout = first occurrence, rerun green, recorded, no code change); merge-commit run 46752997062 all green; protection intact post-merge. Close-out docs pass: consolidated known-shortcomings index (owner fix backlog, 14 items) + post-merge position refresh.
 - 2026-12-01 — Sprint 7 S7-09 close-out landed: owner label verdict `643b299` (dataset verified v1.0.0; #10 → unknown) → runner upgrade `3bd8334` (owner PROVISIONAL ENGINEERING GATES: 5 runs/artifact, 6 gates recorded-never-asserted, versioned JSON report, runner-reimplemented V4 check) → accuracy re-adjudication `6880d58` (expected-known-attempts denominator; PD-029 ratification pending) → live 5×24 eval recorded RED (run 2 = THE result: accuracy 0.80 FAIL, incorrect-confident 36, unknown-detection 0.533, consistency 0.875; fabricated 0 + traceability 1.0 PASS; OVERALL FAIL — valid outcome, PR proceeds on software success) → dataset-guard fix `8c8715c` → docs pass `2529077` (DEV_MODELS §10, BATCH_JOBS S7-09, PD-029) → reviewer gate APPROVE (0 blocking; N1–N3 doc slips fixed); push + PR next.
 - 2026-11-30 — Sprint 7 developer run C landed: Fix-0 `9674b5e` (coordinator adjudication — unknown-context providers use the default 8192-token budget; external-endpoint classification no longer dead-ends) + S7-06 UI `f34891f` (badges/correction form/history/batch loop; vitest 92/92) + S7-07 dataset `f09647b` (24 synthetic artifacts 6/4/4/4/6 + strict loader; ASCII discipline caught 10 em-dash files, 2 files padded to the 30-line floor) + S7-08 `5400f9b` (live integration 4/4 in 12.19 s incl. the override rule; runner refuses `dataset_not_verified` until the owner flips the manifest; draft-signal 48/48, agreement 22/24 — draft-only); pytest 1111p/41sk, mypy 157f clean; S7-09 owner label-verification gate next.

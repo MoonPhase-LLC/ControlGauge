@@ -576,3 +576,36 @@ Migration `0007_artifact_classification` (`down_revision = "0006_model_registry"
   `CHECK (catalog_model_id IS NULL OR (length(catalog_model_id) <= 100 AND catalog_model_id GLOB
   '[a-z0-9][a-z0-9.-]*'))` (SQLite `GLOB` is case-sensitive and whole-string, exactly the anchored
   pattern); the manifest-loader/API-layer validation stays — defense in depth, not replacement.
+
+## 13. Sprint 8 implementation notes (migrations `0008_analysis_runs` + `0009_mapping_candidates`, S8-02/S8-03)
+
+Placeholder — finalized when S8-03 lands. Planned contents (binding design:
+`docs/planning/S8_SPEC.md` §3; both migrations are **pure additions** — no existing table is
+rebuilt, no temp-park recipe is triggered):
+
+- **`0008_analysis_runs`:** `analysis_run` (D-020 execution-progress status; D-013 immutable
+  configuration identity for BOTH model roles per D-023; D-021 nullable self-referencing
+  supersession pointer), `analysis_run_section_result` (per-(run, section) outcome rows snapshotted
+  at run creation — D-025), `analysis_run_section_target` (the per-section supplied-candidate set
+  persisted BEFORE any LLM call — the auditable ground truth for out-of-set rejection and D-019's
+  per-target analysis-incomplete signal), `embedding_vector` (the D-023 embedding-index store,
+  keyed by embedding-config digest; vectors from different configurations are never compared —
+  digest mismatch means rebuild + purge, fail-closed, no degraded mode).
+- **`0009_mapping_candidates`:** `mapping_candidate` (D-015 source pairing, confidence range owned
+  by the deterministic validator, `retrieval_method` closed vocabulary), `mapping_candidate_section`
+  (unique citation pairs), `analyst_decision` (D-024 revision-based ordering, UNIQUE
+  `(mapping_candidate_id, revision)`, append-only).
+- **Documented deviations from the §1 ERD field list** (recorded here when the migrations land):
+  `analysis_run.created_at` added (queued ≠ started); run-level
+  `model_display_name`/`embedding_model_provider`/`embedding_model_display_name` added (the S7
+  `model_display_name = model_id` lesson applied at the run level); `retrieval_top_n` /
+  `retrieval_config_version` added (retrieval configuration is part of run reproducibility);
+  `catalog_release_id` added (Sprint 3 release scoping — `framework_version` alone is not the
+  identity of the evaluated text); two tables beyond the ERD
+  (`analysis_run_section_target`, `embedding_vector`).
+- **Enforcement triggers** bind every writer (the 0007/0003 immutability-trigger precedent):
+  cross-framework, enhancement-ownership, run-ownership and section-ownership invariants (D-024
+  #1–#4/#6, D-025 same-artifact), candidate immutability, decision append-only, supersession
+  pointer set-once + no self-reference, run identity immutability. The service layer re-checks the
+  same invariants inside its write transactions (the 0007 N2 pattern: app-level first line, DB
+  backstop).

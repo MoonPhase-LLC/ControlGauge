@@ -249,6 +249,17 @@ complete — model unavailable, malformed output after the single retry, timeout
 sanitized failure category and no content; a failed attempt is never recorded as `unknown` and
 never changes the artifact's current classification).
 
+**Sprint 8 executor mechanism (implementation note):** run creation is asynchronous — the create
+endpoint persists the `queued` run with its full intended-section snapshot and returns
+immediately; a single service-side coordinator thread claims queued runs FIFO and drives the
+lifecycle transitions transactionally. This is what makes the D-020/D-025 lifecycle cases
+(cancellation after partial work, restart interruption, queued-with-no-results) honestly
+executable without a request holding the connection open. On service startup, the restart sweep
+relabels any run left `running` as `interrupted` (per the "App/process terminated mid-run" rule
+above) **and** any run left `queued` as `failed` with `stop_reason='service_restart'` — models
+never auto-start, so an honestly-resumable queued run is impossible and §11 forbids silent
+forever-queued state. Mechanism detail: `docs/planning/S8_SPEC.md` §7.
+
 ## 12. Prompt Injection Resistance
 
 Layered, per `SECURITY.md` T-06/T-07:
