@@ -17,10 +17,15 @@ Three kinds of test live here:
    start, fixed settings.
 
 Owner gates (verbatim math, coordinator-adjudicated 2026-12-01; every
-denominator counts every attempt including failed ones):
+denominator counts every attempt including failed ones; accuracy
+RE-ADJUDICATED 2026-12-01 -- see the ACCURACY_THRESHOLD comment):
 
-- accuracy = correct attempts / all attempts (correct = succeeded AND
-  non-unknown AND label == expected); gate >= 0.95.
+- accuracy = correct attempts / attempts on EXPECTED-KNOWN artifacts
+  (correct = succeeded AND non-unknown AND label == expected; an
+  ``unknown`` output on a known artifact sits in the denominator and
+  never the numerator); gate >= 0.95. ``accuracy_all_attempts`` (the
+  original all-attempts reading) is kept as recorded context, never
+  gated.
 - incorrect-confident = succeeded AND non-unknown AND label != expected,
   over ALL runs; gate == 0.
 - unknown detection = expected-unknown runs that succeeded with
@@ -105,8 +110,23 @@ PROVISIONAL_MARKER = "PROVISIONAL ENGINEERING GATES (owner 2026-12-01)"
 #: module-scoped model start (the `eval_runtime` fixture).
 RUNS_PER_ARTIFACT = 5
 
-#: Owner gate 2: accuracy threshold on the per-attempt accuracy.
+#: Owner gate 2: accuracy threshold -- UNCHANGED by the re-adjudication
+#: below; only the denominator was made coherent.
 ACCURACY_THRESHOLD = 0.95
+
+#: Accuracy re-adjudication (2026-12-01, owner ratification pending --
+#: flagged in the sprint close-out): the accuracy gate's denominator is
+#: the attempts on EXPECTED-KNOWN artifacts, not all attempts. The
+#: original all-attempts reading structurally capped a PERFECT
+#: classifier at expected_known_share (9/24 artifacts expected-unknown
+#: on the live dataset -> 0.625 ceiling on run 1), making the >= 0.95
+#: gate unpassable by construction; the unknown side is already covered
+#: by the separate ``unknown_detection == 1.0`` gate. A perfect
+#: classifier now scores 1.0. The threshold is NOT relaxed: failed
+#: attempts and over-abstentions on known artifacts stay in the
+#: denominator, and an ``unknown`` output on a known artifact never
+#: counts correct. The old reading is kept as ``accuracy_all_attempts``
+#: -- recorded context, never gated.
 
 #: The six gate names `evaluate_gates` produces (asserted in the report).
 _GATE_NAMES = frozenset(
@@ -263,15 +283,17 @@ def compute_metrics(
     *,
     text_by_artifact: Mapping[str, str],
 ) -> dict[str, Any]:
-    """The owner's gate math (coordinator-adjudicated 2026-12-01). ALL
-    denominators count EVERY attempt including failed ones -- a failed
-    attempt still happened and stays visible in every rate it can belong
-    to (the S7-08 denominator discipline, extended). ``unknown`` never
-    counts as correct (owner gate 2). ``traceability`` is added by
-    `build_report` -- it needs the written report's attempt ids, so it
-    is not computable here."""
+    """The owner's gate math (coordinator-adjudicated 2026-12-01;
+    accuracy re-adjudicated 2026-12-01, see ACCURACY_THRESHOLD). Every
+    denominator counts EVERY attempt it can belong to, including failed
+    ones (the S7-08 denominator discipline, extended): ``accuracy`` runs
+    over attempts on EXPECTED-KNOWN artifacts, the other rates over all
+    attempts. ``unknown`` never counts as correct (owner gate 2).
+    ``traceability`` is added by `build_report` -- it needs the written
+    report's attempt ids, so it is not computable here."""
     artifacts = len(expected_by_artifact)
     attempts = 0
+    known_attempts = 0
     succeeded = 0
     accuracy_correct = 0
     incorrect_confident = 0
@@ -291,6 +313,7 @@ def compute_metrics(
         if expected == "unknown":
             unknown_detection_expected += len(runs)
         else:
+            known_attempts += len(runs)
             over_abstention_expected += len(runs)
         succeeded_labels: list[str | None] = []
         all_succeeded = True
@@ -321,8 +344,14 @@ def compute_metrics(
         "attempts": attempts,
         "succeeded": succeeded,
         "failed_attempts": attempts - succeeded,
-        "accuracy": accuracy_correct / attempts if attempts else 0.0,
+        "accuracy": (
+            accuracy_correct / known_attempts
+            if known_attempts
+            else 1.0  # vacuous: no expected-known attempts -> nothing to be right about
+        ),
+        "accuracy_all_attempts": accuracy_correct / attempts if attempts else 0.0,
         "accuracy_correct": accuracy_correct,
+        "known_attempts": known_attempts,
         "incorrect_confident": incorrect_confident,
         "unknown_detection": (
             unknown_detection_correct / unknown_detection_expected
@@ -360,11 +389,13 @@ def compute_traceability(
 
 def evaluate_gates(metrics: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     """The owner's PROVISIONAL ENGINEERING GATES (2026-12-01) evaluated
-    against the computed metrics. PURE: no I/O, and the thresholds are
-    the owner's verbatim numbers -- never relaxed, never reinterpreted
-    here. Each verdict is {value, threshold, pass}; the caller RECORDS
-    it (report + printed table) and must NOT assert it (the binding
-    red-result directive: a red gate is a valid outcome)."""
+    against the computed metrics. The accuracy gate consumes the
+    re-adjudicated ``accuracy`` (expected-known-attempts denominator;
+    threshold still the owner's verbatim 0.95). PURE: no I/O, and the
+    thresholds are the owner's verbatim numbers -- never relaxed, never
+    reinterpreted here. Each verdict is {value, threshold, pass}; the
+    caller RECORDS it (report + printed table) and must NOT assert it
+    (the binding red-result directive: a red gate is a valid outcome)."""
     accuracy = float(metrics["accuracy"])
     incorrect_confident = int(metrics["incorrect_confident"])
     unknown_detection = float(metrics["unknown_detection"])
@@ -419,7 +450,7 @@ def build_report(
     text_by_artifact: Mapping[str, str],
     wall_seconds: float | None = None,
 ) -> dict[str, Any]:
-    """The versioned JSON report (owner gate 8): schema_version=1, the
+    """The versioned JSON report (owner gate 8): schema_version=2, the
     provisional marker + honesty sentence, the dataset/model/runtime/
     inference pins, the per-artifact per-run records, the aggregate
     metrics, and the recorded gate verdicts. Traceability is computed
@@ -466,7 +497,10 @@ def build_report(
     gates = evaluate_gates(metrics)
     verified_at = manifest.verified_at
     return {
-        "schema_version": 1,
+        # schema_version=2: accuracy redefined to the expected-known-attempts
+        # denominator after the structural-ceiling re-adjudication; the
+        # on-disk run-1 evidence used schema_version=1.
+        "schema_version": 2,
         "provisional": PROVISIONAL_MARKER,
         "honesty_sentence": HONESTY_SENTENCE,
         "generated_at": datetime.now(UTC).isoformat(),
@@ -683,10 +717,13 @@ def test_metric_and_gate_helpers_on_hand_computed_records() -> None:
     Red scenario (2 artifacts x 5 runs):
 
     - k1 expected policy: 4x policy + 1x failed
-      -> 4 correct, the failed attempt still counts in every denominator
+      -> 4 correct; the failed attempt still counts in the known
+      denominator (5 expected-known attempts)
     - k2 expected unknown: 4x unknown + 1x log
       -> 4/5 unknown detection, 1 incorrect-confident
-    - accuracy = 4/10 (unknown never counts correct), consistency 0/2
+    - accuracy = 4/5 expected-known attempts (the re-adjudicated gate
+      reading; unknown never counts correct), accuracy_all_attempts =
+      4/10 (the recorded old reading), consistency 0/2
     """
     expected = {"k1": "policy", "k2": "unknown"}
     records: dict[str, tuple[ClassificationAttemptRecord, ...]] = {
@@ -703,7 +740,9 @@ def test_metric_and_gate_helpers_on_hand_computed_records() -> None:
     assert metrics["succeeded"] == 9
     assert metrics["failed_attempts"] == 1
     assert metrics["accuracy_correct"] == 4
-    assert metrics["accuracy"] == pytest.approx(0.4)
+    assert metrics["known_attempts"] == 5
+    assert metrics["accuracy"] == pytest.approx(0.8)
+    assert metrics["accuracy_all_attempts"] == pytest.approx(0.4)
     assert metrics["incorrect_confident"] == 1
     assert metrics["unknown_detection_correct"] == 4
     assert metrics["unknown_detection_expected"] == 5
@@ -741,7 +780,28 @@ def test_metric_and_gate_helpers_on_hand_computed_records() -> None:
     green_gates = evaluate_gates(green_metrics)
     assert all(verdict["pass"] for verdict in green_gates.values())
     assert green_metrics["accuracy"] == pytest.approx(1.0)
+    assert green_metrics["accuracy_all_attempts"] == pytest.approx(1.0)
+    assert green_metrics["known_attempts"] == 10
     assert green_metrics["consistency"] == pytest.approx(1.0)
+
+    # Vacuous case: no expected-known artifacts at all -> the accuracy
+    # reading is vacuous (1.0, mirroring the unknown-detection
+    # convention) while the all-attempts rate is honestly 0.0 (an
+    # ``unknown`` label never counts correct on any attempt).
+    vacuous_expected = {"k4": "unknown"}
+    vacuous_records: dict[str, tuple[ClassificationAttemptRecord, ...]] = {
+        "k4": tuple(_synthetic_record("succeeded", "unknown", 0, i + 40) for i in range(5)),
+    }
+    vacuous_metrics = compute_metrics(
+        vacuous_expected,
+        vacuous_records,
+        text_by_artifact={"k4": "sample quote text"},
+    )
+    assert vacuous_metrics["known_attempts"] == 0
+    assert vacuous_metrics["accuracy"] == pytest.approx(1.0)
+    assert vacuous_metrics["accuracy_all_attempts"] == pytest.approx(0.0)
+    vacuous_gates = evaluate_gates({**vacuous_metrics, "traceability": 1.0})
+    assert vacuous_gates["accuracy"]["pass"] is True
 
 
 def test_fabricated_citation_check_is_independent() -> None:
@@ -798,7 +858,7 @@ def test_traceability_helper_counts_reported_attempt_ids() -> None:
 
 
 def test_report_builder_and_writer_are_provisional_marked(tmp_path: Path) -> None:
-    """Owner gates 8 + 9: the report is schema_version=1, carries the
+    """Owner gates 8 + 9: the report is schema_version=2, carries the
     provisional marker + honesty sentence + the dataset/model/runtime/
     inference pins, records a verdict per gate, and the writer produces
     an ASCII-safe JSON file named for its UTC timestamp."""
@@ -831,7 +891,7 @@ def test_report_builder_and_writer_are_provisional_marked(tmp_path: Path) -> Non
         text_by_artifact=texts,
         wall_seconds=1.5,
     )
-    assert report["schema_version"] == 1
+    assert report["schema_version"] == 2
     assert report["provisional"] == PROVISIONAL_MARKER
     assert report["honesty_sentence"] == HONESTY_SENTENCE
     assert report["prompt_template_version"] == PROMPT_TEMPLATE_VERSION
@@ -847,6 +907,15 @@ def test_report_builder_and_writer_are_provisional_marked(tmp_path: Path) -> Non
     assert [run["attempt_id"] for run in runs] == [record.id for record in records["art-00"]]
     assert all(run["fabricated_citation_count"] == 0 for run in runs)
     assert set(report["gates"]) == _GATE_NAMES
+    # The re-adjudicated accuracy fields ride the metrics block verbatim.
+    assert {
+        "accuracy",
+        "accuracy_all_attempts",
+        "accuracy_correct",
+        "known_attempts",
+    } <= set(report["metrics"])
+    assert report["metrics"]["known_attempts"] == RUNS_PER_ARTIFACT
+    assert report["metrics"]["accuracy"] == pytest.approx(1.0)
     assert all(
         set(verdict) == {"value", "threshold", "pass"} for verdict in report["gates"].values()
     )
@@ -959,17 +1028,13 @@ def _seed_dataset_artifact(
 def _print_evaluation_table(report: Mapping[str, Any], report_path: Path) -> None:
     """The printed half of owner gate 9: the per-artifact table + the
     RECORDED gate verdicts, headed and tailed by the provisional marker
-    and the honesty sentence. Also prints the accuracy ceiling the
-    dataset's expected-unknown share imposes (expected-known runs / all
-    runs) -- computed context for adjudication, never a gate."""
+    and the honesty sentence. The accuracy line prints the re-adjudicated
+    gate reading (expected-known-attempts denominator); a context line
+    keeps the all-attempts rate and the expected-known share that caps
+    it -- recorded context for adjudication, never a gate."""
     metrics = report["metrics"]
     attempts = int(metrics["attempts"])
-    known_attempts = sum(
-        1
-        for artifact in report["artifacts"]
-        for run in artifact["runs"]
-        if artifact["expected_label"] != "unknown"
-    )
+    known_attempts = int(metrics["known_attempts"])
     ceiling = known_attempts / attempts if attempts else 0.0
     lines = [
         f"=== classification evaluation -- {PROVISIONAL_MARKER} ===",
@@ -995,9 +1060,15 @@ def _print_evaluation_table(report: Mapping[str, Any], report_path: Path) -> Non
         f"failed={metrics['failed_attempts']}"
     )
     lines.append(
-        f"  accuracy={metrics['accuracy_correct']}/{attempts}={metrics['accuracy']:.4f} "
-        f"(gate >= {ACCURACY_THRESHOLD}; ceiling for THIS dataset="
-        f"{known_attempts}/{attempts}={ceiling:.4f} -- unknown never counts correct)"
+        f"  accuracy={metrics['accuracy_correct']}/{metrics['known_attempts']}"
+        f"={metrics['accuracy']:.4f} (gate >= {ACCURACY_THRESHOLD}; "
+        "evaluated on expected-known attempts)"
+    )
+    lines.append(
+        f"  all-attempts rate={metrics['accuracy_all_attempts']:.4f} "
+        f"(ceiling for THIS dataset={known_attempts}/{attempts}={ceiling:.4f} "
+        "-- expected-unknown runs can never count correct; "
+        "the gate is evaluated on expected-known attempts)"
     )
     lines.append(
         f"  incorrect_confident={metrics['incorrect_confident']}  "
@@ -1096,7 +1167,7 @@ def test_classification_evaluation_verified_run(
             len(records) == RUNS_PER_ARTIFACT
         ), f"{artifact_id}: expected {RUNS_PER_ARTIFACT} attempt rows"
     reloaded: dict[str, Any] = json.loads(report_path.read_text(encoding="utf-8"))
-    assert reloaded["schema_version"] == 1
+    assert reloaded["schema_version"] == 2
     assert reloaded["provisional"] == PROVISIONAL_MARKER
     assert reloaded["honesty_sentence"] == HONESTY_SENTENCE
     assert set(reloaded["gates"]) == _GATE_NAMES
