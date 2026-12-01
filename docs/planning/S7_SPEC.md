@@ -408,7 +408,7 @@ Selection (pure function, no RNG, deterministic for a given section list — uni
    the citation-validation ground truth.
 
 The **filename** rides the prompt as a labeled, explicitly non-citable hint (§3.5). It is never
-stored as evidence and never satisfies V6 (§3.6).
+stored as evidence and never satisfies the citation rules (V3–V5, §3.6).
 
 ### 3.5 Prompt template (`prompt.py`, `PROMPT_TEMPLATE_VERSION = "1"`)
 

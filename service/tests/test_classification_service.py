@@ -747,7 +747,14 @@ class TestWallCap:
         env.service.classify_artifact("art-1")
 
         (_call,) = provider.calls
-        assert 0 < _call[2] <= 0.05
+        # Epsilon slack for the clock-doesn't-advance rounding case: when
+        # `time.monotonic()` returns the identical value at both reads,
+        # remaining == fl(t0 + cap) - t0, which float rounding can push
+        # ~1e-14 ABOVE cap (windows-latest measured 0.05000000000001137
+        # against a 0.05 cap — deterministic, not a flake). Tolerance, not
+        # weakening: the deadline must still be positive and shrink below
+        # the 120 s default.
+        assert 0 < _call[2] <= 0.05 + 1e-9
         assert _call[2] < CLASSIFICATION_CALL_TIMEOUT_S
 
 

@@ -30,7 +30,7 @@ from ..classification import (
 )
 from ..classification.rules import CLASSIFICATION_RATIONALE_MAX
 from ..db import Database
-from ..db.models import ARTIFACT_TAXONOMY
+from ..db.models import ARTIFACT_TAXONOMY, Artifact
 from ..model_runtime.manager import ModelRuntimeManager
 from .deps import get_database, get_model_runtime
 from .errors import ApiError
@@ -174,6 +174,14 @@ async def classify_artifact(
 async def correct_classification(
     artifact_id: str, body: CorrectionRequest, database: DatabaseDep, runtime: ModelRuntimeDep
 ) -> ClassificationAttemptOut:
+    # Existence before the semantic 422s — the §3.3 guard order POST uses:
+    # a bad label on a missing artifact answers 404 artifact_not_found,
+    # not 422. Read-only peek; the write path re-checks the artifact
+    # inside its transaction, so this cannot widen what `correct` accepts.
+    canonical = _canonical(artifact_id, _artifact_not_found())
+    with database.session() as session:
+        if session.get(Artifact, canonical) is None:
+            raise _artifact_not_found()
     if body.label not in ARTIFACT_TAXONOMY:
         raise ApiError(
             422,
@@ -183,7 +191,6 @@ async def correct_classification(
         )
     if body.rationale is not None and len(body.rationale) > CLASSIFICATION_RATIONALE_MAX:
         raise ApiError(422, "rationale_too_long", "The rationale is longer than 500 characters.")
-    canonical = _canonical(artifact_id, _artifact_not_found())
     service = ClassificationService(database, runtime)
 
     def run() -> ClassificationAttemptRecord:

@@ -313,6 +313,20 @@ class TestCorrectionRoute:
         )
         assert response.status_code == 404
 
+    def test_correction_semantics_never_precede_the_404(self, env: SimpleNamespace) -> None:
+        # Existence (and the canonical-UUID check) precede the §3.8
+        # semantic 422s — POST's guard order: an off-vocabulary label on
+        # a missing artifact answers 404 artifact_not_found, whether the
+        # id is canonical-but-unknown or not a UUID at all.
+        for artifact_id in [str(uuid.uuid4()), "not-a-uuid"]:
+            response = env.client.patch(
+                f"/artifacts/{artifact_id}/classification",
+                json={"label": "not-a-label"},
+                headers=AUTH,
+            )
+            assert response.status_code == 404
+            assert response.json()["error"]["code"] == "artifact_not_found"
+
 
 # --- GET: the append-only history -----------------------------------------------------
 
