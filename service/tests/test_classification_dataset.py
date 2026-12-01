@@ -150,7 +150,15 @@ def test_csv_entries_are_the_declared_three(manifest: ClassificationDatasetManif
 
 
 def test_no_dev_model_substrings_anywhere_in_the_dataset() -> None:
+    # The guard protects the dataset's synthetic provenance (PD-028): the
+    # manifest + artifacts/ tree. The gitignored results/ evidence directory
+    # is excluded on purpose -- recorded eval reports pin model identity
+    # (filename + sha256) by design per owner gate 8, so they legitimately
+    # contain dev-model substrings, and being gitignored, CI never sees them.
+    results_dir = dataset_root() / "results"
     for path in sorted(dataset_root().rglob("*")):
+        if results_dir in path.parents:
+            continue
         if not path.is_file():
             continue
         text = path.read_text(encoding="utf-8").lower()
