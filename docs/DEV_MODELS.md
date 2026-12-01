@@ -399,12 +399,16 @@ register(probe=real generation)/attach/structured generation/health/stop
 against a loopback stub (the real-engine round trip is S6-05's recorded
 integration test).
 
-## 10. Classification evaluation (S7-08) — DRAFT
+## 10. Classification evaluation (S7-08/S7-09) — PROVISIONAL ENGINEERING GATES (owner 2026-12-01)
 
 **Synthetic-only evaluation — not demonstrated real-world accuracy.**
 Every number in this section (and in any report of the runner's output)
 carries that sentence; per PD-028, synthetic-only testing is never
-reported as demonstrated real-world accuracy.
+reported as demonstrated real-world accuracy. Every number here is
+recorded under the **PROVISIONAL ENGINEERING GATES (owner 2026-12-01)** —
+never relaxed — and the gates are RECORDED, never asserted: a red gate is
+a valid outcome (software success ≠ model success; production readiness
+is a separate enforced gate).
 
 Two env-gated modules exist (`docs/planning/S7_SPEC.md` §5.5, §6 S7-08);
 both skip cleanly everywhere the dev environment is not configured
@@ -417,12 +421,17 @@ both skip cleanly everywhere the dev environment is not configured
   empty citations), and the §1.5 override rule live (AI → analyst → AI
   rerun never overwrites the human value). The retry matrix is NOT
   exercised live — it stays covered by the fake-provider tests.
-- `service/tests/test_classification_evaluation.py` — the §5.5 runner:
-  requires the §7 model env AND `CONTROLGAUGE_TEST_ALLOW_CLASSIFICATION_EVAL=1`
-  AND the dataset manifest `verified: true` (`evaluation/classification/`).
-  Until the owner's S7-09 label-verification gate flips the manifest, the
-  live run refuses with `dataset_not_verified`; the metric/invariant
-  helpers are still tested offline on hand-computed records.
+- `service/tests/test_classification_evaluation.py` — the §5.5 runner at
+  the owner's PROVISIONAL ENGINEERING GATES: requires the §7 model env AND
+  `CONTROLGAUGE_TEST_ALLOW_CLASSIFICATION_EVAL=1` AND the dataset manifest
+  `verified: true` (the owner flipped it at S7-09, 2026-12-01). FIVE runs
+  per artifact (one module-scoped model start, 120 generations on the
+  24-artifact dataset), fixed settings; six gates (accuracy, incorrect-
+  confident, unknown detection, consistency, fabricated citations,
+  traceability) computed by pure offline-tested helpers and RECORDED in a
+  versioned JSON report (`evaluation/classification/results/`,
+  gitignored) + the printed table — never asserted by the test, which
+  covers structural invariants, traceability, and report integrity only.
 
 Full live recipe (dev box, in addition to §7's exports — separate
 `export` statements; one shell, never committed):
@@ -445,15 +454,73 @@ Recorded results (slots filled by the recorded run, `pytest -s`):
   `config.model_id`), so the attempt row's `model_display_name` records
   the model id — the registry row's friendlier display name is a
   route-layer concern (coordinator-visible note, S7-08 batch entry).
-- Draft runner metrics table: opens at S7-09 — the manifest is
-  unverified until the owner's label-verification gate, so the live
-  runner refuses (`dataset_not_verified`) by protocol. A throwaway
-  draft-signal run (uncommitted script, temp-verified copy) smoked the
-  runner's live mechanics and produced DRAFT-ONLY numbers for the
-  owner's label review — recorded in the S7-08 BATCH_JOBS entry with
-  the honesty sentence, never as results.
+- Evaluation runner at the owner's gates — **THE recorded result is run 2**
+  (2026-12-01, dev box, `pytest tests/test_classification_evaluation.py -q -s`,
+  8 passed / 1 skipped in 4 m 27 s wall; report
+  `evaluation/classification/results/eval-20261201T204229Z.json`,
+  schema_version=2). Reproducibility pins from the report: Qwen2.5-7B-Instruct
+  Q4_K_M (`q4_k_m`, real sha256 `dfce12e3862a…`, 3,993,201,344 bytes),
+  llama-server `version: 1.0.0-dev (build 12480, commit 7f106b545)`,
+  inference `ctx 8192 / max_output 512 / temp 0.2 / top_p 0.9 / top_k 40 /
+  CPU (gpu_layers unset) / parallel 1`, prompt template v1, dataset v1.0.0
+  (manifest sha256 pinned in the report), owner-verified 2026-12-01.
+  **Synthetic-only evaluation — not demonstrated real-world accuracy.**
 
-Numeric acceptance thresholds (accuracy / false classifications /
-unknown handling / consistency): **NOT PINNED** — the owner pins them at
-S7-09 after label verification (S7_SPEC §5.5; open question 7 in the
-spec's list). No threshold in this section is an acceptance criterion.
+  | Gate (PROVISIONAL, owner 2026-12-01) | Value | Threshold | Verdict |
+  |---|---|---|---|
+  | accuracy (expected-known attempts) | 60/75 = 0.8000 | ≥ 0.95 | **FAIL** |
+  | incorrect_confident | 36 | = 0 | **FAIL** |
+  | unknown_detection | 24/45 = 0.5333 | = 1.0 | **FAIL** |
+  | consistency | 21/24 = 0.8750 | = 1.0 | **FAIL** |
+  | fabricated_citations | 0 | = 0 | PASS |
+  | traceability | 1.0000 | = 1.0 | PASS |
+  | **OVERALL** | | | **FAIL** |
+
+  Context (recorded, never gated): all-attempts accuracy 60/120 = 0.5000 —
+  the ceiling for THIS dataset is 75/120 = 0.6250 because 9/24 artifacts are
+  expected-`unknown` and an `unknown` label never counts correct; the
+  accuracy gate is therefore evaluated on the expected-known attempts
+  (PD-029 re-adjudication, owner ratification pending). Attempts: 120
+  succeeded / 0 failed (run 1: 119/1 — one `invalid_output`, HR-Security
+  run 3). Over-abstention 0/75: the dev model NEVER abstains on an
+  expected-known artifact.
+
+- Failure patterns (recorded per the owner's red-result directive — no
+  premature attribution, no size/quant blaming; **Synthetic-only evaluation
+  — not demonstrated real-world accuracy.**):
+  - Stable known-wrong (×5/5 in both runs): meter-diagnostics CSV → `log`
+    (expected `technical_export`); warehouse-stock CSV → `technical_export`
+    (expected `spreadsheet`); Meeting-Minutes → `log` (expected
+    `technical_export`). The `spreadsheet` label was never predicted once
+    across 240 runs.
+  - Expected-unknown confidently named (the unknown-detection red):
+    config-fragments → `log` ×5/5; hex-dump → `technical_export` ×5/5;
+    vendor-proposal and figure-captions inconsistent across runs
+    (procedure/policy and technical_export/log mixes) — consistency reds.
+  - 11 of 15 expected-known artifacts classified correctly 5/5 in both
+    runs, incl. both misleading-filename traps whose CONTENT is unambiguous
+    (Quarterly-Financials → `procedure`, server-error-log → `policy`) —
+    the filename-as-hint rule held.
+  - Cross-run stability run 1 → run 2 (same model, same settings): the
+    four patterns above reproduce; only vendor-proposal/garbled-export/
+    figure-captions/HR-Security shuffle within their failure modes. The
+    S7-08 draft signals were signal, not noise.
+- Run 1 (`eval-20261201T201833Z.json`, schema_version=1, pre-adjudication
+  runner @ `3bd8334`) is kept as corroborating evidence: accuracy
+  59/120 = 0.4917 under the original all-attempts reading (59/75 = 0.7867
+  under the re-adjudicated one), incorrect_confident 35, unknown_detection
+  25/45, consistency 21/24, fabricated_citations 0, traceability 1.0.
+
+Numeric acceptance thresholds: **PINNED by the owner's PROVISIONAL
+ENGINEERING GATES (2026-12-01) — accuracy ≥ 0.95 (unknown never counts
+correct), incorrect-confident = 0, unknown-detection = 100%,
+consistency = 100%, fabricated citations = 0 (runner-reimplemented V4
+grounding check, independent of the production validator), traceability =
+100%.** PROVISIONAL: never relaxed; identical criteria apply across model
+tiers (the next step is validating on the 32 GB / 288 GB VRAM tiers). The
+accuracy gate's denominator was re-adjudicated 2026-12-01 (PD-029,
+owner ratification pending): the original all-attempts reading made the
+≥ 0.95 gate unpassable by construction on this dataset (perfect classifier
+= 0.625). The gates are RECORDED (report + printed table), never asserted
+by CI — a red gate is a valid outcome and no tuning may chase it
+(owner red-result directive).

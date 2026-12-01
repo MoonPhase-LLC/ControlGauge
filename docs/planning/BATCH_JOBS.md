@@ -1221,7 +1221,7 @@ batch close, `--full` before the reviewer gate):
 | S7-06 | UI in EvidencePanel: badges/states, evidence quotes (inert text), correction form, history, UI batch loop; compliance-separation caption | S7-05 |
 | S7-07 | Evaluation dataset draft: repo-root `evaluation/classification/` (outside source-guard trees), 24 synthetic artifacts + strict manifest (`verified:false`) + loader tests | S7-03 |
 | S7-08 | Env-gated live integration + metrics runner (skips cleanly without model env; draft-only numbers) | S7-04+S7-07 |
-| S7-09 | **Owner-gated**: owner label verification → `verified:true` → metrics recorded with the mandatory honesty sentence ("Synthetic-only evaluation — not demonstrated real-world accuracy") | S7-08 |
+| S7-09 | Owner label verification → `verified:true` → runner upgraded to the owner's PROVISIONAL ENGINEERING GATES → live 5×24 eval recorded (RED, valid outcome) → metrics recorded with the mandatory honesty sentence ("Synthetic-only evaluation — not demonstrated real-world accuracy") | S7-08 |
 
 ### S7-01 — Sprint 7 docs contracts
 - **Status:** DONE (2026-11-30).
@@ -1620,6 +1620,84 @@ batch close, `--full` before the reviewer gate):
 
 Baselines grow-only from: pytest 1112p/41sk offline Linux (S7 review fix round close), mypy/ruff clean linux+win32,
 cargo 114p/8f documented set (never "fix"), vitest 92/92 (S7-06 close), Playwright 4/4.
+
+### S7-09 — Owner label-verification gate + runner upgrade + gated eval (close-out)
+- **Status:** In review (PR next). Depends: S7-08.
+- **Owner verdict (2026-12-01, human-gated — never agent-signed):** 23 of 24 draft
+  labels stand; #10 vendor-proposal corrected `report` → `unknown` (the blind-audit
+  recommendation accepted; file moved to `expected_unknown/` with category updated —
+  the loader's path↔category shape check enforces the move). Manifest flipped to
+  **verified v1.0.0** (`verified_at/by` = owner) — commit `643b299`. Ground truth is
+  frozen: never model-adjusted.
+- **Runner upgrade `3bd8334`** (developer pass): the S7-08 runner upgraded to the
+  owner's PROVISIONAL ENGINEERING GATES (2026-12-01, never relax): FIVE runs per
+  artifact (one module-scoped model start, 120 generations), fixed settings; six
+  gates (accuracy ≥ 0.95, incorrect-confident = 0, unknown-detection = 100%,
+  consistency = 100%, fabricated citations = 0, traceability = 100%) as pure
+  offline-tested helpers; gates RECORDED in a versioned JSON report
+  (`evaluation/classification/results/`, gitignored; schema_version, dataset
+  version + manifest sha256, model identity incl. the REAL chunked sha256 — the
+  seeded ModelFile row's fake `"c"*64` digest replaced — quant parse,
+  `llama-server --version`, full inference settings, prompt version, per-artifact
+  attempt ids) + the printed table, NEVER asserted (owner red-result directive:
+  a red gate is a valid outcome; the test asserts structural invariants,
+  traceability, and report integrity only, and writes the report BEFORE asserting
+  so a red run still leaves its evidence on disk); fabricated-citation check is
+  REIMPLEMENTED in the runner (casefold + whitespace-collapse — no import from
+  `classification.rules`, so a production regression cannot mask itself); every
+  output carries "PROVISIONAL ENGINEERING GATES (owner 2026-12-01)" + the honesty
+  sentence. Offline gates at the commit: targeted 8p/1sk offline (live skips
+  cleanly), ruff + format clean, mypy strict clean linux + win32.
+- **Live 5×24 eval run 1** (2026-12-01, 4 m 40 s wall, test green 8p/1sk, report
+  `eval-20261201T201833Z.json` schema v1): accuracy 59/120 = 0.4917 FAIL,
+  incorrect_confident 35 FAIL, unknown_detection 25/45 = 0.5556 FAIL,
+  consistency 21/24 = 0.8750 FAIL, fabricated_citations 0 PASS, traceability
+  1.0 PASS — **OVERALL FAIL** (recorded, valid outcome, no tuning, no re-runs
+  hunting green). Failure patterns: 3 stable known-wrong (meter-diagnostics CSV →
+  log, warehouse CSV → technical_export, Meeting-Minutes → log, all ×5/5);
+  4 expected-unknown confidently named (config-fragments → log ×5, hex-dump →
+  technical_export ×5, vendor-proposal + figure-captions inconsistent);
+  over_abstention 0/75 (never abstains on expected-known); `spreadsheet` never
+  predicted in 240 runs; 1 failed attempt (`invalid_output`, HR-Security run 3).
+- **Coordinator adjudication flag + re-adjudication `6880d58`:** run 1 exposed that
+  the original accuracy reading (correct / ALL attempts) is structurally unpassable
+  on this dataset — 9/24 expected-unknown artifacts cap a PERFECT classifier at
+  75/120 = 0.625 < 0.95. Re-adjudicated (PD-029, owner ratification pending):
+  accuracy = correct / attempts on EXPECTED-KNOWN artifacts (failed attempts and
+  over-abstentions stay in the denominator; an `unknown` output on a known
+  artifact never counts correct); threshold 0.95 UNCHANGED — a perfect classifier
+  now scores 1.0; the old reading kept as `accuracy_all_attempts` (recorded
+  context, never gated); report schema_version=2. Both readings are red on run 1
+  (0.4917 / 0.7867) — this is a gate-coherence fix, NOT a verdict change.
+  Prediction stated before run 2: FAIL, accuracy ≈ 0.787.
+- **Live 5×24 eval run 2 = THE recorded result** (2026-12-01, 4 m 27 s wall,
+  8p/1sk, report `eval-20261201T204229Z.json` schema v2; full table + pins in
+  `DEV_MODELS.md` §10): accuracy 60/75 = 0.8000 FAIL, incorrect_confident 36
+  FAIL, unknown_detection 24/45 = 0.5333 FAIL, consistency 21/24 = 0.8750 FAIL,
+  fabricated_citations 0 PASS, traceability 1.0 PASS — **OVERALL FAIL**, exactly
+  as predicted. 120/120 succeeded (run 1's single `invalid_output` did not
+  reproduce). Cross-run stability: the four failure patterns reproduce; only
+  vendor-proposal/garbled-export/figure-captions/HR-Security shuffle within their
+  failure modes — the S7-08 draft signals were signal, not noise.
+  **Synthetic-only evaluation — not demonstrated real-world accuracy.**
+  Per the owner's directives: PR proceeds on software success even though the dev
+  model is red (software success ≠ model success; production readiness is a
+  separate enforced gate); NO 7B-specific optimization; next step = validate on
+  the 32 GB / 288 GB VRAM tiers with identical criteria.
+- **Close-gate interaction found + fixed `8c8715c`:** the S7-07 dataset provenance
+  guard (`test_no_dev_model_substrings_anywhere_in_the_dataset`) walked the whole
+  `evaluation/classification/` tree — which the upgraded runner's gitignored
+  `results/` evidence now joins, and those reports LEGITIMATELY carry the model
+  filename/sha256 (owner gate 8 requires the identity pin). Guard intent is the
+  SYNTHETIC DATASET's provenance (PD-028), not the evidence dir: the walk now skips
+  `results/` (ancestry check, commented why the exclusion is correct and permanent).
+  First close validate: 1 failed (that guard on run-1's report) — after the fix,
+  full close re-run below.
+- **Gates:** `scripts/validate` exit 0 at close — pytest 1115p/42sk offline Linux
+  (+3 tests from the runner upgrade: gate helpers, fabrication independence,
+  report builder/writer, traceability, sha/quant helpers; +1 skip = the draft
+  refusal test self-disarmed on the verified manifest), ruff + format clean,
+  mypy strict 157 files clean linux + win32, vitest 92/92. Dev box Linux.
 
 ## Later sprints (milestone level only)
 
