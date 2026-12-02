@@ -37,10 +37,10 @@ def _downgrade_to(database: Database, target: str) -> None:
 
 
 def test_migration_0005_applies_and_rolls_back(tmp_path: Path) -> None:
-    assert head_revision() == "0009_mapping_candidates"
+    assert head_revision() == "0010_analysis_run_identity_claim"
     database = initialize_database(tmp_path)
     try:
-        assert current_revision(database) == "0009_mapping_candidates"
+        assert current_revision(database) == "0010_analysis_run_identity_claim"
         with database.engine.connect() as connection:
             columns = {row[1] for row in connection.execute(text("PRAGMA table_info(model_file)"))}
         # The spec'd 0005 column list (docs/DATABASE.md §10) plus the

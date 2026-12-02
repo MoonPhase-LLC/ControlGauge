@@ -83,6 +83,9 @@ class _DummyDatabase:
 def _patch_common(monkeypatch: pytest.MonkeyPatch, manager: _RecordingManager) -> None:
     monkeypatch.setattr(main_module, "initialize_database", lambda: _DummyDatabase())
     monkeypatch.setattr(main_module, "start_ingestion", lambda database: None)
+    # The startup restart sweep is an unrelated collaborator (and the
+    # dummy database carries only the surface these tests exercise).
+    monkeypatch.setattr(main_module, "mark_interrupted_runs", lambda database: 0)
     monkeypatch.setattr(main_module, "ModelRuntimeManager", lambda settings: manager)
     monkeypatch.setattr(uvicorn, "run", lambda *args, **kwargs: None)
 
@@ -105,6 +108,7 @@ def test_stop_all_called_on_shutdown_supervised(monkeypatch: pytest.MonkeyPatch)
     manager = _RecordingManager(None)
     monkeypatch.setattr(supervised_module, "initialize_database", lambda: _DummyDatabase())
     monkeypatch.setattr(supervised_module, "start_ingestion", lambda database: None)
+    monkeypatch.setattr(supervised_module, "mark_interrupted_runs", lambda database: 0)
     monkeypatch.setattr(supervised_module, "ModelRuntimeManager", lambda settings: manager)
     monkeypatch.setattr(protocol_module, "read_startup_secret", lambda stdin: b"x" * 32)
     monkeypatch.setattr(protocol_module, "write_endpoint_ready", lambda *a, **k: None)

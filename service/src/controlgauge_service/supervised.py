@@ -44,6 +44,7 @@ from typing import NoReturn
 import uvicorn
 
 from . import protocol
+from .analysis.coordinator import mark_interrupted_runs
 from .app import create_app
 from .challenge import StartupChallengeState
 from .config import Settings
@@ -165,6 +166,12 @@ def main() -> None:
         database = initialize_database()
     except DatabaseInitError as exc:
         _fail(exc.reason)
+
+    # A restart interrupted whatever was queued or running: relabel the
+    # open analysis runs terminal BEFORE any request can observe them
+    # (spec §4.7 -- models never auto-start, so nothing may honestly
+    # resume).
+    mark_interrupted_runs(database)
 
     ingestion = start_ingestion(database)
 

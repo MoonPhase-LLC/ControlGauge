@@ -864,19 +864,25 @@ class AnalysisRun(Base):
     before the transactional aggregation computes the run status.
 
     Configuration identity (D-013/D-023) is immutable after the row
-    exists -- trigger `trg_analysis_run_identity_fixed` refuses any change
-    to `artifact_id`, the model/embedding/framework/parser/chunker/
-    retrieval/prompt identity columns and `created_at`; a configuration
-    change means a NEW run, never an edit. Only `status`, `stop_reason`,
-    `superseded_by_analysis_run_id`, `started_at` and `completed_at` may
-    change. The `model_*`/`embedding_model_*` columns are plain identity
-    strings with no FKs to the model tables (the
-    `artifact_classification` precedent): provenance must survive
-    model-management deletes, and the two roles are recorded separately
-    (D-023). `superseded_by_analysis_run_id` is the explicit D-021
-    supersession pointer -- set once, never self-referential (trigger
-    `trg_analysis_run_supersession`); cycles and cross-artifact cases are
-    transactional service rules on top.
+    exists -- trigger `trg_analysis_run_identity_fixed` (as amended by
+    migration `0010_analysis_run_identity_claim`) refuses any change of a
+    non-NULL value to `artifact_id`, the model/embedding/framework/parser/
+    chunker/retrieval/prompt identity columns and `created_at`; a
+    configuration change means a NEW run, never an edit. The ONE-TIME
+    exception is the spec §7.1 claim: the row is created with the
+    model/embedding identity columns NULL (they resolve at claim time,
+    §4.8) and the claim's single guarded UPDATE writes them once -- a
+    NULL -> value write is permitted, every amendment of a non-NULL value
+    (to a different value or back to NULL) is refused. Only `status`,
+    `stop_reason`, `superseded_by_analysis_run_id`, `started_at` and
+    `completed_at` may otherwise change. The `model_*`/
+    `embedding_model_*` columns are plain identity strings with no FKs to
+    the model tables (the `artifact_classification` precedent): provenance
+    must survive model-management deletes, and the two roles are recorded
+    separately (D-023). `superseded_by_analysis_run_id` is the explicit
+    D-021 supersession pointer -- set once, never self-referential
+    (trigger `trg_analysis_run_supersession`); cycles and cross-artifact
+    cases are transactional service rules on top.
     """
 
     __tablename__ = "analysis_run"

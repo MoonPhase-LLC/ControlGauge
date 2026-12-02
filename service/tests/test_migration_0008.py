@@ -144,7 +144,7 @@ def _insert(connection: Connection, table: str, values: dict[str, object]) -> No
 
 
 def _run_values(
-    run_id: str = "run-1", artifact_id: str = "art-1", **overrides: object
+    run_id: object = "run-1", artifact_id: object = "art-1", **overrides: object
 ) -> dict[str, object]:
     """A minimal valid queued run: the NOT NULL identity columns are known
     at create time (framework/release pin, constants, configuration); the
@@ -253,15 +253,15 @@ def test_migration_0008_upgrades_and_is_a_pure_addition(
             assert connection.execute(text("PRAGMA integrity_check")).scalar() == "ok"
 
         # `alembic check` needs the database at script head, which is now
-        # `0009_mapping_candidates`; the schema-agreement assertion for the head
-        # revision lives in `test_migration_0009.py`.
+        # `0010_analysis_run_identity_claim`; the schema-agreement assertion for the head
+        # revision lives in `test_migration_0010.py`.
     finally:
         seeded_0007.dispose()
 
     # Re-opened at head through the normal startup path: still clean.
     database = initialize_database(tmp_path)
     try:
-        assert current_revision(database) == "0009_mapping_candidates"
+        assert current_revision(database) == "0010_analysis_run_identity_claim"
         _assert_no_pending_schema_changes(database)
     finally:
         database.dispose()
@@ -631,17 +631,49 @@ _IDENTITY_OVERRIDES: tuple[tuple[str, object], ...] = (
     ("created_at", _LATER),
 )
 
+#: Non-NULL claim-time seeds for the nullable identity columns, each
+#: DISTINCT from the `_IDENTITY_OVERRIDES` replacement above. The columns
+#: not listed here are already non-NULL in `_run_values` (or NOT NULL:
+#: `id`, `created_at`), so their default values are the seeds. Migration
+#: 0010's one-time NULL -> value claim means a refusal can only be pinned
+#: from a claimed state -- see the identity test's docstring.
+_CLAIMED_IDENTITY_SEEDS: dict[str, object] = {
+    "model_provider": "local_model",
+    "model_id": "mf-1",
+    "model_display_name": "Model",
+    "model_version": "v1",
+    "model_digest": _SHA_C,
+    "embedding_model_provider": "local_model",
+    "embedding_model_id": "ep-1",
+    "embedding_model_display_name": "Embedder",
+    "embedding_model_version": "v1",
+    "embedding_model_digest": _SHA_D,
+    "embedding_dimensions": 768,
+    "embedding_normalization": "l2",
+    "embedding_similarity_metric": "cosine",
+    "embedding_config_version": "digest-1",
+    "parser_version": "v1",
+    "inference_settings": '{"temperature": 0.2}',
+}
+
 
 @pytest.mark.parametrize(("column", "replacement"), _IDENTITY_OVERRIDES)
 def test_migration_0008_identity_trigger_refuses_every_identity_column(
     tmp_path: Path, column: str, replacement: object
 ) -> None:
     """D-013: after the run row exists, a configuration change means a new
-    run, never an edit. Every identity column is pinned, one per case."""
+    run, never an edit. Every identity column is pinned against AMENDMENT,
+    one per case, from a CLAIMED (non-NULL) state -- migration 0010
+    amended the trigger to permit the one-time NULL -> value identity
+    claim (spec §7.1), so a refusal is only guaranteed for a change of a
+    non-NULL value. The claim permission itself is
+    `test_migration_0010.py`'s subject."""
     database = _seed_at_head(tmp_path)
     try:
         with database.engine.begin() as connection:
-            _insert(connection, "analysis_run", _run_values())
+            seed = _CLAIMED_IDENTITY_SEEDS.get(column)
+            overrides: dict[str, object] = {} if seed is None else {column: seed}
+            _insert(connection, "analysis_run", _run_values(**overrides))
         with database.engine.connect() as connection:
             with pytest.raises(IntegrityError, match="analysis_run_identity_fixed"):
                 connection.execute(

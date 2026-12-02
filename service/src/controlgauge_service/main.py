@@ -16,6 +16,7 @@ import sys
 import uvicorn
 from pydantic import ValidationError
 
+from .analysis.coordinator import mark_interrupted_runs
 from .app import create_app
 from .config import Settings
 from .db import DatabaseInitError, initialize_database
@@ -46,6 +47,12 @@ def main() -> None:
         # Fixed category only -- never the path (it contains the OS user name).
         print(f"controlgauge-service: database unavailable: {exc.reason}", file=sys.stderr)
         raise SystemExit(1) from None
+
+    # A restart interrupted whatever was queued or running: relabel the
+    # open analysis runs terminal BEFORE any request can observe them
+    # (spec §4.7 -- models never auto-start, so nothing may honestly
+    # resume).
+    mark_interrupted_runs(database)
 
     ingestion = start_ingestion(database)
     model_runtime = ModelRuntimeManager(settings.llama_server)

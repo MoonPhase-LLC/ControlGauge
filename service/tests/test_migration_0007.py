@@ -173,15 +173,15 @@ def test_migration_0007_upgrades_and_preserves_rows(seeded_0006: Database, tmp_p
             connection.rollback()
 
         # `alembic check` needs the database at script head, which is now
-        # `0009_mapping_candidates`; the schema-agreement assertion for the head
-        # revision lives in `test_migration_0009.py`.
+        # `0010_analysis_run_identity_claim`; the schema-agreement assertion for the head
+        # revision lives in `test_migration_0010.py`.
     finally:
         seeded_0006.dispose()
 
     # Re-opened at head through the normal startup path: still clean.
     database = initialize_database(tmp_path)
     try:
-        assert current_revision(database) == "0009_mapping_candidates"
+        assert current_revision(database) == "0010_analysis_run_identity_claim"
         _assert_no_pending_schema_changes(database)
     finally:
         database.dispose()
