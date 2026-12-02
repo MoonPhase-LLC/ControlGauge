@@ -1832,6 +1832,102 @@ Playwright 4/4):
   1160p/42sk, +30 = 22+8); mypy clean linux+win32 (161 files); ruff + format clean; standalone
   alembic upgrade→check→downgrade→re-upgrade clean.
 
+### S8-04 — Retrieval domain core: framework text, lexical, fusion/top-N, D-023 embedding index
+- **Status:** DONE (2026-12-02); commit `7a87522` pushed with this docs pass — branch CI run ID
+  recorded at the next docs fold.
+- **Scope delivered:** new package `analysis/` (four modules + curated `__init__`,
+  S8_SPEC §4). `framework_text.py`: `snapshot_framework_text(session,
+  catalog_release_id)` builds the frozen `FrameworkTextSnapshot` of `TargetText`
+  rows — official text assembled as a pre-order DFS of the `parent_id` tree
+  (siblings sorted `(position, id)`; the importer's per-level `position` makes a
+  flat ORDER BY ambiguous; orphan parent refs are treated as roots,
+  deterministically), prose joined "\n", parameter markers verbatim and
+  parameters never resolved (Q9), lifecycle-annotated targets stay candidates
+  (Q10 open), title rides OUTSIDE the text, fail-closed
+  `framework_data_missing` for a missing release. §4.2 `embedding_input`:
+  control = assembled text; enhancement = parent control TITLE + enhancement
+  title + assembled text (parent TEXT deliberately excluded so an
+  enhancement's vector distinguishes it from its parent). `lexical.py`:
+  pinned 22-word STOPWORDS frozenset, `tokenize` = casefolded `[a-z0-9]+`
+  minus stopwords (deduplicated — every downstream quantity is a set
+  cardinality), `lexical_score = 0.5·title_hit + 0.5·text_hit` with the two
+  hits deliberately asymmetric (title_hit normalized by the TARGET's title
+  length, text_hit by the QUERY's length; `max(1, …)` keeps empty sets at
+  0.0; always in [0,1] by construction). `retrieval.py`: `RetrievalConfig`
+  (validated: top_n ≥ 1, w_emb/w_lex ∈ [0,1] summing to 1 ± 1e-9, floors ∈
+  [0,1]) + `DEFAULT_RETRIEVAL_CONFIG` = the §4.9 Q1 pins (config_version "1",
+  top_n 8, 0.7/0.3, floors 0.25/0.10); `retrieve_for_section` = clip negative
+  similarity to `NEGATIVE_SIMILARITY_CLIP = 0.0` BEFORE floor and fusion
+  (negative behaves exactly like no-vector; raw sim preserved on
+  `ScoredTarget.sim` for §10.4 metrics) → per-target floor filter (emb floor
+  only bites targets that HAVE a vector) → fused = w_emb·sim + w_lex·score_lex
+  → top-N → order `(-fused, identifier, control_id, enhancement_id or "")`.
+  `embedindex.py` (D-023): `EmbeddingConfigIdentity` refuses half-specified
+  identities; `config_digest` = SHA-256 over canonical JSON (sorted keys, no
+  whitespace, ASCII) of backend + dimensions + normalization + similarity
+  metric + model identity (local_model: weights_sha256; external_endpoint:
+  registry id + `.strip().rstrip("/")`-normalized base_url) +
+  `EMBEDDING_PREPROCESSING_VERSION = "1"`; float32 little-endian blob
+  round-trip; `similarity` dispatches cosine/dot_product with zero-norm → 0.0
+  (pure Python, NO numpy); `ensure_vectors` is 3-phase — read (no write lock,
+  stored dims + blob length validated fail-closed) → embed OUTSIDE any
+  transaction (a hung provider can never hold BEGIN IMMEDIATE) → ONE
+  write=True transaction inserting missing rows AND purging rows of other
+  digests, with an early exit when nothing is missing and no stale rows;
+  provider failure → `EmbeddingIndexError("embedding_index_unavailable")`;
+  `load_vectors` reads back per digest in 400-row chunks. T-10: errors are
+  category-only strings, tripwire-tested; no magic numbers outside
+  `RetrievalConfig`/pinned formula constants; §4.5 manager guards and §4.8
+  identity resolution are S8-05 scope (seams shaped, not implemented).
+- **Key decisions / deviations:**
+  1. **§4.4 "non-empty text" = non-empty §4.2 embedding input** (documented
+     interpretation): a parts-less enhancement whose parent+own titles survive
+     HAS a title-only vector, while a parts-less control (input = assembled
+     text) has none and is lexical-only. Lexically both are text-missing
+     (`has_text` False). Test-pinned both ways.
+  2. **Tie-break keys beneath identifier ASC:** the spec pins fused DESC then
+     identifier ASC; the implementation appends `control_id` then
+     `enhancement_id-or-""` so identifier collisions (impossible from the
+     importer, constructible in the DB) resolve deterministically. Invisible
+     unless identifiers collide.
+  3. **Module-local typed errors** (`FrameworkTextError`,
+     `EmbeddingIndexError`) instead of a speculative S8-05 `errors.py`;
+     `EmbeddingIndexError` validates its category against
+     `("embedding_index_unavailable", "embedding_failed")` with the second
+     value RESERVED for S8-05's §4.6 mapping — fail-closed if S8-05 forgets.
+  4. **Blank/whitespace prose embedded literally:** Sprint 4 parsers never
+     emit blank content, so the assembler treats every section as needed and
+     joins whatever is stored; whitespace-only prose honestly yields
+     `has_text = False` via the §4.2 emptiness rule rather than a filter.
+  5. **`TOKEN_PATTERN` not exported:** ruff S105 false-positives on any
+     ALL_CAPS constant containing "token"; the pattern lives inline
+     (`_TOKEN_RE`) and the tokenizer's BEHAVIOR is what the golden tests pin.
+  6. **Digest goldens pinned at dimensions=768** (the production shape); the
+     tests' default identity is deliberately 4-dim for cheap vector math.
+- **Evidence:** commit `7a87522`; 130 new tests in 4 files:
+  `tests/test_analysis_lexical.py` 39 (Stopwords 24, Tokenize 7, LexicalScore
+  8), `tests/test_analysis_framework_text.py` 19 (ControlAssembly 9,
+  EnhancementAssembly 3, SnapshotShape 7 — over a real seeded DB, one write
+  transaction per dependency level per the S7 flush-order rule),
+  `tests/test_analysis_retrieval.py` 32 (RetrievalConfig 11, Fusion 3, Floors
+  6, OrderingAndTopN 9 incl. fused-DESC-beats-identifier and
+  input-order-invariance, SweepReadiness 3 — the Q1 owner ruling exercised
+  end-to-end with zero code changes), `tests/test_analysis_embedindex.py` 40
+  (ConfigDigest 12 incl. two golden literals independently re-verified against
+  a standalone canonicalization mirror, BlobAndSimilarityMath 7,
+  CapAndNeededSubjects 3, EnsureVectors 18 incl. the embed-outside-transaction
+  proof — the fake provider opens its own write session, which would
+  busy-timeout if `ensure_vectors` held BEGIN IMMEDIATE — plus digest-purge,
+  dim/length fail-closed reads, and provider-failure mapping). T-10 tripwire
+  `_MARKED_TEXT` asserted absent from every error path.
+- **No new runtime dependencies** (pure `struct`/`math`/`hashlib`/`json`); NO
+  numpy; PyInstaller forbidden/required lists untouched.
+- **Gates:** ruff + `ruff format --check` clean; mypy strict clean linux AND
+  `--platform win32` (170 files); pytest **1320p/42sk** offline (1190 + 130;
+  skips unchanged); Vitest 92/92; `scripts/validate` fast **exit 0** (10/10
+  sections ok). Dev box Linux. Coordinator re-ran `scripts/validate` at
+  `7a87522` before push (exit 0).
+
 ## Later sprints (milestone level only)
 
 Detailed batches are created at the start of each sprint (PD-002). Do not pre-plan beyond this.

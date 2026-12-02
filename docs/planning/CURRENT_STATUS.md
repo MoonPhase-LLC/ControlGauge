@@ -5,15 +5,15 @@ documents describe plans or decisions; none of them track progress. Navigation:
 [MASTER_PLAN](MASTER_PLAN.md) · [BATCH_JOBS](BATCH_JOBS.md) · [EXECUTION_RULES](EXECUTION_RULES.md) ·
 [DECISION_LOG](DECISION_LOG.md)
 
-Last updated: 2026-12-02 (Sprint 8 in flight — S8-01..S8-03 landed + pushed green; owner rulings 2026-12-02 recorded in S8_SPEC §15: Q1 retrieval pins provisional + §4.9 configurable-evaluation foundation, Q3 eval composition approved with scenario coverage, Q2/Q4–Q13 async).
+Last updated: 2026-12-02 (Sprint 8 in flight — S8-01..S8-04 landed; S8-02/S8-03 pushed green, S8-04 pushed with its docs pass; owner rulings 2026-12-02 recorded in S8_SPEC §15: Q1 retrieval pins provisional + §4.9 configurable-evaluation foundation, Q3 eval composition approved with scenario coverage, Q2/Q4–Q13 async).
 
 ## Position
 
 | Item | Value |
 |---|---|
 | Current sprint | Sprint 8 — Evidence-to-Control Mapping ("largest integration point, highest risk", MASTER_PLAN; gates sprints 9–12 + 14). Kickoff 2026-12-01 on `claude/sprint-8-evidence-to-control-mapping`; binding spec `docs/planning/S8_SPEC.md` (architect) landed in S8-01 |
-| Active batch | S8-01 docs contracts (spec + `DATABASE.md` §13 placeholder + `AI_PIPELINE.md` §11 executor note + BATCH_JOBS Sprint 8 header incl. the deferred S7 flake record). Batch history: BATCH_JOBS Sprint 8 table |
-| Next action | Continue the batch train: S8-04 retrieval domain core (unblocked — owner Q1 ruled provisional 2026-12-02 with the §4.9 configurable-evaluation foundation) → S8-05 evaluation+coordinator → routes/UI/dataset/live. Owner items to schedule: PD-029 ratification, 32/288 GB tier validation (identical criteria, no 7B-specific optimization), PAT rotation, S5+S6 manual UI acceptance. The RED classification eval does NOT block Sprint 8 — software success ≠ model success (DEV_MODELS §10) |
+| Active batch | S8-04 retrieval domain core (new `analysis/` package: framework-text assembly, pinned lexical scorer, `RetrievalConfig` §4.9 Q1 pins + sweep-ready, D-023 digest-keyed fail-closed embedding index; +130 tests). Batch history: BATCH_JOBS Sprint 8 table |
+| Next action | Continue the batch train: S8-05 evaluation + coordinator (`prompt.py`/`schema.py`/`rules.py`/`errors.py`/`coordinator.py`/`service.py` per S8_SPEC §5–§7; fake-provider battery D1–D10, retry matrix, confidence-tension inf/NaN/bool, prompt goldens A1, `framework_data_missing` A2, decision concurrency E4, restart sweep, T-10; §4.5 manager guards + §4.8 identity resolution are S8-05 scope) → routes/UI/dataset/live. Owner items to schedule: PD-029 ratification, 32/288 GB tier validation (identical criteria, no 7B-specific optimization), PAT rotation, S5+S6 manual UI acceptance. The RED classification eval does NOT block Sprint 8 — software success ≠ model success (DEV_MODELS §10) |
 | Baseline | `origin/main` @ `31532c0` (S7 close-out docs PR #25; prior: Sprint 7 `e620cfe`, S6.1-09 `4dbd143`, Sprint 6 `cd5d569`) |
 | Branch CI | Required check = `CI Gate` (branch protection Config A on `main` since 2026-11-30: strict + enforce_admins, no reviews — merges via PR only). Concurrency groups are event-scoped (push ≠ PR — S6.1-09) so a cancelled run can never poison the required check. Green evidence: branch runs 46324885085 + 46334223731; PR run 46346932787 (all 8 jobs); demo polarities 46325712198 red / 46326459178 + 46326997341 green |
 | Sprint 5 commits | Kickoff docs `b4451e8`; S5-01 `58a2fa1`, S5-02 `ceea877`, S5-03 `d62fff1`, S5-04 `d7c0ba8`, S5-05 `f163967`, S5-06 `5959a4c`, S5-07 `d97cd58`; review fix round `5934465`; merge `5925928`; CI fix-forwards `e1ff803`/`e55a1be` and `6945871`/`fd9d356` |
@@ -64,7 +64,7 @@ Last updated: 2026-12-02 (Sprint 8 in flight — S8-01..S8-03 landed + pushed gr
 | 6 Hardware detection + model catalog/recommendations | Complete (merged to `main` 2026-11-23 @ `cd5d569`, §7, reviewer APPROVE; CI green 7/7 post-fix-forward-4; manual UI acceptance run still operator-gated) |
 | 6.1 Cross-platform validation + dev-infra hardening | Complete (PRs #21/#22/#23 merged 2026-11-30 under protection Config A, PD-027; S6.1-09 `4dbd143`) |
 | 7 Artifact classification | Complete (PR #24 merged 2026-12-01 @ `e620cfe`, §7 Config A; reviewer APPROVE; software side closed — gated eval recorded RED per the owner's PROVISIONAL ENGINEERING GATES, a valid outcome; tier validation queued; PD-029 ratification pending) |
-| 8 | Evidence-to-Control Mapping — in progress (kickoff 2026-12-01; architect spec landed S8-01; owner Q-rulings pending) |
+| 8 | Evidence-to-Control Mapping — in progress (kickoff 2026-12-01; owner rulings 2026-12-02: Q1 provisional + Q3 approved, Q2/Q4–Q13 async; S8-01..S8-04 landed) |
 | 9–16 | Not started |
 
 ## Blockers and pending decisions
@@ -235,6 +235,17 @@ migration `0007` folded both, DATABASE §11/§12.)
 - Rust/TS untouched by S6-08 — S6-07 baselines stand: cargo **112p/8f** (documented failing
   set), vitest **85/85**, Playwright **4/4**, `npm run build` exit 0.
 
+## Last verified on Linux (2026-12-02, Sprint 8 S8-04)
+
+- `service` (S8-04 `7a87522`): ruff + `ruff format --check` clean; mypy strict clean (170
+  files) on linux AND `--platform win32`; `pytest -q` → **1320 passed, 42 skipped** offline
+  (1190 + 130 S8-04 tests: lexical 39, framework_text 19, retrieval 32, embedindex 40;
+  skips unchanged). New `analysis/` package — no runtime deps added (pure
+  `struct`/`math`/`hashlib`/`json`), NO numpy; PyInstaller lists untouched.
+- `app` + `app/src-tauri` untouched by S8-04 — vitest 92/92, Playwright 4/4, cargo 114p/8f
+  (documented set) baselines stand.
+- `scripts/validate` fast exit 0 re-run by the coordinator at `7a87522` before push.
+
 ## Last verified on Linux (2026-12-01, Sprint 7 S7-09 close-out)
 
 - `service` (eval-runner commits `3bd8334` + `6880d58`): ruff + `ruff format --check`
@@ -279,6 +290,7 @@ migration `0007` folded both, DATABASE §11/§12.)
 
 ## Update log (newest first; keep to one line each)
 
+- 2026-12-02 — S8-04 retrieval domain core landed `7a87522` (analysis/ package: framework-text DFS assembly, pinned lexical scorer, RetrievalConfig §4.9 Q1 pins sweep-ready, D-023 digest-keyed fail-closed embedding index; +130 tests → pytest 1320p/42sk, mypy 170f clean, validate exit 0 re-run by coordinator); BATCH_JOBS entry folded; pushed with this docs pass.
 - 2026-12-02 — Owner rulings recorded in S8_SPEC §15 (+§4.9/§10.2/§10.4 addenda): Q1 retrieval pins PROVISIONAL (configurable-evaluation foundation required; revisit S8-11); Q3 eval composition APPROVED (10-scenario coverage + expanded metric list); Q2/Q4–Q13 async w/ escalation criteria. S8-02/S8-03 BATCH_JOBS entries landed.
 - 2026-12-01 — Sprint 8 kickoff: architect spec landed as `docs/planning/S8_SPEC.md` (11 batches S8-01..S8-11, migrations 0008+0009 pure-add, async coordinator executor, 13 owner open questions — Q1 retrieval defaults + Q3 eval-sample composition = AI-1 gates); S8-01 docs contracts landed (DATABASE §13 placeholder, AI_PIPELINE §11 executor note, BATCH_JOBS Sprint 8 header + deferred S7 flake record); S7 close-out docs pass merged as PR #25 @ `31532c0`; `origin/claude/sprint-7-artifact-classification` deleted (verified merged first, PD-019 pattern).
 - 2026-12-01 — Sprint 7 SHIPPED: PR #24 merged @ `e620cfe` (owner GO; PR-run windows flake `test_assessment_persists_across_a_real_service_restart` 15 s handshake timeout = first occurrence, rerun green, recorded, no code change); merge-commit run 46752997062 all green; protection intact post-merge. Close-out docs pass: consolidated known-shortcomings index (owner fix backlog, 14 items) + post-merge position refresh.
