@@ -1833,8 +1833,8 @@ Playwright 4/4):
   alembic upgrade→check→downgrade→re-upgrade clean.
 
 ### S8-04 — Retrieval domain core: framework text, lexical, fusion/top-N, D-023 embedding index
-- **Status:** DONE (2026-12-02); commit `7a87522` pushed with this docs pass — branch CI run ID
-  recorded at the next docs fold.
+- **Status:** DONE (2026-12-02); commit `7a87522` pushed with its docs pass; branch CI run
+  46951235344 green.
 - **Scope delivered:** new package `analysis/` (four modules + curated `__init__`,
   S8_SPEC §4). `framework_text.py`: `snapshot_framework_text(session,
   catalog_release_id)` builds the frozen `FrameworkTextSnapshot` of `TargetText`
@@ -1927,6 +1927,147 @@ Playwright 4/4):
   skips unchanged); Vitest 92/92; `scripts/validate` fast **exit 0** (10/10
   sections ok). Dev box Linux. Coordinator re-ran `scripts/validate` at
   `7a87522` before push (exit 0).
+
+### S8-05 — Evaluation + coordinator: prompt/schema/rules/errors/coordinator/service + fake-provider battery
+- **Status:** DONE (2026-12-02); commit `4ecfb27` on
+  `claude/sprint-8-evidence-to-control-mapping` (parent `eac99ea`), pushed with
+  this docs pass — branch CI run recorded at the next docs fold.
+- **Scope delivered:** the §2.1 F–K evaluation pipeline and §7 run lifecycle.
+  `prompt.py`: PROMPT_TEMPLATE_VERSION "1" — the §5.2 system/user templates
+  verbatim; targets render in IDENTIFIER space (the section id in the prompt
+  is the `artifact_section` uuid); single-pass regex substitution (inserted
+  framework text can never close a block early or forge another one); §5.5
+  head-caps (`EVAL_SECTION_CHAR_CAP`/`EVAL_TARGET_CHAR_CAP`) applied at
+  render; `effective_char_budget` = (context − reserved) × chars/token with
+  the Fix-0 substitution (context None/≤0 → EVAL_DEFAULT_CONTEXT_TOKENS
+  8192 — assumption-not-measurement, fail-closed at request time).
+  `schema.py`: MAPPING_JSON_SCHEMA VERBATIM per §5.3 — all 7 required keys
+  including `confidence` (number, `minimum`/`maximum` are DOCUMENTATION to
+  the b12480 sampler — the grammar enforces shape, never numeric ranges,
+  DEV_MODELS §5.1); the deterministic validator owns the range post-parse
+  (V6). `rules.py`: deterministic V1–V8 validator in §6 order — V1 top-level
+  shape + ≤16 items AND ≤ supplied count; V2 per-item exact 7-key set with
+  JSON types; V3 supplied-pair membership (A3, against THIS call's persisted
+  `analysis_run_section_target` pairs); V4 enhancement ownership from the
+  snapshot's parent map; V5 `RELATIONSHIP_TYPES` enum; V6 the EXACT
+  confidence check `int|float, not bool, math.isfinite, 0.0 ≤ c ≤ 1.0` (the
+  §5.4 answer to `json.loads("1e999")` → inf and bare NaN/Infinity tokens);
+  V7 `artifact_section_ids == [section_id]` exactly; V8 stripped summary ≤
+  `REASONING_SUMMARY_MAX` (2000) + no duplicate (control_id, enhancement_id)
+  pairs; first violation names its rule, message = rule name only (T-10).
+  `errors.py`: `AnalysisError` (validated against ANALYSIS_FAILURE_CATEGORIES),
+  `AnalysisGuardError` (route codes), `RunStartupError` (validated against
+  ANALYSIS_STOP_REASONS — see deviation 7). `coordinator.py`:
+  `AnalysisCoordinator` with `execute_inline` test seam + `run_pending_sync`;
+  FIFO claim `queued ORDER BY created_at, id`; the claim is ONE
+  BEGIN IMMEDIATE (guarded queued→running + started_at + the §4.8
+  data-driven identity columns + the framework snapshot inside the same tx);
+  supplied-target rows persist in their OWN tx right after retrieval,
+  BEFORE prompt assembly (the A2 audit record); per-section running marks
+  are their own small tx; the terminal section commit carries candidates +
+  citation rows + outcome + attempt_count together; `_finish_run`
+  aggregates over the FULL intended set (D1 — never the attempted subset)
+  and honors pending cancellation FIRST (§3.1 precedence);
+  `mark_interrupted_runs` relabels running→interrupted and queued→failed
+  with stop_reason service_restart (§4.7, Q7 provisional). §6 retry matrix:
+  deterministic reject and schema_validation_failed/invalid_output retry
+  ONCE; request_timeout/transport_error/child_exited/server_error/
+  auth_rejected/input_too_long/not_loaded never retry (not_loaded →
+  model_not_ready); an unmapped code fails closed to server_error (T-10 —
+  never a raw provider code, never content). §4.8 identity: a `model_file`
+  row under the descriptor id ⇒ local_model + row display_name + weights
+  SHA-256; an `external_endpoint` row ⇒ registry display_name + NULL
+  digest; else the honest fallback (descriptor model_id as display name —
+  the S7-08 N4 lesson at run level). §4.5 guards via `peek_status`
+  (structural, no I/O under lock; unhealthy proceeds — S7-04 precedent).
+  D-023 mid-run: section vectors load FRESH per section; a miss re-embeds
+  on demand through the CLAIMED provider (EmbeddingIndexError →
+  `embedding_failed` bucket); claim-time ensure failure is the run-level
+  `embedding_index_unavailable`. `service.py`: `create_run` (§7.2 guards in
+  order, atomic rows tx, enqueue AFTER commit, returns the run id),
+  `cancel_run` (one-tx queued→cancelled / running→cancel_requested matrix),
+  `supersede_run` (8 steps in ONE tx, walk limit 1000, set-once pointer),
+  `record_decision` (E4 optimistic revision, history revision DESC).
+  Startup hooks: `mark_interrupted_runs` after `initialize_database` in
+  main.py + supervised.py. No routes (S8-06/07); signatures route-friendly.
+- **Key decisions / deviations:**
+  1. **Supplied-target rows in their own tx before assembly** (A2 audit;
+     documented deviation from §2.1 stage K's single-tx wording): a section
+     that later fails at assembly still records what WOULD have been
+     supplied. Crash-safety: the audit survives any later crash.
+  2. **Per-section running marks are their own tx**; §7.1's "ONE
+     transaction" refers to the terminal section commit (candidates +
+     outcome + attempt_count together).
+  3. **Providers captured at claim ARE the run's models** for the whole
+     run (§2.2 one-provider-per-capability): a mid-run switch/stop
+     surfaces as the captured provider's own sanitized failure, never a
+     silent model swap under the recorded identity.
+  4. **Aggregation stop reasons** (spec silent; the pairing CHECK forces
+     non-NULL): the FIRST failed section's (sequence order) category passes
+     through when ∈ ANALYSIS_STOP_REASONS, else `coordinator_error`.
+  5. **Reading A pinned:** the enhancement bracket's `parent_control_text`
+     repeats the parent's text verbatim; the outer control fields carry
+     the parent (A1's "plus the parent control text").
+  6. **A2 fires only on the target's OWN text**; a missing PARENT rides as
+     an empty block (the create guard already demands ≥1 target WITH text,
+     so A2 stages a text-missing ENHANCEMENT beside a texted control — the
+     title-only-vector pin supplies it).
+  7. **Two closed vocabularies, two exception types:** mapped STARTUP
+     failures raise `RunStartupError` validated against
+     ANALYSIS_STOP_REASONS (`embedding_model_not_ready` exists ONLY there —
+     a section can never carry it); section failure categories stay in
+     ANALYSIS_FAILURE_CATEGORIES (`AnalysisError`). Found live: the
+     single-exception design made a legitimate startup failure fail closed
+     into `coordinator_error`.
+  8. **Migration 0010 fix-forward:** 0008's identity trigger refused the
+     §7.1 NULL→value claim; 0010 drops+recreates
+     `trg_analysis_run_identity_fixed` with per-column WHEN — one-time
+     NULL→value claim + same-value no-ops permitted, value→different and
+     value→NULL refused, `id`/`created_at` keep any-change refusal.
+     Downgrade restores 0008's trigger verbatim; the duplicated tuple
+     carries a sync-comment pinned by test via importlib of both migration
+     modules.
+  9. **Supersession walk limit 1000** (defensive bound not in spec — the
+     chain is service-validated acyclic; the bound caps corruption blast
+     radius).
+  10. **Test-side flake fixes (no production change):** section-result
+      helpers order by sequence_index, never the row's uuid4 id (per-run
+      sort order varied → positional assertions flipped ~50% of runs); two
+      tests staged the no-candidates filler as if it reached the model —
+      reseeded with retrievable content; the degenerate live V4 case is
+      replaced by honest accounting (V4 cannot fire live: V3 membership ⇒
+      V4 ownership by construction; the synthetic reject is owned by
+      test_analysis_rules.py); test_models_app patches the new startup
+      sweep as an unrelated collaborator (the `start_ingestion` pattern).
+- **Evidence:** commit `4ecfb27`; +127 tests (1447p/42sk): 8 in
+  `tests/test_migration_0010.py` (apply/rollback, claim permission,
+  same-value no-op, value→different/NULL refusals, id/created_at refusal,
+  downgrade restores 0008 verbatim, tuple-sync pin) + head pins 0005–0009
+  refreshed (0008's identity matrix re-pinned to amendment-from-claimed
+  state per the new semantics); 15 in `tests/test_analysis_prompt.py`
+  (template goldens, single-pass injection, caps, budget); 27 in
+  `tests/test_analysis_rules.py` (V1–V8 accept/reject each, confidence
+  tension inf/NaN/bool/out-of-range, section-citation, summary bound); 30 in
+  `tests/test_analysis_service.py` (guards incl. a raw-sqlite3
+  corruption case, create shape, D-012 two runs, cancel matrix +
+  executor-skip, supersede 8-step matrix + cycle, E4 two-thread barrier +
+  out-of-order decided_at); 47 in `tests/test_analysis_coordinator.py`
+  (identity resolution incl. NULL-dimensions fail-closed and claim
+  immutability, D1–D10 lifecycle, zero-mappings success, §6 retry matrix ×
+  8, hijack battery (out-of-set control, inf confidence, duplicate
+  targets, wrong-section citation, off-enum relationship), A2 + empty
+  parent block, D-023 mid-run re-embed/claim-time failure buckets, §5.5
+  budget, call-deadline pass-through, cancellation boundaries (queued/
+  between-retries/late-intent-preempts-aggregation), T-10 leak tripwire,
+  vanished-release startup failure). Coordinator spot-verified `schema.py`
+  + `rules.py` against §5.3/§6 verbatim before folding (they match; the
+  developer's draft entry text contained three stale S7-flavored claims —
+  schema fields, the V1 item cap, and the V8 bound — corrected above).
+- **Gates:** `scripts/validate` fast 10/10 ok; pytest **1447p/42sk** (1320 +
+  127); mypy strict clean linux+win32 (182 files); ruff + format clean;
+  vitest 92/92; cargo untouched (no Rust changes). Dev box Linux.
+  Coordinator re-ran `scripts/validate` at `4ecfb27` before push (exit 0,
+  1447p/42sk).
 
 ## Later sprints (milestone level only)
 

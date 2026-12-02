@@ -640,7 +640,7 @@ messages name the rule, never row content, T-10):
 
 | Trigger | Migration | Invariant |
 |---|---|---|
-| `trg_analysis_run_identity_fixed` | 0008 | D-013 run configuration identity (lifecycle columns stay mutable) |
+| `trg_analysis_run_identity_fixed` | 0008, amended by 0010 | D-013 run configuration identity — immutable FROM THE CLAIM onward (§7.1): one-time NULL→value write + same-value no-ops permitted; value→different and value→NULL refused (lifecycle columns stay mutable) |
 | `trg_analysis_run_supersession` | 0008 | D-021 supersession pointer set-once, never self-referential |
 | `trg_section_result_same_artifact` / `trg_section_target_same_artifact` | 0008 | D-024 #6 / D-025: the section belongs to the run's artifact |
 | `trg_mapping_candidate_framework_match` | 0009 | D-024 #3: the target control's framework equals the artifact's assessment framework (cross-chain; covers the enhancement path transitively) |
@@ -657,3 +657,14 @@ single-event (no `UPDATE OR DELETE` grammar), so the append-only rule is two tri
 sharing one message — the UPDATE arm carries the spec's name, `_delete` is the
 grammar-necessitated companion. The service layer re-checks the same invariants inside its write
 transactions (the 0007 N2 pattern: app-level first line, DB backstop).
+
+**S8-05 amendment — migration `0010_analysis_run_identity_claim` (2026-12-02):** 0008's
+`trg_analysis_run_identity_fixed` refused ANY identity-column change, which also refused the spec
+§7.1 one-time NULL→value identity claim at the queued→running transition — the S8-02 trigger was
+stricter than §3.1's "identity is immutable from then on". 0010 is a pure fix-forward trigger
+amendment: drop + recreate `trg_analysis_run_identity_fixed` with per-column WHEN — a one-time
+NULL→value claim and same-value no-ops are permitted; value→different-value and value→NULL remain
+refused; `id`/`created_at` keep any-change refusal. Downgrade restores 0008's trigger verbatim;
+the duplicated trigger tuple carries a sync comment pinned by test (importlib of both migration
+modules). No table, column, or data change — 0009 remains the head schema shape (0008+0009 tables
+are byte-identical before and after).
