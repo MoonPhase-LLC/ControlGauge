@@ -20,11 +20,19 @@ from controlgauge_service.db.models import (
     ANALYSIS_STOP_REASONS,
     ARTIFACT_TAXONOMY,
     CHUNKER_VERSION,
+    DECISION_NOTES_MAX,
+    DECISION_STATUSES,
     EMBEDDING_SUBJECT_KINDS,
+    LOCAL_ANALYST_ID,
+    MAPPING_SOURCES,
+    REASONING_SUMMARY_MAX,
+    RELATIONSHIP_TYPES,
+    RETRIEVAL_METHODS,
     SECTION_OUTCOMES,
     AnalysisRun,
     AnalysisRunSectionResult,
     AnalysisRunSectionTarget,
+    AnalystDecision,
     Artifact,
     ArtifactClassification,
     ArtifactSection,
@@ -36,6 +44,8 @@ from controlgauge_service.db.models import (
     ControlPart,
     EmbeddingVector,
     Framework,
+    MappingCandidate,
+    MappingCandidateSection,
 )
 from controlgauge_service.framework_catalog import (
     FrameworkMetadata,
@@ -1198,3 +1208,397 @@ def test_analysis_run_identity_is_immutable_through_the_orm(database: Database) 
         row = s.get(AnalysisRun, "run-1")
         assert row is not None
         assert row.superseded_by_analysis_run_id == "run-2"
+
+
+# --- Sprint 8: mapping candidates (migration 0009, DATABASE.md §13) ---------------
+
+
+def test_mapping_vocabularies_are_the_closed_sets() -> None:
+    """The migration, the (upcoming) validator and the UI mirror all
+    import these tuples -- never a second copy (spec §3.7)."""
+    assert RELATIONSHIP_TYPES == ("SUPPORTS", "PARTIALLY_SUPPORTS", "REFERENCES", "CONFLICTS_WITH")
+    assert MAPPING_SOURCES == ("ai", "analyst_manual")
+    assert RETRIEVAL_METHODS == ("hybrid", "embedding_only", "lexical_only", "lexical_fallback")
+    assert DECISION_STATUSES == ("approved", "rejected", "needs_review")
+    assert LOCAL_ANALYST_ID == "local-analyst"
+    assert REASONING_SUMMARY_MAX == 2000
+    assert DECISION_NOTES_MAX == 2000
+
+
+def test_mapping_column_shape_matches_spec(database: Database) -> None:
+    insp = inspect(database.engine)
+    assert {c["name"]: c["nullable"] for c in insp.get_columns("mapping_candidate")} == {
+        "id": False,
+        "artifact_id": False,
+        "analysis_run_id": True,
+        "source": False,
+        "control_id": False,
+        "enhancement_id": True,
+        "relationship_type": False,
+        "confidence": True,
+        "reasoning_summary": True,
+        "retrieval_method": True,
+        "created_at": False,
+    }
+    assert {c["name"]: c["nullable"] for c in insp.get_columns("mapping_candidate_section")} == {
+        "mapping_candidate_id": False,
+        "artifact_section_id": False,
+    }
+    assert {c["name"]: c["nullable"] for c in insp.get_columns("analyst_decision")} == {
+        "id": False,
+        "mapping_candidate_id": False,
+        "revision": False,
+        "status": False,
+        "decided_by": False,
+        "notes": True,
+        "decided_at": False,
+    }
+
+
+def test_mapping_check_constraints_are_present(database: Database) -> None:
+    """Every spec §3.5 CHECK lands with its convention-applied name
+    (`ck_<table>_<spec-name>`)."""
+    insp = inspect(database.engine)
+    assert {
+        "ck_mapping_candidate_mapping_candidate_source_known",
+        "ck_mapping_candidate_relationship_type_known",
+        "ck_mapping_candidate_mapping_candidate_source_pairing",
+        "ck_mapping_candidate_reasoning_summary_bounded",
+        "ck_mapping_candidate_retrieval_method_known",
+    } <= {c["name"] for c in insp.get_check_constraints("mapping_candidate")}
+    assert {
+        "ck_analyst_decision_analyst_decision_status_known",
+        "ck_analyst_decision_analyst_decision_revision_positive",
+        "ck_analyst_decision_analyst_decision_notes_bounded",
+    } <= {c["name"] for c in insp.get_check_constraints("analyst_decision")}
+
+
+def test_mapping_unique_rules_and_indexes_exist(database: Database) -> None:
+    insp = inspect(database.engine)
+    # The D-024 concurrency backstop is a named table UNIQUE constraint
+    # (SQLite backs it with an auto-index, reported via
+    # get_unique_constraints).
+    decision_constraints = {
+        c["name"]: c["column_names"] for c in insp.get_unique_constraints("analyst_decision")
+    }
+    assert decision_constraints["uq_analyst_decision_revision"] == [
+        "mapping_candidate_id",
+        "revision",
+    ]
+    # The D-024 #6 citation uniqueness IS the join table's composite PK.
+    section_pk = insp.get_pk_constraint("mapping_candidate_section")
+    assert section_pk["constrained_columns"] == ["mapping_candidate_id", "artifact_section_id"]
+    # The two core review queries plus run-anchored provenance reads.
+    candidate_indexes = {
+        i["name"]: bool(i["unique"]) for i in insp.get_indexes("mapping_candidate")
+    }
+    assert candidate_indexes["ix_mapping_candidate_artifact"] is False
+    assert candidate_indexes["ix_mapping_candidate_control"] is False
+    assert candidate_indexes["ix_mapping_candidate_enhancement"] is False
+    assert candidate_indexes["ix_mapping_candidate_run"] is False
+    assert "ix_mapping_candidate_section_section" in {
+        i["name"] for i in insp.get_indexes("mapping_candidate_section")
+    }
+
+
+def test_mapping_triggers_exist(database: Database) -> None:
+    """Triggers are DDL the ORM does not mirror (spec §3.7) -- pinned by
+    name; their firing behavior is proven in `test_migration_0009.py`.
+    The append-only rule is two single-event trigger objects (SQLite has
+    no `UPDATE OR DELETE` grammar) sharing one message."""
+    with database.engine.connect() as connection:
+        names = {
+            row[0]
+            for row in connection.execute(
+                text("SELECT name FROM sqlite_master WHERE type='trigger'")
+            ).fetchall()
+        }
+    assert {
+        "trg_mapping_candidate_framework_match",
+        "trg_mapping_candidate_enhancement_ownership",
+        "trg_mapping_candidate_run_ownership",
+        "trg_candidate_section_same_artifact",
+        "trg_mapping_candidate_immutable",
+        "trg_analyst_decision_append_only",
+        "trg_analyst_decision_append_only_delete",
+    } <= names
+
+
+def _mapping_candidate(candidate_id: str = "mc-1", **overrides: object) -> MappingCandidate:
+    row = MappingCandidate(
+        id=candidate_id,
+        artifact_id="art-1",
+        analysis_run_id="run-1",
+        source="ai",
+        control_id="c1",
+        enhancement_id=None,
+        relationship_type="SUPPORTS",
+        confidence=0.9,
+        reasoning_summary="synthetic mapping rationale",
+        retrieval_method="hybrid",
+    )
+    for key, value in overrides.items():
+        setattr(row, key, value)
+    return row
+
+
+def _manual_candidate(candidate_id: str = "mc-manual", **overrides: object) -> MappingCandidate:
+    return _mapping_candidate(
+        candidate_id,
+        analysis_run_id=None,
+        source="analyst_manual",
+        confidence=None,
+        retrieval_method=None,
+        **overrides,
+    )
+
+
+def _decision(decision_id: str = "ad-1", **overrides: object) -> AnalystDecision:
+    row = AnalystDecision(
+        id=decision_id,
+        mapping_candidate_id="mc-1",
+        revision=1,
+        status="needs_review",
+        decided_by=LOCAL_ANALYST_ID,
+    )
+    for key, value in overrides.items():
+        setattr(row, key, value)
+    return row
+
+
+def test_mapping_candidate_check_domains(database: Database) -> None:
+    _add_analysis_parents(database)
+    with database.session(write=True) as s:
+        s.add(_analysis_run())
+    with database.session(write=True) as s:
+        s.add(_mapping_candidate())
+    # source domain (the pairing CHECK refuses it too; the domain is
+    # still pinned).
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_mapping_candidate("mc-bad-src", source="crowd"))
+    # relationship domain.
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_mapping_candidate("mc-bad-rel", relationship_type="IMPLIES"))
+    # pairing: an `ai` row without each provenance column in turn.
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_mapping_candidate("mc-no-run", analysis_run_id=None))
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_mapping_candidate("mc-no-conf", confidence=None))
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_mapping_candidate("mc-no-method", retrieval_method=None))
+    # pairing: an `analyst_manual` row carrying each column in turn.
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_mapping_candidate("mc-am-run", source="analyst_manual", analysis_run_id="run-1"))
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_mapping_candidate("mc-am-conf", source="analyst_manual", confidence=0.5))
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(
+            _mapping_candidate("mc-am-method", source="analyst_manual", retrieval_method="hybrid")
+        )
+    # confidence bounds on `ai` rows (the DB backstop; the deterministic
+    # validator owns the range at the application layer).
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_mapping_candidate("mc-conf-hi", confidence=1.5))
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_mapping_candidate("mc-conf-lo", confidence=-0.1))
+    # structural bounds + vocabulary.
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_mapping_candidate("mc-long", reasoning_summary="x" * (REASONING_SUMMARY_MAX + 1)))
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_mapping_candidate("mc-bad-method", retrieval_method="telepathy"))
+    # the confidence boundaries are legal on `ai` rows.
+    with database.session(write=True) as s:
+        s.add(_mapping_candidate("mc-zero", confidence=0.0))
+    with database.session(write=True) as s:
+        s.add(_mapping_candidate("mc-one", confidence=1.0))
+
+    # decision domains.
+    with database.session(write=True) as s:
+        s.add(_decision())
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_decision("ad-bad-status", status="deferred"))
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_decision("ad-zero", revision=0))
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_decision("ad-long", notes="x" * (DECISION_NOTES_MAX + 1)))
+    # one decision per (candidate, revision)...
+    with pytest.raises(IntegrityError), database.session(write=True) as s:
+        s.add(_decision("ad-dup"))
+    # ...the next revision is legal and `decided_by` carries the fixed
+    # UNVERIFIED placeholder.
+    with database.session(write=True) as s:
+        s.add(_decision("ad-2", revision=2, status="rejected"))
+    with database.session() as s:
+        row = s.get(AnalystDecision, "ad-2")
+        assert row is not None
+        assert row.decided_by == LOCAL_ANALYST_ID
+
+
+def test_mapping_candidates_round_trip(database: Database) -> None:
+    """An `ai` candidate with full provenance, an `analyst_manual`
+    candidate with none, an enhancement target, and citations all
+    round-trip."""
+    _add_analysis_parents(database)
+    with database.session(write=True) as s:
+        s.add(_analysis_run())
+    with database.session(write=True) as s:
+        s.add(_mapping_candidate())
+    with database.session(write=True) as s:
+        s.add(_manual_candidate())
+    with database.session(write=True) as s:
+        s.add(
+            _mapping_candidate(
+                "mc-enh", control_id="c1", enhancement_id="e1", relationship_type="REFERENCES"
+            )
+        )
+    with database.session(write=True) as s:
+        s.add(MappingCandidateSection(mapping_candidate_id="mc-1", artifact_section_id="sec-1"))
+        s.add(MappingCandidateSection(mapping_candidate_id="mc-1", artifact_section_id="sec-2"))
+        s.add(
+            MappingCandidateSection(mapping_candidate_id="mc-manual", artifact_section_id="sec-1")
+        )
+    with database.session() as s:
+        row = s.get(MappingCandidate, "mc-1")
+        assert row is not None
+        assert (row.source, row.relationship_type, row.confidence) == ("ai", "SUPPORTS", 0.9)
+        assert row.retrieval_method == "hybrid"
+        manual = s.get(MappingCandidate, "mc-manual")
+        assert manual is not None
+        assert manual.analysis_run_id is None
+        assert manual.confidence is None and manual.retrieval_method is None
+        citations = {
+            pair
+            for pair in s.execute(
+                select(
+                    MappingCandidateSection.mapping_candidate_id,
+                    MappingCandidateSection.artifact_section_id,
+                )
+            ).all()
+        }
+        assert citations == {
+            ("mc-1", "sec-1"),
+            ("mc-1", "sec-2"),
+            ("mc-manual", "sec-1"),
+        }
+
+
+def test_mapping_triggers_bind_orm_writes(database: Database) -> None:
+    """The D-024 triggers fire for ORM writers too (every writer is
+    bound, not just raw SQL)."""
+    _add_analysis_parents(database)
+    with database.session(write=True) as s:
+        s.add(_analysis_run())
+    # The second-framework fixture (its own release and control) makes
+    # the cross-framework row fully FK-legal.
+    with database.session(write=True) as s:
+        s.add(Framework(id="fw-b", name="Framework B", version="1"))
+    with database.session(write=True) as s:
+        s.add(
+            CatalogRelease(
+                id="rel-b",
+                framework_id="fw-b",
+                version="1",
+                title="Release B",
+                source_format="test",
+                source_file_name="catalog.json",
+                source_sha256="1" * 64,
+                license_notice="notice",
+                attribution="attribution",
+            )
+        )
+    with database.session(write=True) as s:
+        s.add(
+            Control(
+                id="c2",
+                framework_id="fw-b",
+                catalog_release_id="rel-b",
+                source_id="c2",
+                identifier="XX-1",
+                title="t",
+                position=0,
+            )
+        )
+    # A same-framework second control for the ownership refusal.
+    with database.session(write=True) as s:
+        s.add(_control("c3", "C-3"))
+    # A second artifact, its section, and its run for the run-ownership
+    # and citation refusals.
+    with database.session(write=True) as s:
+        s.add(
+            Artifact(
+                id="art-2",
+                assessment_id="as-1",
+                filename="other.txt",
+                sha256_hash="d" * 64,
+                size_bytes=5,
+                format="txt",
+                mime_type="text/plain",
+                parse_status="parsed",
+                section_count=1,
+            )
+        )
+    with database.session(write=True) as s:
+        s.add(
+            ArtifactSection(
+                id="sec-o", artifact_id="art-2", sequence_index=0, content="other", locator="p1"
+            )
+        )
+    with database.session(write=True) as s:
+        s.add(_analysis_run("run-2", artifact_id="art-2"))
+
+    # The `ai` candidate itself is accepted.
+    with database.session(write=True) as s:
+        s.add(_mapping_candidate())
+    # Cross-framework target: refused (D-024 #3).
+    with (
+        pytest.raises(IntegrityError, match="mapping_candidate_framework_match"),
+        database.session(write=True) as s,
+    ):
+        s.add(_mapping_candidate("mc-cross-fw", control_id="c2"))
+    # Wrong enhancement parent (same framework, so only ownership
+    # refuses): refused (D-024 #4).
+    with (
+        pytest.raises(IntegrityError, match="mapping_candidate_enhancement_ownership"),
+        database.session(write=True) as s,
+    ):
+        s.add(_mapping_candidate("mc-bad-enh", control_id="c3", enhancement_id="e1"))
+    # Cross-artifact run on an `ai` row: refused (D-024 #2).
+    with (
+        pytest.raises(IntegrityError, match="mapping_candidate_run_ownership"),
+        database.session(write=True) as s,
+    ):
+        s.add(_mapping_candidate("mc-cross-run", analysis_run_id="run-2"))
+    # Citations: same artifact accepted, cross-artifact refused (D-024 #1).
+    with database.session(write=True) as s:
+        s.add(MappingCandidateSection(mapping_candidate_id="mc-1", artifact_section_id="sec-1"))
+    with (
+        pytest.raises(IntegrityError, match="candidate_section_same_artifact"),
+        database.session(write=True) as s,
+    ):
+        s.add(MappingCandidateSection(mapping_candidate_id="mc-1", artifact_section_id="sec-o"))
+    # The candidate is immutable through the ORM (COMPLIANCE_MODEL §4).
+    with (
+        pytest.raises(IntegrityError, match="mapping_candidate_immutable"),
+        database.session(write=True) as s,
+    ):
+        row = s.get(MappingCandidate, "mc-1")
+        assert row is not None
+        row.relationship_type = "CONFLICTS_WITH"
+    # Decisions are insert-only through the ORM: UPDATE and DELETE both
+    # refused (D-005/D-024).
+    with database.session(write=True) as s:
+        s.add(_decision())
+    with (
+        pytest.raises(IntegrityError, match="analyst_decision_append_only"),
+        database.session(write=True) as s,
+    ):
+        decision_row = s.get(AnalystDecision, "ad-1")
+        assert decision_row is not None
+        decision_row.status = "rejected"
+    with (
+        pytest.raises(IntegrityError, match="analyst_decision_append_only"),
+        database.session(write=True) as s,
+    ):
+        decision_row = s.get(AnalystDecision, "ad-1")
+        assert decision_row is not None
+        s.delete(decision_row)

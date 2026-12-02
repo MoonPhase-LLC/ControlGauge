@@ -27,6 +27,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Float,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
@@ -1093,4 +1094,189 @@ class EmbeddingVector(Base):
             "config_digest", "subject_kind", "subject_id", name="uq_embedding_vector_subject"
         ),
         Index("ix_embedding_vector_digest", "config_digest"),
+    )
+
+
+# --- Sprint 8: mapping candidates (migration 0009, docs/DATABASE.md §13) -------
+
+#: COMPLIANCE_MODEL §3 relationship vocabulary. Single source of truth:
+#: migration 0009, the (upcoming) deterministic validator and the TS
+#: constant mirror all import this tuple -- never a second copy.
+RELATIONSHIP_TYPES: tuple[str, ...] = (
+    "SUPPORTS",
+    "PARTIALLY_SUPPORTS",
+    "REFERENCES",
+    "CONFLICTS_WITH",
+)
+#: D-015: where a candidate came from. `ai` rows carry run + confidence +
+#: retrieval-method provenance; `analyst_manual` rows carry none of the
+#: three (the pairing CHECK).
+MAPPING_SOURCES: tuple[str, ...] = ("ai", "analyst_manual")
+#: Closed retrieval provenance vocabulary. Sprint 8 code writes only
+#: 'hybrid' (the fail-closed start guarantees both signals); the other
+#: values are reserved vocabulary for owner-approved degraded modes, so
+#: provenance stays auditable if they are ever legalized (spec §3.5).
+RETRIEVAL_METHODS: tuple[str, ...] = (
+    "hybrid",
+    "embedding_only",
+    "lexical_only",
+    "lexical_fallback",
+)
+#: D-024 analyst decision statuses. A candidate with no decision row is
+#: `needs_review` by definition; AI output never auto-approves (T-20).
+DECISION_STATUSES: tuple[str, ...] = ("approved", "rejected", "needs_review")
+#: Fixed local placeholder identity for analyst decisions -- UNVERIFIED:
+#: V0.1 has no user accounts, so `decided_by` carries no real-world claim
+#: (D-024).
+LOCAL_ANALYST_ID = "local-analyst"
+#: Upper bounds shared by the API validation layer and the CHECK
+#: constraints, so the database rejects what the API would reject.
+REASONING_SUMMARY_MAX = 2000
+DECISION_NOTES_MAX = 2000
+
+
+class MappingCandidate(Base):
+    """One evidence-to-control mapping awaiting analyst review (Sprint 8,
+    spec §3.5).
+
+    AI output is never authoritative (T-20): a candidate starts
+    `needs_review` and `confidence` is an untrusted, model-reported,
+    display-only signal that gates no action. Provenance is enforced at
+    the database boundary by the D-015 pairing CHECK: an `ai` row MUST
+    carry its analysis run, a bounded confidence and a retrieval method;
+    an `analyst_manual` row MUST carry none of the three. The confidence
+    RANGE on `ai` rows is owned by the deterministic validator at the
+    application layer (S8-05) -- the grammar never enforces numeric
+    ranges -- while the pairing CHECK keeps the same bounds as a
+    database backstop.
+
+    Rows are immutable once created (COMPLIANCE_MODEL §4, trigger
+    `trg_mapping_candidate_immutable`): re-analysis creates new rows,
+    never edits, and analyst review appends `AnalystDecision` rows. The
+    D-024 referential invariants are trigger-enforced: the target
+    control's framework must match the artifact's assessment framework
+    (`trg_mapping_candidate_framework_match`), an enhancement target must
+    belong to `control_id` (`trg_mapping_candidate_enhancement_ownership`)
+    and an `ai` row's run must have analyzed this artifact
+    (`trg_mapping_candidate_run_ownership`)."""
+
+    __tablename__ = "mapping_candidate"
+
+    id: Mapped[str] = mapped_column(String(ID_MAX), primary_key=True)
+    artifact_id: Mapped[str] = mapped_column(ForeignKey("artifact.id", ondelete="RESTRICT"))
+    #: Required iff `source = 'ai'` (pairing CHECK); anchors the run's
+    #: D-013/D-023 configuration-identity provenance to the candidate.
+    analysis_run_id: Mapped[str | None] = mapped_column(
+        ForeignKey("analysis_run.id", ondelete="RESTRICT")
+    )
+    source: Mapped[str] = mapped_column(String(20))
+    control_id: Mapped[str] = mapped_column(ForeignKey("control.id", ondelete="RESTRICT"))
+    #: NULL = control-only target; set, it must belong to `control_id`
+    #: (trigger `trg_mapping_candidate_enhancement_ownership`).
+    enhancement_id: Mapped[str | None] = mapped_column(
+        ForeignKey("control_enhancement.id", ondelete="RESTRICT")
+    )
+    relationship_type: Mapped[str] = mapped_column(String(24))
+    #: Model-reported, display-only (T-20); [0.0, 1.0] on `ai` rows via
+    #: the pairing CHECK, NULL on `analyst_manual` rows.
+    confidence: Mapped[float | None] = mapped_column(Float)
+    #: Model text for `ai` rows, analyst text for `analyst_manual` rows.
+    reasoning_summary: Mapped[str | None] = mapped_column(Text)
+    #: Closed retrieval vocabulary (NULL for `analyst_manual` rows).
+    retrieval_method: Mapped[str | None] = mapped_column(String(24))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
+
+    __table_args__ = (
+        CheckConstraint(_in("source", MAPPING_SOURCES), name="mapping_candidate_source_known"),
+        CheckConstraint(
+            _in("relationship_type", RELATIONSHIP_TYPES), name="relationship_type_known"
+        ),
+        CheckConstraint(
+            "(source = 'ai' AND analysis_run_id IS NOT NULL AND confidence IS NOT NULL "
+            "AND confidence >= 0.0 AND confidence <= 1.0 AND retrieval_method IS NOT NULL) OR "
+            "(source = 'analyst_manual' AND analysis_run_id IS NULL AND confidence IS NULL "
+            "AND retrieval_method IS NULL)",
+            name="mapping_candidate_source_pairing",
+        ),
+        CheckConstraint(
+            f"reasoning_summary IS NULL OR length(reasoning_summary) <= {REASONING_SUMMARY_MAX}",
+            name="reasoning_summary_bounded",
+        ),
+        CheckConstraint(
+            "retrieval_method IS NULL OR " + _in("retrieval_method", RETRIEVAL_METHODS),
+            name="retrieval_method_known",
+        ),
+        # The two core review queries (DATABASE.md §5): candidates for one
+        # artifact, and candidates for one target (control/enhancement),
+        # plus run-anchored provenance reads.
+        Index("ix_mapping_candidate_artifact", "artifact_id"),
+        Index("ix_mapping_candidate_control", "control_id"),
+        Index("ix_mapping_candidate_enhancement", "enhancement_id"),
+        Index("ix_mapping_candidate_run", "analysis_run_id"),
+    )
+
+
+class MappingCandidateSection(Base):
+    """One evidence citation behind one mapping candidate (spec §3.5).
+
+    The composite primary key IS the D-024 #6 citation uniqueness: the
+    same (candidate, section) pair can never be cited twice. The cited
+    section must belong to the candidate's artifact -- different chains,
+    so not expressible as a plain FK; trigger
+    `trg_candidate_section_same_artifact` refuses cross-artifact
+    citations (T-16's concrete mechanism). Locators are resolved at read
+    time from the immutable `artifact_section` row."""
+
+    __tablename__ = "mapping_candidate_section"
+
+    mapping_candidate_id: Mapped[str] = mapped_column(
+        ForeignKey("mapping_candidate.id", ondelete="RESTRICT"), primary_key=True
+    )
+    artifact_section_id: Mapped[str] = mapped_column(
+        ForeignKey("artifact_section.id", ondelete="RESTRICT"), primary_key=True
+    )
+
+    __table_args__ = (Index("ix_mapping_candidate_section_section", "artifact_section_id"),)
+
+
+class AnalystDecision(Base):
+    """One append-only analyst decision about one mapping candidate
+    (D-024, spec §3.5).
+
+    The per-candidate `revision` is the authoritative ordering key: the
+    current status is the max-revision row, never max-`decided_at`
+    (`decided_at` is descriptive audit metadata only). UNIQUE (candidate,
+    revision) makes a lost-update writer fail at the database instead of
+    silently overwriting (the optimistic-concurrency backstop behind the
+    `expected_revision` write path). Rows are insert-only: trigger
+    `trg_analyst_decision_append_only` refuses every UPDATE and every
+    DELETE (SQLite triggers are single-event, so the rule is two trigger
+    objects sharing one message -- the UPDATE arm carries the spec's
+    name)."""
+
+    __tablename__ = "analyst_decision"
+
+    id: Mapped[str] = mapped_column(String(ID_MAX), primary_key=True)
+    mapping_candidate_id: Mapped[str] = mapped_column(
+        ForeignKey("mapping_candidate.id", ondelete="RESTRICT")
+    )
+    #: Per-candidate monotonic, starting at 1; the ordering key (D-024).
+    revision: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(20))
+    #: Fixed `LOCAL_ANALYST_ID` placeholder -- UNVERIFIED identity (D-024).
+    decided_by: Mapped[str] = mapped_column(String(100))
+    notes: Mapped[str | None] = mapped_column(Text)
+    #: Descriptive audit metadata ONLY -- never the ordering key (D-024).
+    decided_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
+
+    __table_args__ = (
+        CheckConstraint(_in("status", DECISION_STATUSES), name="analyst_decision_status_known"),
+        CheckConstraint("revision >= 1", name="analyst_decision_revision_positive"),
+        CheckConstraint(
+            f"notes IS NULL OR length(notes) <= {DECISION_NOTES_MAX}",
+            name="analyst_decision_notes_bounded",
+        ),
+        # One decision per (candidate, revision); current status is the
+        # max-revision row.
+        UniqueConstraint("mapping_candidate_id", "revision", name="uq_analyst_decision_revision"),
     )
