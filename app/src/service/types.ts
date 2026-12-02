@@ -320,6 +320,99 @@ export type ClassificationHistory = {
   attempts: ClassificationAttempt[];
 };
 
+// --- Sprint 8 analysis-run lifecycle ----------------------------------------------
+// Mirror `service/src/controlgauge_service/routes/analysis_runs.py` (S8_SPEC
+// §8): one run shape everywhere — the create answers 202 with the poll id
+// only and the UI polls `getAnalysisRun` until a terminal status (§2.2).
+
+/** The closed run statuses (`ANALYSIS_RUN_STATUSES`, S8_SPEC §3.1). */
+export type AnalysisStatus =
+  | "queued"
+  | "running"
+  | "succeeded"
+  | "partially_succeeded"
+  | "failed"
+  | "cancelled"
+  | "interrupted";
+
+/** The closed per-section outcomes (`SECTION_OUTCOMES`, S8_SPEC §3.3). */
+export type SectionOutcome =
+  | "pending"
+  | "running"
+  | "no_candidates_retrieved"
+  | "evaluated_no_mappings"
+  | "evaluated_with_mappings"
+  | "failed";
+
+/**
+ * One intended section of one run. `locator`/`sequence_index` come from the
+ * immutable section at read time (the RESTRICT FK guarantees the join, so
+ * both are non-optional); `supplied_target_count` is the §3.3 audit rows'
+ * per-section count (0 = retrieval never ran for that section).
+ */
+export type SectionResultOut = {
+  id: string;
+  artifact_section_id: string;
+  locator: string;
+  sequence_index: number;
+  outcome: SectionOutcome;
+  failure_category: string | null;
+  attempt_count: number;
+  started_at: string | null;
+  completed_at: string | null;
+  supplied_target_count: number;
+};
+
+/**
+ * One analysis run with ALL of its section results in the intended
+ * `sequence_index` order. The model/embedding identity columns are NULL
+ * until the service's claim writes them once (§7.1), so a queued run
+ * carries `null` across the board. Deliberately absent from the shape (the
+ * spec's exact §8 key list): `model_id`, `embedding_model_id`,
+ * `catalog_release_id`, `inference_settings`.
+ */
+export type AnalysisRunOut = {
+  id: string;
+  artifact_id: string;
+  status: AnalysisStatus;
+  stop_reason: string | null;
+  superseded_by_analysis_run_id: string | null;
+  model_provider: string | null;
+  model_display_name: string | null;
+  model_version: string | null;
+  model_digest: string | null;
+  embedding_model_provider: string | null;
+  embedding_model_display_name: string | null;
+  embedding_model_version: string | null;
+  embedding_model_digest: string | null;
+  embedding_dimensions: number | null;
+  embedding_normalization: string | null;
+  embedding_similarity_metric: string | null;
+  embedding_config_version: string | null;
+  framework_id: string;
+  framework_version: string;
+  parser_version: string | null;
+  chunker_version: string;
+  retrieval_top_n: number;
+  retrieval_config_version: string;
+  prompt_template_version: string;
+  created_at: string;
+  started_at: string | null;
+  completed_at: string | null;
+  section_results: SectionResultOut[];
+};
+
+/** The 202 body of an accepted create: the poll id only. */
+export type AnalysisRunStarted = {
+  analysis_run_id: string;
+};
+
+/** One artifact's run list, newest first. */
+export type AnalysisRunList = {
+  artifact_id: string;
+  analysis_runs: AnalysisRunOut[];
+};
+
 // --- Sprint 5 model management ---------------------------------------------------
 // Mirror `app/src-tauri/src/supervisor/service_api.rs` (closed schemas). Model
 // display names are file-derived untrusted strings: render as inert text only

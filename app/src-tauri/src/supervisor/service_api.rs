@@ -908,6 +908,210 @@ pub async fn list_classification_history(
     call(connection, Method::GET, &path, None, StatusCode::OK).await
 }
 
+// --- Sprint 8: analysis-run lifecycle -----------------------------------------
+
+/// The 202 body of an accepted analysis-run create: the poll id only
+/// (the service's `AnalysisRunStartedOut` — the run is executed by the
+/// service's coordinator after the request returns, so the UI polls
+/// `get_analysis_run`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct AnalysisRunStarted {
+    pub analysis_run_id: String,
+}
+
+/// One intended section of one run (S8_SPEC §8's `SectionResultOut`),
+/// exactly the service's keys. `locator`/`sequence_index` are resolved
+/// from the immutable section at read time (the RESTRICT FK guarantees
+/// the join, so both are non-optional); `supplied_target_count` is the
+/// §3.3 audit rows' per-section count.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct SectionResult {
+    pub id: String,
+    pub artifact_section_id: String,
+    pub locator: String,
+    pub sequence_index: u32,
+    pub outcome: String,
+    pub failure_category: Option<String>,
+    pub attempt_count: u32,
+    pub started_at: Option<String>,
+    pub completed_at: Option<String>,
+    pub supplied_target_count: u32,
+}
+
+/// One analysis run with ALL of its section results (S8_SPEC §8's
+/// `AnalysisRunOut`), exactly the service's keys. Field names are
+/// snake_case like every response body here — no rename. The
+/// model/embedding identity columns are NULL until the service's claim
+/// writes them once, so a queued run carries `None` across the board.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct AnalysisRun {
+    pub id: String,
+    pub artifact_id: String,
+    pub status: String,
+    pub stop_reason: Option<String>,
+    pub superseded_by_analysis_run_id: Option<String>,
+    pub model_provider: Option<String>,
+    pub model_display_name: Option<String>,
+    pub model_version: Option<String>,
+    pub model_digest: Option<String>,
+    pub embedding_model_provider: Option<String>,
+    pub embedding_model_display_name: Option<String>,
+    pub embedding_model_version: Option<String>,
+    pub embedding_model_digest: Option<String>,
+    pub embedding_dimensions: Option<u64>,
+    pub embedding_normalization: Option<String>,
+    pub embedding_similarity_metric: Option<String>,
+    pub embedding_config_version: Option<String>,
+    pub framework_id: String,
+    pub framework_version: String,
+    pub parser_version: Option<String>,
+    pub chunker_version: String,
+    pub retrieval_top_n: u32,
+    pub retrieval_config_version: String,
+    pub prompt_template_version: String,
+    pub created_at: String,
+    pub started_at: Option<String>,
+    pub completed_at: Option<String>,
+    pub section_results: Vec<SectionResult>,
+}
+
+/// One artifact's run list, newest first.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct AnalysisRunList {
+    pub artifact_id: String,
+    pub analysis_runs: Vec<AnalysisRun>,
+}
+
+#[derive(Serialize)]
+struct SupersedeBody<'a> {
+    superseded_by_analysis_run_id: &'a str,
+}
+
+/// Builds the supersession request after validating both caller-supplied
+/// ids (the S7 `correction_request` pattern).
+fn supersession_request(
+    run_id: &str,
+    superseded_by_analysis_run_id: &str,
+) -> Result<(String, RequestBody), ServiceCallError> {
+    if !is_canonical_uuid(run_id) || !is_canonical_uuid(superseded_by_analysis_run_id) {
+        return Err(ServiceCallError::InvalidArgument);
+    }
+    let bytes = serde_json::to_vec(&SupersedeBody {
+        superseded_by_analysis_run_id,
+    })
+    .map_err(|_| ServiceCallError::InvalidArgument)?;
+    Ok((
+        format!("/analysis-runs/{run_id}/supersession"),
+        RequestBody {
+            bytes,
+            content_type: "application/json",
+            max_bytes: MAX_API_REQUEST_BYTES,
+            filename_header: None,
+        },
+    ))
+}
+
+/// Creates one analysis run: the service runs its guards + the atomic
+/// create transaction and answers **202** — no model I/O happens on the
+/// request thread (S8_SPEC §2.2), so the standard
+/// [`HTTP_REQUEST_TIMEOUT`] is the right deadline and the UI polls
+/// [`get_analysis_run`].
+pub async fn create_artifact_analysis_run(
+    connection: &ReadyConnection,
+    artifact_id: &str,
+) -> Result<AnalysisRunStarted, ServiceCallError> {
+    if !is_canonical_uuid(artifact_id) {
+        return Err(ServiceCallError::InvalidArgument);
+    }
+    let path = format!("/artifacts/{artifact_id}/analysis-runs");
+    call_with(
+        connection,
+        Method::POST,
+        &path,
+        None,
+        // The service answers 202 Accepted (the run outlives the request,
+        // S8_SPEC §2.2) — not the 201 the older create routes answer.
+        &[StatusCode::ACCEPTED],
+        HTTP_REQUEST_TIMEOUT,
+    )
+    .await
+    .map(|(value, _)| value)
+}
+
+/// One artifact's runs, newest first (`created_at DESC, id ASC`).
+pub async fn list_artifact_analysis_runs(
+    connection: &ReadyConnection,
+    artifact_id: &str,
+) -> Result<AnalysisRunList, ServiceCallError> {
+    if !is_canonical_uuid(artifact_id) {
+        return Err(ServiceCallError::InvalidArgument);
+    }
+    let path = format!("/artifacts/{artifact_id}/analysis-runs");
+    call(connection, Method::GET, &path, None, StatusCode::OK).await
+}
+
+/// One run + all section results — the poll shape.
+pub async fn get_analysis_run(
+    connection: &ReadyConnection,
+    run_id: &str,
+) -> Result<AnalysisRun, ServiceCallError> {
+    if !is_canonical_uuid(run_id) {
+        return Err(ServiceCallError::InvalidArgument);
+    }
+    let path = format!("/analysis-runs/{run_id}");
+    call(connection, Method::GET, &path, None, StatusCode::OK).await
+}
+
+/// Requests cancellation (§7.3): a queued run is cancelled by the
+/// endpoint itself, a running run keeps running until the executor
+/// honors the intent at the next section boundary. Answers the run's
+/// poll shape either way; a terminal run is a 409 API error.
+pub async fn cancel_analysis_run(
+    connection: &ReadyConnection,
+    run_id: &str,
+) -> Result<AnalysisRun, ServiceCallError> {
+    if !is_canonical_uuid(run_id) {
+        return Err(ServiceCallError::InvalidArgument);
+    }
+    let path = format!("/analysis-runs/{run_id}/cancellation");
+    call_with(
+        connection,
+        Method::POST,
+        &path,
+        None,
+        &[StatusCode::OK],
+        HTTP_REQUEST_TIMEOUT,
+    )
+    .await
+    .map(|(value, _)| value)
+}
+
+/// Supersedes one terminal run with a successful replacement of the same
+/// artifact (§7.4, D-021): the set-once pointer, validated in one
+/// service transaction. Answers the run's poll shape with the pointer
+/// set.
+pub async fn supersede_analysis_run(
+    connection: &ReadyConnection,
+    run_id: &str,
+    superseded_by_analysis_run_id: &str,
+) -> Result<AnalysisRun, ServiceCallError> {
+    let (path, body) = supersession_request(run_id, superseded_by_analysis_run_id)?;
+    call_with(
+        connection,
+        Method::POST,
+        &path,
+        Some(body),
+        &[StatusCode::OK],
+        HTTP_REQUEST_TIMEOUT,
+    )
+    .await
+    .map(|(value, _)| value)
+}
+
 /// Percent-encodes a query value: every byte outside RFC 3986's unreserved
 /// set becomes `%XX`, so free text can never add parameters or path parts.
 pub fn encode_query_value(value: &str) -> String {
@@ -2063,6 +2267,96 @@ mod tests {
         let mut extra = good;
         extra["unexpected"] = serde_json::json!("x");
         assert!(serde_json::from_value::<Artifact>(extra).is_err());
+    }
+
+    #[test]
+    fn supersession_request_validates_and_builds() {
+        let replacement = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+        let (path, body) =
+            supersession_request(ASSESSMENT, replacement).expect("valid supersession request");
+        assert_eq!(path, format!("/analysis-runs/{ASSESSMENT}/supersession"));
+        assert_eq!(body.content_type, "application/json");
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&body.bytes).unwrap(),
+            serde_json::json!({ "superseded_by_analysis_run_id": replacement })
+        );
+    }
+
+    #[test]
+    fn supersession_request_rejects_bad_input() {
+        for (run, replacement) in [
+            ("not-a-uuid", ASSESSMENT),
+            (ASSESSMENT, "not-a-uuid"),
+            (ASSESSMENT, ""),
+            // Uppercase and unhyphenated forms are not the canonical
+            // spelling the service mints, so they are refused client-side.
+            (ASSESSMENT, "0F8FAD5B-D9CB-469F-A165-70867728950E"),
+            (ASSESSMENT, "0f8fad5bd9cb469fa16570867728950e"),
+            ("../../analysis-runs/x/supersession", ASSESSMENT),
+        ] {
+            assert_eq!(
+                supersession_request(run, replacement)
+                    .err()
+                    .map(|e| format!("{e:?}")),
+                Some(format!("{:?}", ServiceCallError::InvalidArgument)),
+                "{run:?}/{replacement:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn analysis_run_responses_are_closed_schemas() {
+        let section = serde_json::json!({
+            "id": ASSESSMENT, "artifact_section_id": ENDPOINT,
+            "locator": "§1", "sequence_index": 0, "outcome": "pending",
+            "failure_category": null, "attempt_count": 0,
+            "started_at": null, "completed_at": null, "supplied_target_count": 0
+        });
+        let run = serde_json::json!({
+            "id": ASSESSMENT, "artifact_id": ENDPOINT, "status": "queued",
+            "stop_reason": null, "superseded_by_analysis_run_id": null,
+            "model_provider": null, "model_display_name": null,
+            "model_version": null, "model_digest": null,
+            "embedding_model_provider": null, "embedding_model_display_name": null,
+            "embedding_model_version": null, "embedding_model_digest": null,
+            "embedding_dimensions": null, "embedding_normalization": null,
+            "embedding_similarity_metric": null, "embedding_config_version": null,
+            "framework_id": ENDPOINT, "framework_version": "v1",
+            "parser_version": null, "chunker_version": "1",
+            "retrieval_top_n": 8, "retrieval_config_version": "1",
+            "prompt_template_version": "1", "created_at": "2026-12-01T00:00:00",
+            "started_at": null, "completed_at": null, "section_results": [section]
+        });
+        assert!(serde_json::from_value::<AnalysisRun>(run.clone()).is_ok());
+        // A claimed run carries the identity the service wrote at claim
+        // time; the optional columns must parse as present values too.
+        let mut claimed = run.clone();
+        claimed["status"] = serde_json::json!("running");
+        claimed["model_provider"] = serde_json::json!("llamacpp");
+        claimed["model_display_name"] = serde_json::json!("Fixture Model 7B");
+        claimed["model_version"] = serde_json::json!("b12480");
+        claimed["model_digest"] = serde_json::json!("bb5d59e0");
+        claimed["embedding_dimensions"] = serde_json::json!(768);
+        claimed["embedding_normalization"] = serde_json::json!("euclidean");
+        claimed["embedding_similarity_metric"] = serde_json::json!("cosine");
+        claimed["embedding_config_version"] = serde_json::json!("1");
+        claimed["started_at"] = serde_json::json!("2026-12-01T00:00:01");
+        assert!(serde_json::from_value::<AnalysisRun>(claimed).is_ok());
+        let mut extra = run.clone();
+        extra["unexpected"] = serde_json::json!("x");
+        assert!(serde_json::from_value::<AnalysisRun>(extra).is_err());
+        // The list envelope is closed too.
+        let list = serde_json::json!({ "artifact_id": ENDPOINT, "analysis_runs": [run] });
+        assert!(serde_json::from_value::<AnalysisRunList>(list.clone()).is_ok());
+        let mut extra_list = list;
+        extra_list["unexpected"] = serde_json::json!("x");
+        assert!(serde_json::from_value::<AnalysisRunList>(extra_list).is_err());
+        // And the 202 poll handle.
+        let started = serde_json::json!({ "analysis_run_id": ASSESSMENT });
+        assert!(serde_json::from_value::<AnalysisRunStarted>(started.clone()).is_ok());
+        let mut extra_started = started;
+        extra_started["unexpected"] = serde_json::json!("x");
+        assert!(serde_json::from_value::<AnalysisRunStarted>(extra_started).is_err());
     }
 
     #[test]

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from starlette.requests import Request
 
+from ..analysis import AnalysisCoordinator
 from ..db import Database
 from ..model_runtime.download import DownloadManager
 from ..model_runtime.manager import ModelRuntimeManager
@@ -35,3 +36,16 @@ def get_downloads(request: Request) -> DownloadManager:
     if manager is None:
         raise ApiError(503, "download_unavailable", "The download service is not available.")
     return manager
+
+
+def get_analysis_coordinator(request: Request) -> AnalysisCoordinator:
+    """Sprint 8 analysis routes depend on the process-wide coordinator
+    (the ONE executor thread, S8_SPEC §2.2); absent (or not yet wired)
+    means the capability is unavailable, fail closed (mirrors
+    `get_model_runtime`)."""
+    coordinator: AnalysisCoordinator | None = getattr(
+        request.app.state, "analysis_coordinator", None
+    )
+    if coordinator is None:
+        raise ApiError(503, "analysis_unavailable", "The analysis service is not available.")
+    return coordinator

@@ -28,6 +28,7 @@ from fastapi import FastAPI
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
+from .analysis.coordinator import AnalysisCoordinator
 from .auth import SessionTokenAuthMiddleware
 from .challenge import StartupChallengeState
 from .config import Settings
@@ -36,6 +37,7 @@ from .db import Database
 from .evidence.ingest import IngestionService
 from .model_runtime.download import DownloadManager
 from .model_runtime.manager import ModelRuntimeManager
+from .routes.analysis_runs import router as analysis_runs_router
 from .routes.artifacts import router as artifacts_router
 from .routes.assessments import router as assessments_router
 from .routes.catalog import router as catalog_router
@@ -64,6 +66,7 @@ def create_app(
     ingestion: IngestionService | None = None,
     model_runtime: ModelRuntimeManager | None = None,
     downloads: DownloadManager | None = None,
+    analysis_coordinator: AnalysisCoordinator | None = None,
 ) -> FastAPI:
     """`database` is the migrated local database (Sprint 2). Both process
     entry points always pass one; it is optional here only so tests of
@@ -72,7 +75,11 @@ def create_app(
     Sprint 5 per-capability manager (S5-02); both entry points construct
     one and call `stop_all()` beside `ingestion.stop()` at shutdown.
     `downloads` is the Sprint 6 download manager (S6-04); both entry
-    points construct one and call `shutdown()` beside `stop_all()`."""
+    points construct one and call `shutdown()` beside `stop_all()`.
+    `analysis_coordinator` is the Sprint 8 executor singleton (S8-06):
+    the entry points construct ONE (the single executor thread, S8_SPEC
+    §2.2) over the same database + manager and call `shutdown()` first in
+    the shutdown sequence; analysis routes answer 503 without one."""
     resolved_settings = settings if settings is not None else Settings()
     docs_enabled = resolved_settings.environment == "development"
 
@@ -108,6 +115,10 @@ def create_app(
     app.state.model_runtime = model_runtime
     #: Sprint 6 download manager; download routes answer 503 without it.
     app.state.downloads = downloads
+    #: Sprint 8 analysis executor singleton; analysis routes answer 503
+    #: without it. Always present (possibly `None`) so the deps provider
+    #: never needs `hasattr` — the same convention as `startup_challenge`.
+    app.state.analysis_coordinator = analysis_coordinator
 
     # Outermost of our own middleware: every request, including ones to
     # undefined paths, is checked before routing ever occurs. The
@@ -148,6 +159,10 @@ def create_app(
     # request over the database + the model runtime manager, behind the
     # same middleware; a completed attempt answers 200 (S7_SPEC §3.8).
     app.include_router(classification_router)
+    # Sprint 8 analysis-run lifecycle (S8-06): guards + atomic create +
+    # enqueue answer 202 while the coordinator executor runs the run
+    # (S8_SPEC §2.2), behind the same middleware.
+    app.include_router(analysis_runs_router)
     if startup_challenge is not None:
         app.include_router(challenge_router)
 

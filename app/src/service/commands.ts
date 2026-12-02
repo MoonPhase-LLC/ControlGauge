@@ -1,5 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  AnalysisRunList,
+  AnalysisRunOut,
+  AnalysisRunStarted,
   Artifact,
   ArtifactList,
   Assessment,
@@ -132,6 +135,48 @@ export function correctArtifactClassification(
 /** The append-only attempt history, newest first. */
 export function listClassificationHistory(artifactId: string): Promise<ClassificationHistory> {
   return invoke<ClassificationHistory>("list_classification_history", { artifactId });
+}
+
+// --- Sprint 8 analysis-run lifecycle commands --------------------------------------
+// Creating a run answers 202 with the poll id only — the service's
+// coordinator executes it off the request thread, so the UI polls
+// `getAnalysisRun` until a terminal status (S8_SPEC §2.2). Cancel and
+// supersede answer the run's poll shape; everything uses the standard
+// request timeout.
+
+/** Creates one analysis run: guards + atomic create on the request thread, execution async. */
+export function createArtifactAnalysisRun(artifactId: string): Promise<AnalysisRunStarted> {
+  return invoke<AnalysisRunStarted>("create_artifact_analysis_run", { artifactId });
+}
+
+/** One artifact's runs, newest first. */
+export function listArtifactAnalysisRuns(artifactId: string): Promise<AnalysisRunList> {
+  return invoke<AnalysisRunList>("list_artifact_analysis_runs", { artifactId });
+}
+
+/** One run + all section results — the poll shape. */
+export function getAnalysisRun(runId: string): Promise<AnalysisRunOut> {
+  return invoke<AnalysisRunOut>("get_analysis_run", { runId });
+}
+
+/**
+ * Requests cancellation (§7.3): a queued run is cancelled by the endpoint
+ * itself, a running run keeps running until the executor honors the intent
+ * at the next section boundary. A terminal run rejects with 409.
+ */
+export function cancelAnalysisRun(runId: string): Promise<AnalysisRunOut> {
+  return invoke<AnalysisRunOut>("cancel_analysis_run", { runId });
+}
+
+/** Supersedes one terminal run with a successful replacement of the same artifact (§7.4). */
+export function supersedeAnalysisRun(
+  runId: string,
+  supersededByAnalysisRunId: string,
+): Promise<AnalysisRunOut> {
+  return invoke<AnalysisRunOut>("supersede_analysis_run", {
+    runId,
+    supersededByAnalysisRunId,
+  });
 }
 
 // --- Sprint 5 model management ---------------------------------------------------
