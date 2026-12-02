@@ -1931,7 +1931,7 @@ Playwright 4/4):
 ### S8-05 — Evaluation + coordinator: prompt/schema/rules/errors/coordinator/service + fake-provider battery
 - **Status:** DONE (2026-12-02); commit `4ecfb27` on
   `claude/sprint-8-evidence-to-control-mapping` (parent `eac99ea`), pushed with
-  this docs pass — branch CI run recorded at the next docs fold.
+  its docs pass; branch CI run 46983720536 green.
 - **Scope delivered:** the §2.1 F–K evaluation pipeline and §7 run lifecycle.
   `prompt.py`: PROMPT_TEMPLATE_VERSION "1" — the §5.2 system/user templates
   verbatim; targets render in IDENTIFIER space (the section id in the prompt
@@ -2068,6 +2068,65 @@ Playwright 4/4):
   vitest 92/92; cargo untouched (no Rust changes). Dev box Linux.
   Coordinator re-ran `scripts/validate` at `4ecfb27` before push (exit 0,
   1447p/42sk).
+
+### S8-06 — Run-lifecycle routes + AnalysisRunOut/SectionResultOut + Rust commands + TS types (shape sync in ONE commit)
+- **Status:** DONE (2026-12-02); commit `00d57ca` (branch
+  `claude/sprint-8-evidence-to-control-mapping`, parent `43bb41d`), pushed with
+  this docs pass — branch CI run recorded at the next docs fold.
+- **Scope delivered:** `routes/analysis_runs.py` (NEW) — the five §8 routes: `POST
+  /artifacts/{artifact_id}/analysis-runs` (§7.2 guards + atomic create + enqueue → **202**
+  `AnalysisRunStartedOut` poll handle), `GET /artifacts/{artifact_id}/analysis-runs` (newest first,
+  `created_at DESC, id ASC` — the executor claim query's own FIFO order), `GET
+  /analysis-runs/{run_id}` (run + ALL section results + per-section `supplied_target_count`),
+  `POST /analysis-runs/{run_id}/cancellation` (§7.3 cooperative cancel), `POST
+  /analysis-runs/{run_id}/supersession` (§7.4 set-once pointer). §8's exact `SectionResultOut`
+  (10 keys) + `AnalysisRunOut` (28 keys; deliberately absent: `model_id`, `embedding_model_id`,
+  `catalog_release_id`, `inference_settings`) in one pydantic module = the shape-sync boundary;
+  `extra="forbid"` bodies; `def`/threadpool handlers; `ApiError` snake_case bodies; canonical-UUID
+  shape check precedes every semantic answer; T-10 tripwired across all error bodies. Wiring:
+  `create_app(analysis_coordinator=…)` → `app.state.analysis_coordinator` + `get_analysis_coordinator`
+  dep answers 503 `analysis_unavailable` fail-closed; `main.py`/`supervised.py` construct the
+  coordinator and call `shutdown()` FIRST in the shutdown sequence (before `model_runtime.stop_all()`).
+  Rust (`service_api.rs` + `lib.rs`): 4 closed `deny_unknown_fields` response structs +
+  `AnalysisRunStarted`/`AnalysisRunList`, `supersession_request` validator (canonical-UUID both
+  sides), 5 async commands on `HTTP_REQUEST_TIMEOUT` (NO new deadline constants; create pins
+  **202 Accepted** per §2.2), registered in `generate_handler!`. TS (`types.ts` + `commands.ts`):
+  `AnalysisStatus` (7) / `SectionOutcome` (6) closed unions + `SectionResultOut`/`AnalysisRunOut`/
+  `AnalysisRunStarted`/`AnalysisRunList` + 5 wrappers — Rust structs and TS types written from the
+  same pydantic source in the SAME commit (§8.2 shape sync).
+- **Evidence:** commit `00d57ca` (ONE commit, 10 files +1820/−5); `test_analysis_routes.py` (26
+  tests): §8 guard matrix with fixed texts (404/409 + canonical-first ordering), 202 poll handle,
+  exact-key asserts (`_RUN_KEYS` 28 / `_SECTION_KEYS` 10), queued/completed/failed poll shapes,
+  list ordering with the id-ASC tiebreak, cancel queued/running + second-cancel-409 +
+  terminal-409 + 404, supersession happy path + full 404 matrix + §8-code 409 matrix + set-once
+  pointer/cycle + 422 body contract + auth, 503-without-coordinator wiring, T-10 tripwire. Rust:
+  `supersession_request_validates_and_builds` / `_rejects_bad_input` (uppercase + unhyphenated
+  UUIDs refused client-side) + `analysis_run_responses_are_closed_schemas` (queued-null AND
+  claimed-populated parses; extra key refused on the run, list, and 202 shapes). Mid-flight catches
+  recorded: PD-028 source-guard trip (Rust display-name fixture "Qwen2.5 7B" → synthetic "Fixture
+  Model 7B", caught by the full-suite re-run at HEAD) and a real Rust status-code bug (create
+  pinned 201 vs the service's 202; the round-trip test that would catch it is one of the 8
+  documented cargo baseline failures — fixed to `StatusCode::ACCEPTED` with in-code rationale).
+- **Deviations (documented):** 202 body = poll handle only (S6 `DownloadStartedOut` precedent,
+  spec silent); cancel/supersede answer 200 with the run's full Out shape (S6 `cancel_download`
+  returns-poll-shape precedent), snapshot read AFTER the action tx; list body = S7 history
+  envelope with full-Out items (one run shape everywhere); section results ordered by
+  `sequence_index` then `artifact_section_id` with non-optional `locator`/`sequence_index`
+  (RESTRICT FK guarantees the inner join); unknown-run 404 code = `run_not_found` (§8 table says
+  only "404"), non-canonical supersession id → 404 never semantic 409; fixed texts chosen for 3
+  unpinned codes (`analysis_run_not_cancellable`, `analysis_run_not_supersededable`,
+  `analysis_run_supersession_invalid`), §7.2/§4.5 pinned texts verbatim; `_GUARD_ERRORS` map lives
+  in the route module (S7 pattern) — `routes/errors.py` has no error table; GET list/detail routes
+  take only the database dep (pure reads).
+- **Gates:** validate fast EXIT 0 (10/10, vitest 92/92); pytest **1473p/42sk** (baseline
+  1447p/42sk, +26); mypy clean linux+win32 (184 files); ruff + format clean; cargo fmt clean +
+  clippy `-D warnings` clean + cargo test **117p/8f** (baseline 114p/8f, +3; the 8 failures ==
+  `scripts/cargo-test-baseline.txt` names EXACTLY, never fixed); vitest 92/92 (no UI tests added);
+  npm lint + typecheck:test clean. 1 suite warning = pre-existing starlette/anyio
+  DeprecationWarning. Coordinator spot-verified the code before folding: route create = 202 +
+  `AnalysisRunStartedOut`; Rust `create_artifact_analysis_run` pins `ACCEPTED` (the remaining
+  `CREATED` belongs to the pre-existing `create_assessment`); `_RUN_KEYS` = the §8 list exactly
+  (28); `run_not_found` code present.
 
 ## Later sprints (milestone level only)
 
