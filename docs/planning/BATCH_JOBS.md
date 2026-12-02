@@ -1727,8 +1727,14 @@ deterministic validator owns the range (the b12480 numeric-grammar lesson; check
 0.0–1.0, bool excluded — `json.loads` parses `1e999`→`inf` and accepts NaN); restart sweep
 relabels `running→interrupted` AND `queued→failed` (`service_restart`); the supersession pointer
 is set-once immutable; no numpy, no run-level wall cap (cancellation is the lever). 13 open
-questions with provisional pins (S8_SPEC §15) — **Q1 retrieval defaults + Q3 eval-sample
-composition are the AI-1 kickoff owner gates**; nothing proceeds past them silently.
+questions with provisional pins (S8_SPEC §15) — **OWNER RULINGS 2026-12-02**: Q1 retrieval
+defaults = implement provisional (revisit at S8-11; §4.9 configurable-evaluation foundation:
+top-N {4,8,16,32}, fusion {50/50,70/30,90/10}, floors, cross-method normalization — no sweep
+infra now); Q3 eval-sample composition APPROVED with required scenario coverage + metric list
+(§10.2/§10.4); Q2/Q4–Q13 = proceed async with reversible defaults, escalate only on the owner's
+material-impact list (spec §15 preamble). Priorities: evidence recall > mapping accuracy >
+evidence integrity > token/speed; fail-closed retained, no silent degradation; ground truth never
+model-adjusted; software acceptance separate from model acceptance.
 
 **Deferred incident record (Sprint 7 flake — rides the Sprint 8 kickoff per convention):** the
 Sprint 7 PR #24 CI run 46749198789 went red on the windows pytest leg — job 143007293966,
@@ -1758,6 +1764,73 @@ Playwright 4/4):
 | S8-09 | Eval dataset draft (`evaluation/mapping/`, 8 artifacts + 3 adversarial fixtures + `verified:false` manifest) + strict loader + structural tests | S8-05 |
 | S8-10 | Env-gated live integration (real gen+embed children; nullable-union grammar live check + contingency) + eval runner + DEV_MODELS §11 placeholder | S8-05 + S8-09 |
 | S8-11 | **Owner verification gate (human):** verify/correct ground truth → `verified:true` → runner green → sanity metrics + honesty sentence → finalize docs → reviewer gate | S8-10 |
+
+### S8-02 — Migration 0008_analysis_runs + ORM + enforcement triggers + tests
+- **Status:** DONE (2026-12-01); pushed @ `8893595`, branch CI run 46774581450 green.
+- **Scope delivered:** migration `0008_analysis_runs` — pure-add tables `analysis_run`,
+  `analysis_run_section_result`, `analysis_run_section_target`, `embedding_vector`; 12 named
+  CHECKs (`ck_<table>_<spec-name>` convention: run ×5, section_result ×4, embedding_vector ×3;
+  spec list exact — none on section_target, which carries FKs+PK only per spec §3.3);
+  `uq_section_result_run_section` + `uq_embedding_vector_subject` + 2 partial unique indexes
+  (control-only/enhancement-only targets, `sqlite_where`); run/result/target/vector indexes incl.
+  `ix_embedding_vector_digest`; self-FK `superseded_by_analysis_run_id` RESTRICT; 4 triggers
+  `trg_analysis_run_identity_fixed` / `trg_analysis_run_supersession` /
+  `trg_section_result_same_artifact` / `trg_section_target_same_artifact` (same-artifact pair
+  EXISTS-guarded: fire only when BOTH rows exist AND artifacts differ — missing rows fall to the
+  FK check for accurate attribution); exact-inverse downgrade with pointer-clear before
+  `drop_table` (DROP's implicit DELETE verifies immediate FKs per row, so a self-FK could fail on
+  row order — the pointer dies with the table anyway). ORM: Sprint 8 vocabulary tuples +
+  `CHUNKER_VERSION` + `AnalysisRun`/`AnalysisRunSectionResult`/`AnalysisRunSectionTarget`/
+  `EmbeddingVector` mapped classes with partial-index metadata. Tests: `test_migration_0008.py`
+  (34) + `test_schema.py` Sprint 8 section (+11). 0005/0006/0007 head pins maintained.
+- **Evidence:** standalone fresh-DB round trip (upgrade head → `alembic check` clean → downgrade →
+  re-upgrade, `foreign_key_check`/`integrity_check` clean); 26 parametrized identity-column
+  refusals; supersession set-once/self-ref/missing-FK; NULL-distinct partial-index coexistence;
+  downgrade preserves pre-existing data.
+- **Deviations (documented):** downgrade pointer-clear (above); EXISTS-guarded same-artifact
+  triggers; convention-prefixed CHECK names (0007 discipline); plain `framework_id`/
+  `catalog_release_id` columns per spec (no extra CHECKs beyond the spec list); old-test head-pin
+  maintenance (0007's mid-test alembic check → 0006-style pointer comment; at-head check retained).
+- **Gates:** validate fast EXIT 0 (10/10, vitest 92/92); pytest **1160p/42sk** (baseline
+  1115p/42sk, +45 = 34+11); mypy clean linux+win32 (159 files); ruff + format clean; standalone
+  alembic clean. 1 suite warning = pre-existing starlette/anyio DeprecationWarning.
+
+### S8-03 — Migration 0009_mapping_candidates + ORM + D-024 invariants triggers + tests
+- **Status:** DONE (2026-12-01); pushed @ `caef9ca`, branch CI run 46779922726 green.
+- **Scope delivered:** 0009-only vocabulary tuples (`RELATIONSHIP_TYPES`, `MAPPING_SOURCES`,
+  `RETRIEVAL_METHODS`, `DECISION_STATUSES`, `LOCAL_ANALYST_ID`, `REASONING_SUMMARY_MAX`,
+  `DECISION_NOTES_MAX`) + mapped classes `MappingCandidate`/`MappingCandidateSection`/
+  `AnalystDecision`; migration `0009_mapping_candidates` (`down_revision = "0008_analysis_runs"`,
+  pure-add): `mapping_candidate` (CHECKs source/relationship-type/D-015
+  `mapping_candidate_source_pairing` — ai rows require run + confidence ∈ [0.0,1.0] + retrieval
+  method, analyst_manual rows require all three NULL; `reasoning_summary ≤ 2000`; retrieval-method
+  domain; 4 RESTRICT FKs; indexes artifact/control/enhancement/run), `mapping_candidate_section`
+  (composite PK = D-024 #6 citation uniqueness + `ix_mapping_candidate_section_section`),
+  `analyst_decision` (status/revision≥1/notes≤2000 CHECKs + `uq_analyst_decision_revision`);
+  6 invariant rules as 7 trigger objects in the 0008 EXISTS-guard style:
+  `trg_mapping_candidate_framework_match` (D-024 #3 cross-chain artifact→assessment.framework_id
+  vs control.framework_id — enhancement case covered transitively), `…_enhancement_ownership` (#4),
+  `…_run_ownership` (#2, ai rows only), `trg_candidate_section_same_artifact` (#1/T-16),
+  `trg_mapping_candidate_immutable` (WHEN-changed over all 11 columns; no-op UPDATE stays legal),
+  `trg_analyst_decision_append_only` + `_delete` companion (D-005/D-024 insert-only).
+  `DATABASE.md` §13 finalized (as-built tables/CHECKs/indexes, ERD deviations, trigger→invariant
+  table, service-layer-recheck note).
+- **Evidence:** commit `caef9ca` (ONE commit); `test_migration_0009.py` (22 tests): CHECK domains
+  both ways incl. all six D-015 pairing violations + boundary confidences 0.0/1.0, duplicate
+  (candidate, revision) + duplicate citation refused with legal neighbors accepted, every trigger
+  refusal with same-shape ACCEPT cases — cross-framework via the SECOND-framework fixture
+  (FK-legal rows refused only by the cross-chain rule), 11-column parametrized immutability,
+  decision UPDATE and DELETE refused, FK-attribution negatives assert the trigger message is
+  ABSENT for missing referenced rows; exact-inverse downgrade drops only the 3 tables + 7 triggers
+  + 5 indexes; `test_schema.py` +8 (→ 64).
+- **Deviations (documented):** citation uniqueness = composite PK `pk_mapping_candidate_section`
+  (spec §3.5 allows PK-or-unique-index; ORM needs a PK); append-only rule = TWO single-event
+  triggers sharing one message (SQLite 3.45.1 rejects `BEFORE UPDATE OR DELETE` — probed live);
+  head-pin maintenance per the recurring DB-batch pattern (0008's mid-test check → pointer
+  comment, re-open revision bumped).
+- **Gates:** validate fast EXIT 0 (10/10, vitest 92/92); pytest **1190p/42sk** (baseline
+  1160p/42sk, +30 = 22+8); mypy clean linux+win32 (161 files); ruff + format clean; standalone
+  alembic upgrade→check→downgrade→re-upgrade clean.
 
 ## Later sprints (milestone level only)
 

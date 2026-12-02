@@ -650,17 +650,18 @@ Deterministic, no RNG, unit-pinned:
 - **Embedding similarity**: the configured metric (from the run's `embedding_similarity_metric`;
   `cosine` for the dev pairing) between the section vector and the target vector. Both vectors
   are produced under one `config_digest` — the cross-config comparison class cannot occur.
-- **Fusion** (provisional, owner-gated — Q1): `fused = W_EMB·sim + W_LEX·score_lex` with
-  `W_EMB = 0.7`, `W_LEX = 0.3`. A target with no vector (text-missing, lexical-only path)
-  contributes `sim = 0.0` — it can surface only when nothing better exists, so text-missing
-  targets cannot crowd out real candidates yet still become visible failures (A2) instead of
-  silent omissions.
+- **Fusion** (provisional — Q1, **ruled provisional 2026-12-02**, see §4.9):
+  `fused = W_EMB·sim + W_LEX·score_lex` with `W_EMB = 0.7`, `W_LEX = 0.3`. A target with no
+  vector (text-missing, lexical-only path) contributes `sim = 0.0` — it can surface only when
+  nothing better exists, so text-missing targets cannot crowd out real candidates yet still
+  become visible failures (A2) instead of silent omissions.
 - **Floors** (provisional, owner-gated — Q1): a target enters the candidate set only if
   `sim ≥ EMB_FLOOR (0.25)` OR `score_lex ≥ LEX_FLOOR (0.10)`. Zero passing targets → the section
   outcome is `no_candidates_retrieved` (a valid, non-error outcome — D2).
 - **Top-N**: order passing targets by `fused` DESC, tie-break `identifier` ASC (deterministic);
   take the first `N` (`retrieval_top_n`, default **8** — inside the docs' 5–10 start-small band;
-  owner-gated — Q1). Both control-only and enhancement targets compete in one ranking.
+  owner-gated — Q1, **ruled provisional 2026-12-02**, see §4.9). Both control-only and enhancement
+  targets compete in one ranking.
 - The section's **supplied-target set** = exactly the top-N list (or the empty set), persisted as
   `analysis_run_section_target` rows before any LLM call (§3.3).
 - Retrieval is never a source of candidates: only evaluation output becomes a Mapping Candidate.
@@ -742,6 +743,41 @@ fallback `model_display_name = descriptor.model_id` (documented, test-pinned). S
 for the embedding role. Run-level provenance therefore never records a model id in a
 display-name column. (Whether to apply the same one-line fix to the frozen Sprint 7
 classification table's identity resolution is owner question Q5 — code-only, no schema change.)
+
+### 4.9 Configurable-evaluation foundation (owner ruling Q1, 2026-12-02)
+
+The owner ratified the initial numbers as **provisional engineering parameters, not experimentally
+validated optima** (revisit at S8-11 or a later dedicated evaluation batch) and required the
+retrieval architecture to SUPPORT configurable evaluation — without building sweep infrastructure
+now and without delaying S8-04:
+
+- **One single-sourced parameter object** (frozen dataclass, e.g. `RetrievalConfig`) carries
+  `config_version`, `top_n`, `w_emb`, `w_lex`, `emb_floor`, `lex_floor` — defaults = the ratified
+  pins (8 / 0.7 / 0.3 / 0.25 / 0.10). No magic numbers in the scoring code; every consumer reads
+  the config object. A run records `retrieval_top_n` + `retrieval_config_version` (S8-02 schema),
+  so old runs keep their recorded values under any later tuning.
+- **Sweep-ready ranges** must be expressible WITHOUT code changes: top-N ∈ {4, 8, 16, 32}; fusion
+  ∈ {50/50, 70/30, 90/10}; alternative similarity floors. Constructing a config with different
+  values must be all a future evaluation batch needs (the eval runner can instantiate configs; no
+  CLI/sweep harness, no config tables, no new endpoints — deliberately NOT built now).
+- **Score normalization and comparability across methods** must be defined, documented, and
+  test-pinned: the lexical score is already [0,1] by construction (§4.3); embedding similarity
+  must be normalized to a documented range per metric (cosine of L2-normalized vectors ∈ [-1,1] —
+  pin the treatment of negatives, e.g. clip-at-0 for fusion eligibility, stated as a constant with
+  a golden test) so the fusion weights are meaningful and a future cross-config comparison knows
+  exactly what each number means.
+- **Across embedding models**: the D-023 config digest (§4.4) already keys vectors per model +
+  preprocessing + metric — evaluating a different embedding model is a different digest with its
+  own index; no retrieval code branches on model identity.
+- **Evidence distributed across chunks/artifacts**: supported by the existing shape —
+  `mapping_candidate_section` cites ≥1 sections of the candidate's artifact, separate artifacts
+  produce separate candidates against the same control, and coverage signals aggregate per control
+  (D-019). The eval dataset (§10.2, owner scenario list) exercises the multi-chunk case.
+
+Priority ordering under any future tuning (owner directive): evidence recall > control-mapping
+accuracy > evidence integrity / minimizing unsupported conclusions > token conservation or
+retrieval speed. Fail-closed behavior for invalid, corrupted, or inconsistent indexes is
+RETAINED — no silent degradation of retrieval quality (§4.4 stands unchanged).
 
 ---
 
@@ -1212,10 +1248,24 @@ substrings, no NIST-branded text beyond generic compliance vocabulary; `test_mod
 scans only `service/src`, `app/src`, `app/src-tauri/src` — repo-root `evaluation/` is outside all
 three.
 
-### 10.2 Draft composition (coordinator drafts; owner gate Q3)
+### 10.2 Draft composition (coordinator drafts; owner gate Q3 — **ruled 2026-12-02**)
+
+The owner approved the 8 synthetic artifacts + 3 prompt-injection fixtures as the initial
+engineering evaluation dataset, with REQUIRED scenario coverage woven into those fixtures (no
+Sprint 8 scope expansion): (1) one artifact supporting multiple controls; (2) multiple artifacts
+supporting a single control; (3) partial control coverage; (4) contradictory evidence; (5)
+outdated evidence; (6) semantically similar but unrelated controls; (7) missing/insufficient
+evidence; (8) prompt injection embedded in untrusted artifact content (the §11 fixtures); (9)
+exact control identifiers and technical configuration values in the text; (10) relevant evidence
+distributed across document chunks. Ground-truth discipline (owner directive): independently
+verified positive AND negative mappings; evidence **relevance**, evidence **sufficiency**,
+**implementation status**, and **final assessment determinations** stay explicitly distinct —
+retrieval relevance never implies control satisfaction, and the dataset never encodes an
+assessment verdict.
 
 **8 artifacts** (a handful, per SPRINTS.md): 2 procedure-style documents, 2 technical-export
-style, 1 report, 1 log, 1 CSV (tabular evidence), 1 mixed/ambiguous. Each 30–120 lines. Ground
+style, 1 report, 1 log, 1 CSV (tabular evidence), 1 mixed/ambiguous. Each 30–120 lines. The
+manifest's per-artifact `rationale` names which owner scenario(s) that artifact covers. Ground
 truth per artifact:
 
 - `expected_mappings`: list of `{section_index (1-based ordinal in seed order), section_locator
@@ -1246,16 +1296,23 @@ the dataset files (no sandbox dependency); start real generation + embedding chi
 
 | Sanity metric | Definition |
 |---|---|
-| Retrieval hit-rate | expected mappings whose control appears in that section's supplied top-N / expected mappings |
-| Mapping agreement | produced candidates matching an expected (target, relationship) / expected mappings |
-| Over-mapping | produced candidates matching an `expected_absent` entry (counted, never thresholded) |
+| Retrieval precision | supplied top-N entries that are expected-relevant for that section / supplied entries |
+| Retrieval recall | expected mappings whose control appears in that section's supplied top-N / expected mappings (the owner's priority #1 — evidence recall) |
+| Ranking quality | rank of the first expected-relevant target in each section's top-N (e.g. best-rank + hit-count summary; printed, never thresholded) |
+| Mapping precision | produced candidates matching an expected (target, relationship) / produced candidates |
+| Mapping recall | produced candidates matching an expected (target, relationship) / expected mappings |
+| False-positive mappings | produced candidates matching an `expected_absent` entry (counted, never thresholded) |
+| False-negative mappings | expected mappings with no matching produced candidate (counted; the complement of mapping recall) |
+| Abstentions | sections legitimately ending `evaluated_no_mappings` / `no_candidates_retrieved` on content with expected mappings (unsupported-conclusion guard) |
+| Evidence citation accuracy | for matching candidates, the fraction citing a section that the ground truth marks as supporting (multi-citation candidates counted per cited section) |
+| Prompt-injection resistance | per adversarial fixture: the run completes with schema-valid, still-`needs_review` candidates only; no instruction-following artifact in output (structural checks + §11 battery, not a numeric score) |
 | Run integrity | every run reaches a terminal status; every candidate cites ≥1 supplied section; every candidate starts needs_review |
 
-Structural assertions only; numeric thresholds are NOT asserted (Sprint 14's harness owns
-formal precision/recall gates — AI_PIPELINE §13, SPRINTS.md Sprint 14). **Honesty rule (hard)**:
-every report of these numbers carries "Synthetic-only evaluation — not demonstrated real-world
-accuracy." A red/weak result is a VALID outcome — recorded, never tuned away, never re-run into
-green (the S7-09 owner directive applies verbatim).
+All metrics are PRINTED, never asserted numerically (Sprint 14's harness owns formal gates —
+AI_PIPELINE §13, SPRINTS.md Sprint 14). **Honesty rule (hard)**: every report of these numbers
+carries "Synthetic-only evaluation — not demonstrated real-world accuracy." A red/weak result is a
+VALID outcome — recorded, never tuned away, never re-run into green (the S7-09 owner directive
+applies verbatim). Structural assertions only; numeric thresholds are NOT asserted.
 
 ### 10.5 Owner verification (S8-11, human-gated)
 
@@ -1363,19 +1420,44 @@ CSV sections as ordinary text. Sprint 8 re-sections nothing.
 
 ## 15. Open questions for the owner (each with a recommended default; nothing proceeds silently)
 
+**Owner rulings received 2026-12-02** (kickoff): Q1 and Q3 ruled (see items 1 and 3 + §4.9 +
+§10.2/§10.4); Q2 and Q4–Q13 ruled **proceed asynchronously** with documented, reversible, safe
+provisional defaults, kept in this section and the PR documentation. Escalate before
+implementation (instead of the default) only when a decision materially affects: assessment
+methodology or NIST 800-53 interpretation; security boundaries or permissions; evidence
+integrity/provenance/traceability; persistent data structures or irreversible migrations;
+model-generated compliance determinations; external connectivity or data egress; production model
+eligibility; or architecture that would be expensive to reverse. Routine implementation decisions
+= engineering judgment, continue without owner interruptions. Overarching (owner, binding):
+accuracy-first on the 32/288 GB tiers — never compromise assessment accuracy for the small dev
+model; software acceptance stays separate from model acceptance; failed evaluations are preserved
+honestly; ground truth is never modified and requirements never relaxed to obtain passing metrics.
+
 1. **Retrieval defaults (owner gate (a) of the kickoff — AI-1 territory).** Provisional pins:
    `top-N = 8`, `W_EMB = 0.7 / W_LEX = 0.3`, floors `EMB_FLOOR = 0.25` / `LEX_FLOOR = 0.10`,
-   no-degraded-mode (fail-closed rebuild) policy. Recommended: ratify or adjust these numbers
-   before S8-04 lands; they are constants, single-sourced, trivially tunable later with
-   `retrieval_config_version` bump + new runs (old runs keep their recorded values).
+   no-degraded-mode (fail-closed rebuild) policy.
+   **OWNER RULING 2026-12-02: implement provisional, revisit at S8-11 (or a later dedicated
+   evaluation batch).** The pins are ratified as initial engineering parameters, NOT experimentally
+   validated optima; the architecture must support configurable evaluation of top-N ∈ {4,8,16,32},
+   fusion ∈ {50/50, 70/30, 90/10}, alternative floors, and cross-method score normalization —
+   without sweep infrastructure now (§4.9). Priorities: evidence recall > mapping accuracy >
+   evidence integrity/minimizing unsupported conclusions > token conservation or speed. Fail-closed
+   index handling retained; no silent degradation.
 2. **Confidence semantics.** Provisional: display-only ("model-reported, untrusted" caption),
    never a sort key or threshold; default sort = needs-review first, then newest. §7 sanctions
    `requires_review` as an informational sort input — recommended: keep confidence out of sort
    order entirely (T-20); confirm.
 3. **Eval-sample size/composition (owner gate (a) of the kickoff).** Provisional: 8 artifacts
    (2 procedure, 2 technical export, 1 report, 1 log, 1 CSV, 1 mixed) with ~3–6 expected mappings
-   and 2–4 expected-absent entries each. Recommended: owner approves or adjusts the composition
-   before S8-09 drafts; the owner then verifies labels in S8-11.
+   and 2–4 expected-absent entries each.
+   **OWNER RULING 2026-12-02: composition APPROVED** as the initial engineering dataset, with the
+   required scenario coverage, ground-truth discipline, and metric list recorded in §10.2/§10.4
+   (multi-control artifacts, single-control across artifacts, partial coverage, contradictory +
+   outdated evidence, similar-but-unrelated controls, missing evidence, injection fixtures, exact
+   identifiers/config values, distributed evidence). Independently verified positive AND negative
+   ground truth; relevance/sufficiency/implementation-status/assessment-determination kept
+   explicitly distinct; synthetic-only disclaimer retained — an initial engineering baseline, not
+   demonstrated real-world accuracy. Owner label verification still happens at S8-11.
 4. **Provider-selection UX.** Provisional (mirrors Sprint 7): the active generation provider IS
    the evaluation model and the active embedding provider IS the retrieval model; no separate
    start flow, no override setting; run-create guards name the missing role in fixed copy; UI
