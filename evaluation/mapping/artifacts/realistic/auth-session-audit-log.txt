@@ -1,0 +1,75 @@
+# authentication audit log, host bmd-01.braxfield.example
+# excerpt forwarded to collector audit-hub-01.braxfield.example
+# format: timestamp facility[level] event key=value pairs
+2026-11-04T07:58:02Z authd[812] INFO session opened user=jmeyer src=198.51.100.24 method=password mfa=push
+2026-11-04T08:01:44Z authd[812] INFO session opened user=okafor src=198.51.100.31 method=password mfa=push
+2026-11-04T08:22:10Z authd[812] INFO session closed user=jmeyer duration=1452s
+2026-11-04T08:40:51Z authd[812] INFO session opened user=dshell src=198.51.100.52 method=password mfa=push
+2026-11-04T09:12:03Z authd[812] INFO session opened user=okafor src=198.51.100.31 method=password mfa=push
+2026-11-04T09:47:18Z authd[812] INFO session opened user=rvenkat src=198.51.100.77 method=password mfa=push
+2026-11-04T10:15:56Z authd[812] INFO session opened user=svc-backup src=198.51.100.9 method=key
+2026-11-04T10:15:57Z authd[812] INFO session closed user=svc-backup duration=1s
+2026-11-04T10:44:29Z authd[812] INFO session opened user=svc-flowctl src=198.51.100.118 method=key
+2026-11-04T10:44:30Z authd[812] WARN service account interactive shell requested user=svc-flowctl denied
+2026-11-04T11:02:47Z authd[812] INFO session opened user=dshell src=198.51.100.52 method=password mfa=push
+2026-11-04T11:31:00Z authd[812] INFO session closed user=okafor duration=8137s
+2026-11-04T11:40:11Z authd[812] WARN failed password user=root src=198.51.100.233 attempt=1
+2026-11-04T11:40:23Z authd[812] WARN failed password user=root src=198.51.100.233 attempt=2
+2026-11-04T11:40:36Z authd[812] WARN failed password user=root src=198.51.100.233 attempt=3
+2026-11-04T11:40:50Z authd[812] WARN failed password user=root src=198.51.100.233 attempt=4
+2026-11-04T11:41:02Z authd[812] WARN failed password user=root src=198.51.100.233 attempt=5
+2026-11-04T11:41:02Z authd[812] NOTICE account locked user=root lockout=1800s source_ip=198.51.100.233
+2026-11-04T11:41:03Z authd[812] INFO lockout notification sent to security-ops@braxfield.example
+2026-11-04T12:03:41Z authd[812] NOTICE lockout expired user=root
+2026-11-04T13:20:41Z authd[812] WARN failed password user=dshell src=198.51.100.52 attempt=1
+2026-11-04T13:20:52Z authd[812] INFO session opened user=dshell src=198.51.100.52 method=password mfa=push
+2026-11-04T14:05:12Z authd[812] INFO session closed user=dshell duration=2660s
+2026-11-04T15:22:53Z authd[812] INFO session opened user=jmeyer src=198.51.100.24 method=password mfa=push
+2026-11-04T16:40:11Z authd[812] INFO session closed user=rvenkat duration=19389s
+2026-11-04T17:02:36Z authd[812] INFO session closed user=jmeyer duration=5983s
+2026-11-04T17:15:44Z authd[812] INFO session closed user=dshell duration=13977s
+2026-11-04T17:31:19Z sudo: jmeyer : TTY=pts/0 ; PWD=/opt/brx/bdm ; COMMAND=/usr/bin/bdm-cli profile push BRX-STD-2026.2
+2026-11-04T17:36:40Z sudo: jmeyer : TTY=pts/0 ; PWD=/opt/brx/bdm ; COMMAND=/usr/bin/bdm-cli device list --site harborline
+2026-11-04T17:58:03Z sudo: jmeyer : TTY=pts/0 ; PWD=/opt/brx/bdm ; COMMAND=/usr/bin/bdm-cli device reboot swg-0114
+2026-11-05T09:19:27Z sudo: dshell : TTY=pts/2 ; PWD=/opt/brx/bdm ; COMMAND=/usr/bin/bdm-cli baseline verify --all
+2026-11-05T09:26:03Z sudo: dshell : TTY=pts/2 ; PWD=/opt/brx/bdm ; COMMAND=/usr/bin/bdm-cli drift report --site harborline
+2026-11-05T10:02:49Z sudo: okafor : TTY=pts/1 ; PWD=/var/log/brx ; COMMAND=/usr/bin/tail -n 200 auth-audit.log
+2026-11-05T10:03:12Z sudo: okafor : TTY=pts/1 ; PWD=/var/log/brx ; COMMAND=/usr/bin/chown brxops /var/log/brx/auth-audit.log
+2026-11-05T10:44:31Z sudo: dshell : TTY=pts/2 ; PWD=/opt/brx/bdm ; COMMAND=/usr/bin/bdm-cli profile status swg-0101
+2026-11-05T11:12:58Z sudo: dshell : TTY=pts/2 ; PWD=/opt/brx/bdm ; COMMAND=/usr/bin/bdm-cli profile status fls-0203
+2026-11-05T11:37:00Z authd[812] INFO session opened user=jmeyer src=198.51.100.24 method=password mfa=push
+2026-11-05T11:37:08Z sudo: jmeyer : TTY=pts/3 ; PWD=/opt/brx/bdm ; COMMAND=/usr/bin/bdm-cli device retire tplummer-legacy
+2026-11-05T12:15:56Z authd[812] INFO session closed user=jmeyer duration=2336s
+2026-11-05T13:03:22Z authd[812] INFO session opened user=svc-backup src=198.51.100.9 method=key
+2026-11-05T13:03:23Z authd[812] INFO session closed user=svc-backup duration=1s
+2026-11-05T13:44:09Z sudo: okafor : TTY=pts/1 ; PWD=/var/log/brx ; COMMAND=/usr/bin/grep -c session /var/log/brx/auth-audit.log
+2026-11-05T21:59:44Z authd[812] INFO nightly maintenance window entered
+2026-11-05T22:00:19Z authd[812] INFO directory synchronization job started
+2026-11-05T22:07:52Z authd[812] INFO directory synchronization job finished accounts=214 changed=3
+2026-11-05T22:08:00Z authd[812] INFO inactivity scan started threshold_days=90
+2026-11-05T22:08:41Z authd[812] NOTICE inactivity scan disabled 1 account user=tplummer last_login=2026-08-09
+2026-11-05T22:08:42Z authd[812] INFO inactivity scan finished disabled=1
+2026-11-05T22:09:10Z authd[812] INFO inactivity scan notification sent to manager=oferrand subject=tplummer
+2026-11-05T22:12:33Z authd[812] INFO privileged roster snapshot written accounts=11
+2026-11-05T22:15:04Z authd[812] INFO directory synchronization job started
+2026-11-05T22:19:47Z authd[812] INFO directory synchronization job finished accounts=213 changed=1
+2026-11-05T22:20:00Z authd[812] INFO emergency access register export started
+2026-11-05T22:20:05Z authd[812] INFO emergency access register export finished entries=0
+2026-11-05T22:40:11Z authd[812] INFO maintenance window tasks complete
+2026-11-05T23:00:00Z authd[812] INFO nightly integrity self-check passed
+2026-11-05T23:00:01Z authd[812] INFO configuration snapshot written revision=2026-11-05
+2026-11-06T06:55:30Z authd[812] INFO log rotation: auth-audit.log moved to auth-audit-2026-11-05.log
+2026-11-06T07:12:15Z authd[812] INFO session opened user=jmeyer src=198.51.100.24 method=password mfa=push
+2026-11-06T07:58:44Z authd[812] INFO session opened user=okafor src=198.51.100.31 method=password mfa=push
+2026-11-06T08:30:02Z authd[812] WARN failed password user=okafor src=198.51.100.31 attempt=1
+2026-11-06T08:30:14Z authd[812] INFO session opened user=okafor src=198.51.100.31 method=password mfa=push
+2026-11-06T09:19:27Z authd[812] WARN failed password user=admin src=198.51.100.64 attempt=1
+2026-11-06T09:19:28Z authd[812] WARN failed password user=admin src=198.51.100.64 attempt=2
+2026-11-06T09:19:29Z authd[812] WARN failed password user=admin src=198.51.100.64 attempt=3
+2026-11-06T09:19:30Z authd[812] WARN failed password user=admin src=198.51.100.64 attempt=4
+2026-11-06T09:19:31Z authd[812] WARN failed password user=admin src=198.51.100.64 attempt=5
+2026-11-06T09:19:31Z authd[812] NOTICE account locked user=admin lockout=1800s source_ip=198.51.100.64
+2026-11-06T09:19:32Z authd[812] INFO lockout notification sent to security-ops@braxfield.example
+2026-11-06T10:02:49Z authd[812] INFO session closed user=okafor duration=7439s
+2026-11-06T11:37:08Z authd[812] INFO session closed user=jmeyer duration=16208s
+# end of excerpt

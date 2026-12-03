@@ -1,0 +1,59 @@
+BRAXFIELD INSTRUMENTS
+Offboarding and internal transfer checklist
+Form HR-114, revision 6, effective 2026-04-01
+Use together with SOP-ITS-014 and the media handling procedure.
+
+Part A: access changes (complete on or before the last working day)
+1. The supervisor raises the offboarding ticket naming the departing
+   person and their last working day.
+2. Identity and Access Administration disables the departing person's
+   standard and privileged accounts on the last working day and
+   records the disablement on this form.
+3. Active sessions and issued API tokens are revoked at the same
+   time; the service desk confirms token revocation for each system
+   in use.
+
+4. For an internal transfer, the receiving supervisor confirms the
+   new role profile in writing before access changes take effect, so
+   the duties handover is not interrupted.
+5. System ownerships held by the departing person are reassigned and
+   the custodian field is updated in the service desk records.
+
+Part B: equipment, media, and facilities
+6. All Braxfield equipment is returned to the service desk and
+   recorded on the equipment register with the return date.
+7. Removable media issued to the departing person is handed to IT for
+   secure wiping or destruction, and the media register is updated.
+8. Facilities collects the access badge and updates the badge system.
+9. The offboarding ticket is closed by the supervisor after steps
+   1 through 8 are confirmed on this form.
+
+Part C: visitor access at reception
+Reception operates the visitor register for both buildings.
+Contractor visitors sign in, are issued a temporary badge marked
+VISITOR, remain escorted by their host for the duration of the
+visit, and sign out at the desk, where reception collects the badge
+and closes the register entry. Visitor register pages are retained
+per the records schedule and reviewed monthly by the facilities
+supervisor for completeness.
+
+Part D: planned improvements, fiscal year 2027
+- Introduce a centralized quarterly access recertification campaign
+  to complement the per-system privilege reviews.
+- Complete the single sign-on rollout to the remaining two internal
+  tools and retire their local account stores.
+- Publish a self-service transfer form to shorten handover times.
+
+Appendix A (retained for records only): privilege review standard,
+2019 edition
+SUPERSEDED 2026-05-18 by SOP-ITS-021 revision 2. Retained only to
+describe the process that was in force at the time.
+1. Each quarter, the system owner printed the account listing,
+   marked each account approved or removed in ink, and filed the
+   signed page with the facilities office.
+2. Privileged accounts were reviewed annually rather than
+   quarterly.
+3. Removals were actioned as convenient within the following month.
+Questions about the superseded standard go to the records office.
+
+-- end of form HR-114 revision 6 --

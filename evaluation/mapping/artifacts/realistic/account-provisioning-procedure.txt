@@ -1,0 +1,72 @@
+BRAXFIELD INSTRUMENTS
+Information Technology Standard Operating Procedure
+SOP-ITS-014: User Account Provisioning
+Revision 4, effective 2026-03-02
+Owner: Identity and Access Administration
+Review cycle: annual
+
+1. Purpose and scope
+This procedure governs the creation, modification, and disablement of
+user accounts on Braxfield corporate systems, including the SiteWatch
+device management console and the FlowSentry engineering workstation
+environment. It applies to employees, contractors, and service
+accounts at all sites, and to every system that authenticates against
+the corporate identity directory.
+
+2. Request and approval
+2.1 A provisioning request is raised in the service desk by the
+    requester's supervisor and must name the role profile requested.
+2.2 The role profile determines the access bundle; access outside
+    the bundle requires a written exception approved by the system
+    owner.
+2.3 Identity and Access Administration verifies the supervisor
+    approval and the start date before any account is created.
+2.4 Requests for privileged roles additionally require approval by
+    the IT security manager, recorded on the request ticket.
+2.5 The service desk closes the request only after the account is
+    confirmed active and the requester has acknowledged receipt.
+2.6 Requests are retained with their approvals for the period
+    defined in the records schedule.
+
+3. Account creation
+3.1 Standard accounts are created from the role profile template with
+    the default group memberships listed in the role catalog.
+3.2 Privileged accounts are issued as separate named accounts, never
+    as additional roles on a standard account, and are limited to the
+    staff listed on the current privileged-user roster, which is
+    reviewed quarterly by the access administration team.
+3.3 Service accounts are requested by the owning system administrator
+    and are created with a documented purpose statement and a named
+    custodian.
+3.4 Initial passwords are system-generated at a minimum length of 16
+    characters, delivered out of band, flagged for change at first
+    login, and never sent in the same channel as the username.
+3.5 The provisioning ticket records the account identifier, the
+    approving manager, and the activation timestamp.
+
+4. Automated directory integration
+4.1 The identity directory synchronizes nightly with the HR system
+    of record; new hires appear automatically on their start date.
+4.2 Role changes in the HR system update group memberships on the
+    next synchronization; manual group edits outside the exception
+    process in 2.2 are not permitted.
+4.3 Accounts that remain unused for 90 consecutive days are
+    disabled automatically by the directory job, and the account
+    custodian is notified by the service desk.
+4.4 The synchronization report lists every automated change from
+    the previous night and is reviewed each morning by the access
+    administration team on duty.
+4.5 Automated disablement never applies to emergency accounts;
+    those follow the exception process in section 5.
+
+5. Exceptions and records
+5.1 Emergency accounts may be activated outside business hours by
+    dual approval of any two members of the access administration
+    team. Each activation is entered in the emergency access
+    register with the approver names, the business justification,
+    and an expiry timestamp 72 hours after activation; renewal
+    requires the same dual approval.
+5.2 Provisioning records are retained for the life of the account
+    plus three years and are available to internal audit on request.
+
+-- end of SOP-ITS-014 revision 4 --

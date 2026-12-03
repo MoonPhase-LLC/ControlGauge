@@ -1,0 +1,80 @@
+Braxfield Device Manager (BDM) 7.3.1
+Baseline settings export
+Generated: 2026-11-16T02:00:04Z by bdm-scheduler on bdm-core-01.braxfield.example
+Scope: 63 managed devices (SiteWatch 400 gateways, FlowSentry controllers)
+Baseline profile: BRX-STD-2026.2 (signed 2026-08-30 by IT Security Management)
+Export id: 8f14e2b0-9c31-4a7e-b1f5-2d06c77a91e2
+
+The export lists every managed setting with its expected value under the
+signed baseline profile, whether the setting is enforced by the profile,
+and how many of the 63 managed devices conform. Control references use
+the site's internal compliance mapping and are included for the review
+team. Settings are grouped into the four blocks used by the BDM console.
+
+Report contact: device engineering, extension 4410.
+
+================ block: access control ================
+setting: management_session_inactivity_logout
+expected: enabled, timeout 15 minutes
+enforced: yes
+devices conformant: 63 of 63
+control_ref: AC-2(5)
+
+setting: console_failed_attempt_lockout
+expected: lock the console account for 30 minutes after 5 failed attempts
+enforced: yes
+devices conformant: 63 of 63
+control_ref: AC-7
+
+note: both settings are enforced by the signed profile and cannot be
+changed from the device console.
+
+================ block: cryptographic protection ================
+setting: management_interface_tls_minimum
+expected: TLS 1.2 or higher, cipher suites from the approved list
+enforced: yes
+devices conformant: 63 of 63
+control_ref: SC-8
+
+setting: local_log_store_encryption
+expected: AES-256-GCM at rest, key rotation every 12 months
+enforced: yes
+devices conformant: 63 of 63
+control_ref: AU-9(3)
+
+note: cipher-suite list is published in the site cryptography standard.
+
+================ block: audit logging ================
+setting: event_forwarding
+expected: forward all security events to collector audit-hub-01.braxfield.example over TLS
+enforced: yes
+devices conformant: 63 of 63
+control_ref: AU-6(4)
+
+setting: local_event_retention
+expected: retain local events 400 days before overwrite
+enforced: yes
+devices conformant: 63 of 63
+control_ref: AU-11
+
+note: the collector is hosted on the monitoring network and is reachable
+from all device subnets.
+
+================ block: baseline enforcement ================
+setting: baseline_profile_signature_check
+expected: refuse unsigned or re-signed baseline profiles at import
+enforced: yes
+devices conformant: 63 of 63
+control_ref: CM-6
+
+setting: drift_response
+expected: revert out-of-band setting changes at next check-in, alert on repeat
+enforced: yes
+devices conformant: 63 of 63
+control_ref: CM-6(1)
+
+note: drift alerts repeat to the device engineering rota email.
+
+================ footer ================
+export complete: 8 settings checked, 504 checks run, 504 conformant
+next scheduled export: 2026-11-17T02:00:00Z
