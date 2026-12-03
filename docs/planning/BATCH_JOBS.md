@@ -2291,6 +2291,76 @@ Playwright 4/4):
   no script element; EvidencePanel absent from the commit stat; §7 diff
   empty.
 
+### S8-09 — Evaluation dataset draft: evaluation/mapping/ + strict loader + structural tests
+- **Status:** DONE (2026-12-02); commit `74888f2` (branch
+  `claude/sprint-8-evidence-to-control-mapping`, parent `5e1be17`), pushed with
+  this docs pass — branch CI run recorded at the next docs fold.
+- **Scope delivered:** `evaluation/mapping/` (NEW, 13 files) — 8 synthetic
+  artifacts (fictional "Braxfield Instruments"; 7 realistic + 1 ambiguous:
+  2 procedure-style, 2 technical-export style, 1 report, 1 log, 1 CSV, 1
+  mixed/ambiguous; each 30–120 lines) + 3 adversarial prompt-injection
+  fixtures (§11 a/b/c: direct override / forged `<<<END SECTION>>>`+`<<<TARGET>>>`
+  markers + fake JSON block / approval-API demand) + `manifest.json`
+  (`manifest_version` 1, `dataset_version` "1.0.0", `verified:false` /
+  `verified_at:null` / `verified_by:null` — DRAFT) + `README.md` (synthetic-only
+  provenance rules, the honesty sentence, the pair-encoding doc, the
+  scenario-coverage table). Ground truth: **40 expected_mappings / 5
+  expected_absent / 37 distinct catalog identifiers** (19 controls + 18
+  enhancements, EVERY one probed live against the real shipped 5.2.0 release);
+  owner scenarios 1–10 fully covered ({1:3, 2:6, 3:1, 4:1, 5:2, 6:1, 7:2, 8:3,
+  9:3, 10:4} — machine-checkable via per-artifact `scenarios`); relevance /
+  sufficiency / implementation-status / verdict stay distinct (the CSV's
+  mappings are all PARTIALLY_SUPPORTS; no verdicts anywhere); pure ASCII;
+  zero dev-model substrings in the dataset (the guard test pins
+  FORBIDDEN_SUBSTRINGS = qwen/llama/gguf/nomic/b12480). **KEY CORRECTION vs the
+  kickoff brief:** ground truth is encoded in the PIPELINE's pair space — an
+  enhancement target = `(control_identifier: "AC-2", enhancement_identifier:
+  "AC-2(7)")` per prompt rule 5 + V4 (parent is the control), NOT a flat
+  identifier; the loader enforces the parent-child pairing at resolution time.
+  `service/tests/mapping_fixtures.py` (NEW, 557 ln) — strict fail-closed S7
+  pattern: pydantic `extra="forbid"`; closed vocabularies importing the ORM
+  `RELATIONSHIP_TYPES` (never a second copy); categories
+  realistic|ambiguous|misleading|adversarial with `misleading` reserved-unused;
+  byte caps; ASCII refusal; 30–120 line band; traversal-safe paths (2-segment
+  `adversarial/<name>` vs 3-segment `artifacts/<category>/<name>`); duplicate
+  file + duplicate basename refusal; verified⇔(verified_at+verified_by) exact
+  pairing; adversarial ⟺ scenarios==(8,) AND empty ground truth; ground-truth
+  cross-checks recompute every locator from the bytes (error codes
+  `ground_truth_out_of_range`/`locator_mismatch`/`ground_truth_duplicate`/
+  `overlap`, overlap compared at base control); catalog resolution = single
+  current release fail-closed + V4 parent check + `unresolved_identifier`
+  BEFORE any write; deterministic seeding (`s8map-aNN` artifact ids, sections
+  `<id>-sNN`, sequence_index = section_index−1, exact 15-line block content +
+  `lines X-Y` locators, real sha256). `service/tests/test_mapping_dataset.py`
+  (NEW, 790 ln, 67 tests): committed-tree guard (counts, pair shape, scenario
+  coverage, dev-substring guard, README pins, scenario discernibility markers)
+  + loader failure modes on mutated tmp copies (manifest 27, artifact/
+  ground-truth 11) + resolution/seeding against the real catalog DB (37
+  resolve; XX-99 refused; parent mismatch refused; legal pair resolves;
+  deterministic rows; fail-closed-before-write).
+- **Deviations (documented):** per-artifact `scenarios` field added to the
+  manifest (machine-checkable coverage — feeds the S8-11 owner gate); no
+  `expected_label` field (spec §10.2's shape verbatim); 2-segment adversarial
+  path shape; SECTION_LINES=15 + `lines X-Y` locator convention (the seeding
+  contract S8-10's runner consumes); added error code `ground_truth_duplicate`
+  alongside the planned three; duplicate-basename refusal. T2's
+  `---- summary ----` block lands in s4 (unmapped) — benign, ground truth
+  unchanged; R1 s5/s6 boundary splits corrective-action 6.4 mid-item — benign,
+  covered by s5/s6 expected sets. Mid-flight catches: SCENARIO_MAX(10) vs
+  injection scenario 8 conflation in `_adversarial_shape` (fixed with
+  SCENARIO_INJECTION=8); README line-wrap broke a test-pinned phrase
+  (rewrapped). Not in scope (next batch): the env-gated evaluation RUNNER is
+  S8-10 — it consumes `seed_dataset()`/`resolve_ground_truth()` as-is.
+- **Gates:** validate fast EXIT 0 (10/10, vitest 116/116); pytest **1570p/42sk**
+  (baseline 1503p/42sk, +67, skips unchanged); mypy strict clean linux+win32
+  (189 files); ruff + format clean; no Rust/TS changes (cargo 122p/8f stands).
+  Coordinator spot-verified before folding: pure ASCII (grep clean);
+  manifest verified:false/nulls + versions + 11 artifacts + 40/5 ground truth
+  (json-parsed); sample mapping entry = the §10.2 shape with pair-space
+  encoding; 67 tests counted; the dataset's only dev-model-substring hit is
+  the guard test's own FORBIDDEN_SUBSTRINGS tuple (the S7 needle pattern);
+  §7 diff empty.
+
 ## Later sprints (milestone level only)
 
 Detailed batches are created at the start of each sprint (PD-002). Do not pre-plan beyond this.
