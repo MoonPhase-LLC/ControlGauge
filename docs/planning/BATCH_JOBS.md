@@ -2211,6 +2211,86 @@ Playwright 4/4):
   pins `&[StatusCode::OK]`; `_CANDIDATE_KEYS`/`_DECISION_KEYS`/`_COVERAGE_KEYS`
   exact per §8; 30 tests counted.
 
+### S8-08 — Mapping review UI (MappingsPanel, run affordances + polling, candidate list/detail, decision flow, coverage panel)
+- **Status:** DONE (2026-12-02); commit `b6a1b74` (branch
+  `claude/sprint-8-evidence-to-control-mapping`, parent `a15933a`), pushed with
+  this docs pass — branch CI run recorded at the next docs fold.
+- **Scope delivered:** NEW `app/src/components/mapping/` mirroring the `evidence/`
+  layout (`mappingText.ts` + `MappingsPanel.tsx` + `CandidateSection.tsx` +
+  `CandidateDetail.tsx` + `CoveragePanel.tsx` + `mapping.test.tsx`), wired below
+  `EvidencePanel` on `AssessmentDetailScreen` (+3 lines; no new screen, no nav
+  change; `EvidencePanel.tsx` untouched). §9.2 run affordances: Analyze per
+  artifact (guard shape = §7.2.1 parsed/partial + sections,
+  disabled-with-tooltip otherwise) → `create_artifact_analysis_run` (202) → the
+  evidence-panel polling idiom (POLL_MS 1500 re-list interval, active only
+  while any run is queued/running — no new timer abstraction); in-flight chip
+  `Queued/Running · x/y sections` (terminal outcomes count as done) + Cancel;
+  terminal runs newest-first with the 7-value status badge set, fixed
+  stop-reason wording, per-section failure wording via the fixed-code→message
+  map, CLIENT-DERIVED candidate count (grouping
+  `list_assessment_mapping_candidates` rows by `analysis_run_id` — no field in
+  `AnalysisRunOut`, S8-07 surface frozen), and the Supersede… affordance +
+  confirmation dialog restating the D-021 copy. §9.3: rows = identifier+title,
+  4 fixed relationship tones, `confidence 0.91 (model-reported)`, decision
+  badge (missing decision row renders as the needs-review-by-definition
+  default), run linkage / "Analyst-added"; Q2 sort (needs-review first, then
+  created_at DESC, id tiebreak); artifact + decision filters; BOTH standing
+  captions verbatim (coordinator grep-verified in `mappingText.ts`: authority
+  line, untrusted-confidence line, D-021 "not silently revoked" copy);
+  expandable detail with T-21 inert plain-text reasoning (`<script>`-looking
+  fixture asserted as an escaped text node, `querySelector("script")` null),
+  blockquoted plain-text citations, provenance line, and the "Older analysis"
+  flag with the §9.3 D-021 copy verbatim. §9.4 CoveragePanel:
+  controls-then-their-enhancements order preserved, six D-019 badges rendered
+  simultaneously wherever true (support + conflict coexistence test-pinned),
+  no verdict/percentage/sufficiency language (test-pinned absent). §9.5:
+  Approve/Reject/Needs review + optional notes (≤2000, live counter) carrying
+  the current revision as `expected_revision`; on 409
+  `decision_revision_conflict`: refetch via `get_mapping_candidate`, adopt the
+  current revision, announce the §9.5 message, keep the analyst's draft — no
+  silent overwrite, no resubmit (test drives a second write carrying the fresh
+  revision). All error surfacing via `describeServiceError`; mockIPC handlers
+  read RAW camelCase invoke keys (`args.artifactId`) with snake_case bodies
+  (the Tauri mock gotcha); fake timers (`shouldAdvanceTime`) for the
+  polling/cancel tests; error tests rendered WITHOUT StrictMode.
+- **Deviations (documented):** SELF-CONTAINED panel (kickoff-ordered
+  interpretation of §9.2) — fetches the assessment's artifacts itself so
+  EvidencePanel stays untouched. Client-side candidate count
+  (kickoff-ordered). Supersede direction: affordance on the terminal
+  succeeded/partial run being superseded (pointer null), selector picks the
+  REPLACEMENT per §9.2's "selects the replacement run", narrowed to
+  §7.4.4-accepted replacements (succeeded/partial, same artifact, ≠ self);
+  already-superseded runs show "Superseded by run <prefix>" instead of the
+  button. Provenance composed client-side (the frozen detail shape carries
+  only run_status/run_superseded; joins the candidate's run against the
+  artifact's run list; reduced line on a join miss); citations render
+  locator-only (CitationOut = id + locator in the frozen shape; content not
+  re-fetched); no enhancement-title field exists → identifier + control_title;
+  disabled-tooltip = native `title` (no tooltip primitive); supersede dialog =
+  inline non-modal role="dialog" region (the DownloadDialog pattern; no new
+  deps); stop-reason/failure-category vocabularies pinned as const tuples in
+  mappingText.ts (TS shape has no stop_reason union) with
+  compile-time-exhaustive maps + per-member tests; provenance "retrieval"
+  renders the candidate's own retrieval_method; empty coverage rows render
+  factual "No signals" (never sufficiency wording). Decision history display
+  stays Sprint 10 (current status + revision only). Mid-flight catches
+  recorded: CandidateDetail's provenance effect initialized its cancellation
+  flag `true` (run join never landed — caught by the test); provenance segment
+  order corrected to the spec line (retrieval before top-N); RTL getByText
+  breaks on multi-text-node lines (confidence + linkage share one <p>) →
+  data-testid + toHaveTextContent. PD-028: synthetic display names only
+  ("Fixture Model 7B"/"Fixture Embed Small"); guard grep clean over app/src.
+- **Gates:** validate (NO arg) EXIT 0 (10/10); vitest **116/116** (baseline
+  92/92, +24; grep-counted, no it.each); npm lint + typecheck:test exit 0;
+  pytest 1503p/42sk, mypy, ruff/format, cargo all UNTOUCHED (no Python/Rust
+  changes — baselines stand by construction); Playwright stays **4/4** (no e2e
+  changes; review flows need a live model + data; the smoke suite drives the
+  list/create screens only, never AssessmentDetailScreen). Coordinator
+  spot-verified before folding: 24 new tests counted; all three standing
+  copies present verbatim in `mappingText.ts`; T-21 inert-text test asserts
+  no script element; EvidencePanel absent from the commit stat; §7 diff
+  empty.
+
 ## Later sprints (milestone level only)
 
 Detailed batches are created at the start of each sprint (PD-002). Do not pre-plan beyond this.

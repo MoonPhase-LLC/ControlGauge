@@ -5,15 +5,15 @@ documents describe plans or decisions; none of them track progress. Navigation:
 [MASTER_PLAN](MASTER_PLAN.md) · [BATCH_JOBS](BATCH_JOBS.md) · [EXECUTION_RULES](EXECUTION_RULES.md) ·
 [DECISION_LOG](DECISION_LOG.md)
 
-Last updated: 2026-12-02 (Sprint 8 in flight — S8-01..S8-07 landed; S8-02..S8-06 pushed green (runs 46779922726 / 46774581450 / 46951235344 / 46983720536 / 46996356691), S8-07 pushed with this docs pass; owner rulings 2026-12-02 recorded in S8_SPEC §15: Q1 retrieval pins provisional + §4.9 configurable-evaluation foundation, Q3 eval composition approved with scenario coverage, Q2/Q4–Q13 async).
+Last updated: 2026-12-02 (Sprint 8 in flight — S8-01..S8-08 landed; S8-02..S8-07 pushed green (runs 46779922726 / 46774581450 / 46951235344 / 46983720536 / 46996356691 / 47004594917), S8-08 pushed with this docs pass; owner rulings 2026-12-02 recorded in S8_SPEC §15: Q1 retrieval pins provisional + §4.9 configurable-evaluation foundation, Q3 eval composition approved with scenario coverage, Q2/Q4–Q13 async).
 
 ## Position
 
 | Item | Value |
 |---|---|
 | Current sprint | Sprint 8 — Evidence-to-Control Mapping ("largest integration point, highest risk", MASTER_PLAN; gates sprints 9–12 + 14). Kickoff 2026-12-01 on `claude/sprint-8-evidence-to-control-mapping`; binding spec `docs/planning/S8_SPEC.md` (architect) landed in S8-01 |
-| Active batch | S8-07 candidate/decision/coverage routes (`analysis/queries.py` pure read layer + `routes/mapping.py` 5 routes incl. D-019 six-signal coverage + E4 decision conflict; Rust 5 commands + closed structs; TS 4 unions + 7 types + 5 wrappers — one-commit shape sync; +30 route tests, cargo 122p/8f). Batch history: BATCH_JOBS Sprint 8 table |
-| Next action | Continue the batch train: S8-08 mapping review UI (`MappingsPanel`, run affordances analyze/cancel/supersede + polling, candidate list/detail, decision form w/ expected-revision + 409 recovery, older-analysis flag, coverage-signals panel, standing captions, fixed failure-wording map; vitest growth per §9.6, Playwright stays 4/4) → S8-09 dataset → S8-10 live → S8-11 owner gate. Owner items to schedule: PD-029 ratification, 32/288 GB tier validation (identical criteria, no 7B-specific optimization), PAT rotation, S5+S6 manual UI acceptance. The RED classification eval does NOT block Sprint 8 — software success ≠ model success (DEV_MODELS §10) |
+| Active batch | S8-08 mapping review UI (new `app/src/components/mapping/`: MappingsPanel self-contained below EvidencePanel, run affordances + 1500ms polling, candidate list/detail w/ Q2 sort + standing captions, decision flow w/ 409 recovery, CoveragePanel w/ D-019 coexistence badges; vitest 116/116). Batch history: BATCH_JOBS Sprint 8 table |
+| Next action | Continue the batch train: S8-09 evaluation dataset draft (`evaluation/mapping/`: 8 synthetic artifacts w/ expected/absent ground truth + 3 adversarial fixtures + manifest verified:false + README; `mapping_fixtures.py` strict loader; structural tests — loader validation, catalog-identifier resolution, source-guard green, draft-labeled everywhere; NO runner — that is S8-10) → S8-10 live integration → S8-11 owner gate → reviewer gate → PR Config A. Owner items to schedule: PD-029 ratification, 32/288 GB tier validation (identical criteria, no 7B-specific optimization), PAT rotation, S5+S6 manual UI acceptance. The RED classification eval does NOT block Sprint 8 — software success ≠ model success (DEV_MODELS §10) |
 | Baseline | `origin/main` @ `31532c0` (S7 close-out docs PR #25; prior: Sprint 7 `e620cfe`, S6.1-09 `4dbd143`, Sprint 6 `cd5d569`) |
 | Branch CI | Required check = `CI Gate` (branch protection Config A on `main` since 2026-11-30: strict + enforce_admins, no reviews — merges via PR only). Concurrency groups are event-scoped (push ≠ PR — S6.1-09) so a cancelled run can never poison the required check. Green evidence: branch runs 46324885085 + 46334223731; PR run 46346932787 (all 8 jobs); demo polarities 46325712198 red / 46326459178 + 46326997341 green |
 | Sprint 5 commits | Kickoff docs `b4451e8`; S5-01 `58a2fa1`, S5-02 `ceea877`, S5-03 `d62fff1`, S5-04 `d7c0ba8`, S5-05 `f163967`, S5-06 `5959a4c`, S5-07 `d97cd58`; review fix round `5934465`; merge `5925928`; CI fix-forwards `e1ff803`/`e55a1be` and `6945871`/`fd9d356` |
@@ -64,7 +64,7 @@ Last updated: 2026-12-02 (Sprint 8 in flight — S8-01..S8-07 landed; S8-02..S8-
 | 6 Hardware detection + model catalog/recommendations | Complete (merged to `main` 2026-11-23 @ `cd5d569`, §7, reviewer APPROVE; CI green 7/7 post-fix-forward-4; manual UI acceptance run still operator-gated) |
 | 6.1 Cross-platform validation + dev-infra hardening | Complete (PRs #21/#22/#23 merged 2026-11-30 under protection Config A, PD-027; S6.1-09 `4dbd143`) |
 | 7 Artifact classification | Complete (PR #24 merged 2026-12-01 @ `e620cfe`, §7 Config A; reviewer APPROVE; software side closed — gated eval recorded RED per the owner's PROVISIONAL ENGINEERING GATES, a valid outcome; tier validation queued; PD-029 ratification pending) |
-| 8 | Evidence-to-Control Mapping — in progress (kickoff 2026-12-01; owner rulings 2026-12-02: Q1 provisional + Q3 approved, Q2/Q4–Q13 async; S8-01..S8-07 landed) |
+| 8 | Evidence-to-Control Mapping — in progress (kickoff 2026-12-01; owner rulings 2026-12-02: Q1 provisional + Q3 approved, Q2/Q4–Q13 async; S8-01..S8-08 landed) |
 | 9–16 | Not started |
 
 ## Blockers and pending decisions
@@ -235,6 +235,19 @@ migration `0007` folded both, DATABASE §11/§12.)
 - Rust/TS untouched by S6-08 — S6-07 baselines stand: cargo **112p/8f** (documented failing
   set), vitest **85/85**, Playwright **4/4**, `npm run build` exit 0.
 
+## Last verified on Linux (2026-12-02, Sprint 8 S8-08)
+
+- `app` (S8-08 `b6a1b74`): npm lint + typecheck:test clean; vitest **116/116** (92 + 24
+  mapping tests, grep-counted, no it.each); Playwright stays 4/4. NEW
+  `app/src/components/mapping/` (6 files, +2272 incl. tests) wired below EvidencePanel
+  (+3 lines in AssessmentDetailScreen; EvidencePanel untouched).
+- `service` + `app/src-tauri` untouched — pytest 1503p/42sk, mypy 187f, cargo 122p/8f
+  baselines stand by construction.
+- Coordinator spot-verified before folding: standing captions + D-021 copy verbatim in
+  `mappingText.ts`; T-21 inert-text test asserts no script element; 24 tests counted.
+- `scripts/validate` fast exit 0 re-run by the coordinator at `b6a1b74` before push.
+- S8-07 branch CI run 47004594917 green.
+
 ## Last verified on Linux (2026-12-02, Sprint 8 S8-07)
 
 - `service` (S8-07 `7b46077`): ruff + `ruff format --check` clean; mypy strict clean (187
@@ -339,6 +352,7 @@ migration `0007` folded both, DATABASE §11/§12.)
 
 ## Update log (newest first; keep to one line each)
 
+- 2026-12-02 — S8-08 mapping review UI landed `b6a1b74` (MappingsPanel self-contained below EvidencePanel: run affordances + polling + supersede dialog w/ D-021 copy, candidate list/detail w/ Q2 sort + inert T-21 rendering + older-analysis flag, decision flow w/ 409 recovery, CoveragePanel D-019 coexistence; vitest 92→116, backend baselines untouched; coordinator verified 3 standing copies verbatim); BATCH_JOBS entry folded; pushed with this docs pass. S8-07 branch CI run 47004594917 green.
 - 2026-12-02 — S8-07 candidate/decision/coverage routes landed `7b46077` (queries.py pure read layer + 5 routes w/ D-019 six-signal coverage + E4 revision conflict; Rust 5 commands all pin OK, no serde flatten; TS unions/types/wrappers — one-commit shape sync; +30 tests → pytest 1503p/42sk, mypy 187f, cargo 122p/8f, vitest 92/92; coordinator corrected 1 draft misattribution); BATCH_JOBS entry folded; pushed with this docs pass. S8-06 branch CI run 46996356691 green.
 - 2026-12-02 — S8-06 run-lifecycle routes + shape sync landed `00d57ca` (5 §8 routes w/ 202 poll handle + exact-key Out asserts, Rust 5 commands + closed structs w/ create pinned 202, TS unions/types/wrappers — one-commit three-layer sync; +26 route tests → pytest 1473p/42sk, mypy 184f, cargo 117p/8f, vitest 92/92; PD-028 Rust-fixture trip + real 201→202 Rust bug caught mid-flight); BATCH_JOBS entry folded (coordinator code-verified 4 claims); pushed with this docs pass. S8-05 branch CI run 46983720536 green.
 - 2026-12-02 — S8-05 evaluation + coordinator landed `4ecfb27` (prompt/schema V1, rules V1–V8 w/ V6 isfinite gate, two-vocabulary errors, executor lifecycle + restart sweep + §4.8 claim-time identity, decision/supersession write paths; migration 0010 identity-claim fix-forward; +127 tests → pytest 1447p/42sk, mypy 182f clean, validate exit 0 re-run by coordinator; DATABASE §13 amendment note); BATCH_JOBS entry folded (coordinator corrected 3 stale claims in the developer's draft entry); pushed with this docs pass. S8-04 branch CI run 46951235344 green.
