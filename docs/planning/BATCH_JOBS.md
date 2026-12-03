@@ -2128,6 +2128,89 @@ Playwright 4/4):
   `CREATED` belongs to the pre-existing `create_assessment`); `_RUN_KEYS` = the §8 list exactly
   (28); `run_not_found` code present.
 
+### S8-07 — Candidate/decision/coverage routes + MappingCandidateOut/AnalystDecisionOut/CoverageSignalsOut + Rust commands + TS types (shape sync in ONE commit)
+- **Status:** DONE (2026-12-02); commit `7b46077` (branch
+  `claude/sprint-8-evidence-to-control-mapping`, parent `09d6b4a`), pushed with
+  this docs pass — branch CI run recorded at the next docs fold.
+- **Scope delivered:** `analysis/queries.py` (NEW) — the §3.3 pure read layer:
+  `CandidateRead`/`CitationRead`/`CoverageTargetRead`/`CurrentDecisionRead` +
+  `list_assessment_candidates`, `get_candidate`, `candidate_citations`,
+  `coverage_signals`; no exceptions, no writes, `service.py` untouched.
+  `routes/mapping.py` (NEW) — the five §8 routes: `GET
+  /assessments/{id}/mapping-candidates` (optional `artifact_id` filter →
+  `{"assessment_id", "candidates"}`, `created_at DESC, id ASC`), `GET
+  /mapping-candidates/{id}` (17-key `MappingCandidateOut` + detail-only
+  `citations` ordered `sequence_index, artifact_section_id`), `POST
+  /mapping-candidates/{id}/decisions` (created `AnalystDecisionOut` at **200**,
+  pinned in the module docstring), `GET /mapping-candidates/{id}/decisions`
+  (history via the landed `service.decision_history`; shares the coordinator dep
+  → 503 `analysis_unavailable`), `GET /assessments/{id}/coverage-signals`
+  (`{"assessment_id", "targets"}`; rows ordered controls by `(position, id)`
+  each followed by its enhancements by `(position, id)` — the framework_text
+  snapshot convention). §8's exact Out shapes in one pydantic module = the
+  shape-sync boundary; `extra="forbid"` bodies; canonical-UUID shape check
+  precedes every semantic answer; T-10 tripwired across all error bodies.
+  Wiring: `mapping_router` registered in `app.py`. Rust (`service_api.rs` +
+  `lib.rs`): `CurrentDecision`/`Citation`/`MappingCandidate`/
+  `MappingCandidateDetail` (all 18 fields explicit — NO serde flatten, it
+  disables `deny_unknown_fields`)/`AnalystDecision` + the three closed
+  envelope structs, `decision_request` builder, 5 async commands on
+  `HTTP_REQUEST_TIMEOUT` all pinning `StatusCode::OK`, registered in
+  `generate_handler!`. TS (`types.ts` + `commands.ts`): 4 closed unions + 7
+  types + 5 wrappers — Rust structs and TS types written from the same
+  pydantic source in the SAME commit (§8.2 shape sync).
+- **Evidence:** commit `7b46077` (ONE commit, 8 files +2897);
+  `test_analysis_candidate_routes.py` (30 tests): canonical-first ordering,
+  exact-key asserts on every Out shape (`_CANDIDATE_KEYS` = the §8 17-key list
+  EXACTLY, `_DECISION_KEYS` 7, `_COVERAGE_KEYS` 10; detail =
+  `_CANDIDATE_KEYS | {"citations"}`), list order + id-ASC tiebreak,
+  max-revision-not-decided_at history derivation, E4 sequential two-writer
+  conflict + post-failure revision re-read + recovery, D-021 superseded-run
+  candidates stay listed, coverage coexistence/suppression/review_pending/
+  analysis_incomplete/enhancement-distinctness/universe-ordering (unpinned
+  release → 200 empty; cross-release candidates invisible), `artifact_id`
+  filter T-16 ownership 404, 409 body contract (templated message, no
+  `_GUARD_ERRORS` entry), Literal-vs-vocabulary drift guard, 503 wiring,
+  auth, T-10 tripwire. Rust: 5 new command tests (closed-schema parses +
+  `decision_request` validation). Mid-flight catches recorded: pydantic lax
+  mode coerces `"0"`→int (wrong-type test moved to `1.5`, which 422s);
+  0008 same-artifact trigger requires the run to analyze the section's own
+  artifact; failed section results require `failure_category`; decision-id
+  collisions from seeded ids (full candidate id used in test ids).
+- **Deviations (documented):** Tension A — detail route = 17 keys + citations
+  (spec §8 authoritative over the kickoff brief's mistaken "19 keys"; the
+  route table's "§8.3" reference is a spec typo for §8.1); Rust uses a
+  separate flat `MappingCandidateDetail` (no serde flatten). Tension B — POST
+  decisions answers 200 (not 201), pinned docstring + Rust `&[OK]`. Tension C
+  — reads in NEW `analysis/queries.py`, `service.py` untouched. 409
+  `decision_revision_conflict` message templated with the post-failure
+  revision re-read (monotonic, never stale-lower, no other writer's content
+  echoed) — deliberately absent from `_GUARD_ERRORS`; `assessment_not_found`
+  text mirrors the Sprint 2 router ("The assessment was not found.").
+  Target universe = controls+enhancements of `assessment.catalog_release_id`
+  only; unpinned release → 200 empty list. Rust: `confidence: Option<f64>`
+  forces `PartialEq`-only on the candidate chain; `expected_revision: u64`;
+  decision notes allow newlines with `DECISION_NOTES_MAX=2000` as the only
+  client-side bound (coordinator correction of the developer's draft: there
+  is NO "S7 control-char rationale rule" to diverge from — the codebase's
+  control-char regexes are Sprint 2/6 input rules on assessment descriptions
+  and catalog search, and §7.5 bounds notes by length only; the S7 ASCII
+  discipline lives in the dataset loader).
+- **Gates:** validate fast EXIT 0 (10/10, vitest 92/92); pytest **1503p/42sk**
+  (baseline 1473p/42sk, +30); mypy clean linux+win32 (187 files); ruff +
+  format clean; cargo fmt clean + clippy `-D warnings` clean + cargo test
+  **122p/8f** (baseline 117p/8f, +5; the 8 failures ==
+  `scripts/cargo-test-baseline.txt` names EXACTLY per
+  `compare_cargo_baseline` exit 0, never fixed); vitest 92/92 (no UI tests
+  added); npm lint + typecheck:test clean. 1 suite warning = pre-existing
+  starlette/anyio DeprecationWarning. Environmental note (not a gate event):
+  `pinned_http::connect_fails_against_a_closed_port_without_retrying` flaked
+  once under parallel load (port contention), passed in isolation and at the
+  final HEAD run. Coordinator spot-verified before folding: POST decisions =
+  default 200 (no `status_code=` override); Rust `decide_mapping_candidate`
+  pins `&[StatusCode::OK]`; `_CANDIDATE_KEYS`/`_DECISION_KEYS`/`_COVERAGE_KEYS`
+  exact per §8; 30 tests counted.
+
 ## Later sprints (milestone level only)
 
 Detailed batches are created at the start of each sprint (PD-002). Do not pre-plan beyond this.
