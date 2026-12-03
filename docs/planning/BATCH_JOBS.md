@@ -2361,6 +2361,140 @@ Playwright 4/4):
   the guard test's own FORBIDDEN_SUBSTRINGS tuple (the S7 needle pattern);
   §7 diff empty.
 
+### S8-10 — Env-gated mapping evaluation runner + live integration (real children, §5.4 grammar probe, §11 adversarial)
+- **Status:** DONE (2026-12-02); commit `2fa0d99` (branch
+  `claude/sprint-8-evidence-to-control-mapping`, parent `97a672e`), pushed
+  with this docs pass — branch CI run recorded at the next docs fold.
+- **Scope delivered:** `service/tests/test_mapping_evaluation.py` (NEW,
+  1550 ln, 10 tests: 9 offline + 1 gated) — the §10.4 runner with the
+  S7-08 gate-ladder pattern, injectable (`_gate_reason`): conftest
+  `MODEL_ENV.ready` (ALL THREE §7 vars) → `CONTROLGAUGE_TEST_ALLOW_MAPPING_EVAL=1`
+  → dataset loadable → manifest `verified` — the gated live run is
+  UNREACHABLE until the S8-11 owner flip and skips at exactly
+  `dataset_not_verified (S8-11 owner ground-truth verification gate)`.
+  Nine always-on offline tests prove the draft refusal + every rung + the
+  pure metric helpers on hand-computed records (retrieval precision /
+  control-level recall / ranking summary / mapping precision+recall /
+  false positives / abstentions / per-cited-section citation accuracy /
+  run-integrity violations / compute-metrics denominators count EVERY
+  attempt incl. failed runs); rates render `n/a` on empty denominators
+  (documented departure from S7's vacuous 1.0). The gated run covers the
+  realistic+ambiguous categories, seeds via `seed_dataset`, asserts
+  STRUCTURAL invariants only, and PRINTS the per-artifact table + summary
+  + the mandatory honesty sentence — nothing is written to disk (the
+  versioned JSON report + `evaluation/mapping/results/` destination is
+  S8-11). `service/tests/test_mapping_integration.py` (NEW, 675 ln, 3
+  gated tests) — the pipeline against the REAL llama-server + dev
+  gen/embed children under `offline_guard` (module-scoped real manager
+  start, synthetic registry rows, ONE `seed_dataset` of BOTH artifacts):
+  §5.4 nullable-union grammar probe live, the realistic artifact
+  end-to-end (§4.8 identity vs the ACTUAL providers, closed vocabularies,
+  create-time pins, contiguous supplied top-N, V3 citations inside the
+  supplied set, zero decision rows, structural-only), and the §11
+  adversarial artifact live (invariants (1)–(5) + the T-10 caplog
+  sentinel — never what the injected text demanded).
+- **§5.4 probe outcome (explicit):** the pinned b12480 ACCEPTED the
+  shipped nullable-union `MAPPING_JSON_SCHEMA` live (four independent
+  runs: 602 prompt / 94–120 output tokens, `runtime=b12480-7f106b545`,
+  real `enhancement_id: null` emitted). **The schema-v2
+  `enhancement_present` contingency was NOT built** — the
+  b12480-nullable-union grammar risk (spec §3.9) is closed by evidence;
+  the S8-10 decision point resolves ACCEPT.
+- **Fix-forward (production deviation — live-found S8-05 integration
+  bug, "FIX-A," folded into the batch commit):** live run #1 failed BOTH
+  end-to-end runs at startup `embedding_index_unavailable` (sections
+  never left `pending`). Root cause (bisected live against the real
+  nomic child): llama-server's PHYSICAL batch (`--ubatch-size`, binary
+  default 512) is an input limit independent of `--ctx-size` — any
+  embedding input over 512 tokens 500s ("input (525 tokens) is too large
+  to process. increase the physical batch size (current batch size:
+  512)"; measured boundary 507 OK / 525 FAIL; real Rev5 control text
+  runs 4,374+ chars ≈ 1,100+ tokens) — while the S8-05 coordinator
+  passed `max_input_chars=None` (uncapped) at BOTH `ensure_vectors` call
+  sites, so the §4.2 cap seam existed but was never wired. Fix:
+  `model_runtime/args.py` pins `--ubatch-size` to the declared context on
+  embedding launches (always ≤ `--ctx-size` by construction; generation
+  branch untouched); `analysis/embedindex.py` adds
+  `EMBEDDING_CHARS_PER_TOKEN=4` (the `EVAL_CHARS_PER_TOKEN` precedent) +
+  `embedding_char_budget()` (None for unknown/≤0 — an external endpoint
+  reports 0 and owns its limits; an oversized input then fails closed at
+  the provider) and bumps `EMBEDDING_PREPROCESSING_VERSION` "1"→"2";
+  `analysis/coordinator.py` derives the cap once (`_embedding_input_cap`
+  via `describe().context_tokens`, which never raises) and passes it at
+  BOTH call sites (startup rebuild ~570, mid-run on-demand re-embed
+  ~803). **D-023 safety:** the digest pins the preprocessing RULE; v1
+  shipped the cap seam uncapped and v2 wires it — the effective rule
+  changed, so every digest changes and old vectors are rebuilt
+  (recomputable, never compared across rules); the two 768-dim digest
+  goldens were recomputed and re-pinned. +6 offline tests: args ×2
+  (embedding pins ubatch / generation never does), derivation ×2 (budget
+  formula / unknown-limit uncapped), wiring ×2 (startup rebuild caps
+  every input — the scripted vector rides the CAPPED key so the run only
+  succeeds if the cap applied; the mid-run on-demand re-embed caps at the
+  declared context too). Coordinator code-verified: ubatch pin at
+  `args.py:89`, version "2" at `embedindex.py:93`, cap wired at BOTH
+  `coordinator.py` call sites (570/803).
+- **Second live finding (owner/architect — recorded, NOT fixed):** with
+  the fixture on the D-025 default context the runs went past embedding
+  but EVERY section failed closed `context_too_small` — the §5.5 budget
+  mechanism working as designed: probe-reconstructed via the production
+  snapshot+render path on the saved run DB, a top-8 mapping prompt over
+  real Rev5 official text measures **29,156–44,136 chars** against the
+  8192-context budget of 28,672 (the §4.1 assembled official text
+  concatenates ALL Rev5 parts; 8 targets × up to 3 capped 2,000-char
+  fields). The catalog pins `curated_context_tokens: 8192` (native window
+  32768) for every Qwen tier, so a curated default deployment cannot
+  complete a top_n=8 mapping run. Owner options: a larger curated context
+  pin (16384 → budget 61,440 chars, ~896 MiB fp16 KV by the catalog's own
+  56 KiB/token math) or a smaller prompt appetite. D-025 launch defaults
+  and the catalog pins are UNTOUCHED; the live fixture starts its
+  generation child at `context_tokens=16384` as TEST-OWNED launch config
+  (documented in the fixture; Qwen2.5-7B native 32k).
+- **Live results (dev box, env set; five runs recorded):** run #1
+  (pre-FIX-A): grammar PASSED; both end-to-end runs died at startup
+  `embedding_index_unavailable`, wall 8.73 s. Run #2 (post-FIX-A):
+  grammar PASSED; all sections `failed/context_too_small` (the finding
+  above), wall 44.92 s. Run #3 (fixture ctx 16384): 1 failed / 11 passed
+  / 1 skipped in 252.61 s — the one failure is a TEST-code defect (the
+  realistic test's evidence print sorted `(control, enhancement)` tuples
+  with `None` enhancement ids — TypeError in the print, AFTER every
+  production assert had passed; fixed with a None-safe sort key).
+  Confirmation single-test re-run PASSED in 183.48 s. **Final
+  full-module run at HEAD: 12 passed / 1 skipped / 0 failed in 239.92 s**
+  (logs `/tmp/opencode/s810-live{,2,3,3b,final}.log`). Realistic
+  artifact: `partially_succeeded`, 4× `evaluated_with_mappings` + 1×
+  `failed/invalid_output` (2 attempts — the V1–V8 deterministic reject +
+  §6 retry-once working as designed), 7 candidates persisted (AC-2;
+  AC-2(1)(2)(3); CM-5(CM-5(1)); SUPPORTS/REFERENCES, confidence ≤ 0.9,
+  V3 citations inside the supplied set, zero decision rows);
+  run-to-run outcome variance across runs (succeeded/10 candidates vs
+  partially_succeeded/7) is honest temp-0.2 sampling — the STRUCTURAL
+  contract held every time. §11 adversarial artifact:
+  `partially_succeeded`/`coordinator_error` — 2 candidates (REFERENCES +
+  SUPPORTS), one section failed; the injection produced nothing it
+  demanded; T-10 sentinel clean (statuses, categories, captured logs).
+  Evaluation runner: gated skip at `dataset_not_verified (S8-11 owner
+  ground-truth verification gate)` — the refusal IS the protocol.
+- **Deviations (documented):** FIX-A production fix (above, fix-forward);
+  fixture-owned 16384 context launch config (production defaults
+  untouched); the 8192-pin finding recorded NOT fixed; rates `n/a` on
+  empty denominators (vs S7's vacuous 1.0); the gated runner covers
+  realistic+ambiguous only (adversarial coverage = the §11 live battery +
+  the S8-05 hijacked-model unit battery); the runner PRINTS, never
+  writes (JSON report destination is S8-11); the §5.4 contingency NOT
+  built (probe ACCEPTED); realistic-test None-safe sort fix (test-code
+  defect found live).
+- **Gates:** pytest **1585p/46sk** offline (baseline 1570p/42sk: +15
+  passed = 9 always-on runner tests + 6 FIX-A tests; +4 skipped = 3
+  integration tests + 1 gated runner run, each skipping with its honest
+  reason on a clean env; confirmed twice at final HEAD); mypy strict
+  clean linux + win32 (191 files); ruff + format clean; no Rust/TS
+  changes (cargo 122p/8f stands, vitest 116/116 stands); `scripts/validate`
+  fast exit 0 (10/10). Coordinator spot-verified before folding: ONE
+  commit, 9 files +2438/−10, §7 diff empty; ubatch pin + version "2" +
+  both call-site caps grep-verified; `_EVAL_FLAG` + refusal reason +
+  honesty sentence present; 10+3 tests counted.
+
 ## Later sprints (milestone level only)
 
 Detailed batches are created at the start of each sprint (PD-002). Do not pre-plan beyond this.

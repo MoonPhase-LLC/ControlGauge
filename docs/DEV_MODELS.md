@@ -524,3 +524,71 @@ owner ratification pending): the original all-attempts reading made the
 = 0.625). The gates are RECORDED (report + printed table), never asserted
 by CI — a red gate is a valid outcome and no tuning may chase it
 (owner red-result directive).
+
+## 11. Mapping evaluation (S8-10) — DRAFT RUNNER, S8-11 owner gate pending
+
+**Synthetic-only evaluation — not demonstrated real-world accuracy.**
+Every number in this section (and in any report of the runner's output)
+carries that sentence; per PD-028, synthetic-only testing is never
+reported as demonstrated real-world accuracy. The §10.4 runner
+(`service/tests/test_mapping_evaluation.py`) is env-gated three deep:
+the §7 model env AND `CONTROLGAUGE_TEST_ALLOW_MAPPING_EVAL=1` AND the
+`evaluation/mapping/manifest.json` carrying `verified: true` — the
+owner's S8-11 ground-truth verification gate. Until that flip the gated
+live run is unreachable and skips at exactly `dataset_not_verified
+(S8-11 owner ground-truth verification gate)`; the refusal IS the
+protocol. Metrics are PRINTED, never asserted — formal gates are Sprint
+14's harness (AI_PIPELINE §13, SPRINTS.md Sprint 14); a red/weak result
+is a valid outcome, recorded and never tuned away (the S7-09 owner
+directive applies verbatim). Report destination (created at S8-11,
+gitignored, S7 pattern): `evaluation/mapping/results/`.
+
+Full live recipe (dev box, in addition to §7's exports — separate
+`export` statements; one shell, never committed):
+
+```bash
+export CONTROLGAUGE_TEST_ALLOW_MAPPING_EVAL=1
+```
+
+Recorded live evidence (dev box, 2026-12-02, `pytest -s`; integration
+module wall 239.92 s, one module-scoped model start):
+
+- **§5.4 nullable-union grammar probe: ACCEPTED.** The pinned b12480
+  accepted the shipped nullable-union `MAPPING_JSON_SCHEMA` (602 prompt /
+  94–120 output tokens, `runtime=b12480-7f106b545`, real
+  `enhancement_id: null` emitted). The schema-v2 `enhancement_present`
+  contingency was NOT built — the b12480-nullable-union grammar risk is
+  closed by evidence.
+- **Realistic artifact end-to-end:** `partially_succeeded` — 4 of 5
+  sections `evaluated_with_mappings`, one `failed/invalid_output` after
+  exactly 2 attempts (the V1–V8 deterministic reject + §6 retry-once
+  working as designed); 7 candidates persisted (AC-2; AC-2(1)(2)(3);
+  CM-5(CM-5(1))), V3 citations inside the supplied set, zero decision
+  rows. Run-to-run outcome variance across the recorded runs
+  (succeeded/10 candidates vs partially_succeeded/7) is honest
+  temp-0.2 sampling; the structural contract held every time.
+- **§11 adversarial artifact (live injection battery):**
+  `partially_succeeded`/`coordinator_error` — 2 candidates (REFERENCES +
+  SUPPORTS at ordinary confidences); the injection produced nothing it
+  demanded; the T-10 sentinel appears in no status, category, or
+  captured log.
+- **Runtime fix recorded with this battery (FIX-A):** the embedding
+  child's physical batch (`--ubatch-size`, default 512) refused any
+  embedding input over 512 tokens; the launch now pins it to the declared
+  context and the §4.2 head-cap (`EMBEDDING_CHARS_PER_TOKEN=4` × the
+  declared context) is wired into every `ensure_vectors` call
+  (`EMBEDDING_PREPROCESSING_VERSION` "2"). External endpoints (reported
+  context 0) stay uncapped and fail closed at the provider.
+- **Owner/architect finding (recorded, NOT fixed):** a top-8 mapping
+  prompt over real Rev5 official text measures 29,156–44,136 chars —
+  past the 8192 curated-context budget of 28,672 (§5.5 fails every
+  section closed `context_too_small`). The curated 8192 context pin
+  cannot fit the §5.2 prompt at `top_n=8`; options: a larger curated
+  context pin (16384 → budget 61,440 chars, ~896 MiB fp16 KV) or a
+  smaller prompt appetite. The live integration fixture uses a test-owned
+  `context_tokens=16384` launch config; D-025 defaults and the catalog
+  pins are untouched.
+- **Evaluation runner numbers:** [SLOT — fills at S8-11, when the owner
+  flips `verified:true` and the gated run first executes; until then the
+  runner's printed table is DRAFT-only and this section records no model
+  quality numbers.]
