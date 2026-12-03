@@ -100,6 +100,7 @@ from .embedindex import (
     EmbeddingIndexError,
     VectorSubject,
     config_digest,
+    embedding_char_budget,
     ensure_vectors,
     load_vectors,
     needed_subjects,
@@ -410,6 +411,20 @@ def _resolve_embedding_identity(
     raise RunStartupError("embedding_model_not_ready")
 
 
+def _embedding_input_cap(provider: EmbeddingCapable) -> int | None:
+    """The §4.2 head-cap char budget for this run's embedding provider,
+    derived from the provider's DECLARED context limit (`describe()` never
+    raises): `context_tokens x EMBEDDING_CHARS_PER_TOKEN`. Unknown/zero
+    (external endpoints report 0) → None — the endpoint owns its input
+    limits, and an oversized input then fails closed at the provider
+    instead of being trimmed against a fabricated budget. S8-10: the live
+    integration battery measured the real embedding child refusing any
+    input past its physical batch, so the local launch also pins
+    `--ubatch-size` to the declared context and this cap keeps every
+    embedding input inside it."""
+    return embedding_char_budget(provider.describe().context_tokens)
+
+
 # --- claim / per-section work structures --------------------------------------
 
 
@@ -542,6 +557,8 @@ class AnalysisCoordinator:
                 return
             # Provider I/O OUTSIDE the claim transaction (§4.4): bring the
             # index to the complete set, then load the target vectors once.
+            # Every input is head-capped at the §4.2 budget derived from
+            # the embedding provider's declared context (S8-10).
             ensure_vectors(
                 self._database,
                 embedding,
@@ -550,6 +567,7 @@ class AnalysisCoordinator:
                     claim.snapshot,
                     [(work.section_id, work.content) for work in claim.sections],
                 ),
+                max_input_chars=_embedding_input_cap(embedding),
             )
             claim.target_vectors.update(
                 load_vectors(
@@ -782,6 +800,7 @@ class AnalysisCoordinator:
                 embedding,
                 claim.embedding.config_identity(),
                 [VectorSubject("section", work.section_id, None, work.content)],
+                max_input_chars=_embedding_input_cap(embedding),
             )
             vectors = load_vectors(
                 self._database,

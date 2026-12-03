@@ -22,6 +22,7 @@ import pytest
 from sqlalchemy import select
 
 from controlgauge_service.analysis.embedindex import (
+    EMBEDDING_CHARS_PER_TOKEN,
     EMBEDDING_PREPROCESSING_VERSION,
     EmbeddingConfigIdentity,
     EmbeddingIndexError,
@@ -32,6 +33,7 @@ from controlgauge_service.analysis.embedindex import (
     config_digest,
     cosine_similarity,
     dot_product,
+    embedding_char_budget,
     ensure_vectors,
     load_vectors,
     needed_subjects,
@@ -170,9 +172,11 @@ class TestConfigDigest:
     def test_golden_local_identity_digest(self) -> None:
         # Pins computed for the production-shaped 768-dimension identity
         # (the default here is deliberately small for the other tests).
+        # Recomputed for preprocessing version 2 (S8-10: the §4.2 cap
+        # derived from the declared context is wired into every call).
         assert (
             config_digest(_identity(dimensions=768))
-            == "827ac59eaa492cf0e90a77a8f0ec71ae24c9df8f34998f48ec7537eb7a3b8d90"
+            == "2d22029e54349b86bff19c38f2d8938ddc1b10a41e54d8e240c2e70928b88301"
         )
 
     def test_golden_endpoint_identity_digest(self) -> None:
@@ -186,7 +190,7 @@ class TestConfigDigest:
         )
         assert (
             config_digest(identity)
-            == "3ced29e445e41c14b5ebfaedd4f0a00a134d521b4d003a9a1883dd7b323a6ed4"
+            == "7711a46c4e1ac67a1b00784a68d80d22fe58c63a9e60979afd5d01fefaca9257"
         )
 
     def test_digest_is_stable_across_calls_and_processes(self) -> None:
@@ -263,7 +267,10 @@ class TestConfigDigest:
         import controlgauge_service.analysis.embedindex as module
 
         baseline = config_digest(_identity())
-        monkeypatch.setattr(module, "EMBEDDING_PREPROCESSING_VERSION", "2")
+        # Patch to a value DIFFERENT from the pinned current version (the
+        # pin test above tracks it) — the digest must move with the rule
+        # version whatever the current value is.
+        monkeypatch.setattr(module, "EMBEDDING_PREPROCESSING_VERSION", "3")
         assert config_digest(_identity()) != baseline
 
     def test_identity_construction_is_fail_closed(self) -> None:
@@ -344,6 +351,24 @@ class TestCapAndNeededSubjects:
         assert cap_embedding_input("abc", 0) == ""
         with pytest.raises(ValueError, match="negative"):
             cap_embedding_input("abc", -1)
+
+    def test_char_budget_is_derived_from_the_declared_context(self) -> None:
+        """The §4.2 budget: declared context × the repo's chars-per-token
+        estimate (the S8-10 wiring — the S8-05 seam stayed uncapped and
+        the live battery caught the real child refusing oversized inputs)."""
+        assert EMBEDDING_CHARS_PER_TOKEN == 4  # the EVAL_CHARS_PER_TOKEN precedent
+        assert embedding_char_budget(2048) == 8192
+        assert embedding_char_budget(1) == 4
+
+    def test_char_budget_is_uncapped_when_the_limit_is_unknown(self) -> None:
+        """An external endpoint reports `context_tokens == 0` (the S7
+        Fix-0 semantics: 0 = "not reported") and owns its own input
+        limits — the derivation must never fabricate a budget from a
+        placeholder number (an oversized input then fails closed at the
+        provider instead of being trimmed against a lie)."""
+        assert embedding_char_budget(0) is None
+        assert embedding_char_budget(None) is None
+        assert embedding_char_budget(-5) is None
 
     def test_needed_subjects_cover_targets_with_input_and_all_sections(self) -> None:
         snapshot = _snapshot(
@@ -658,5 +683,8 @@ class TestEnsureVectors:
 
     def test_preprocessing_version_is_pinned(self) -> None:
         # The digest golden tests pin its EFFECT; this pins the value so
-        # an accidental bump is a visible, intentional change.
-        assert EMBEDDING_PREPROCESSING_VERSION == "1"
+        # an accidental bump is a visible, intentional change. Version 2
+        # is the S8-10 fix: the §4.2 cap derived from the declared context
+        # is now wired into every ensure_vectors call (version 1 shipped
+        # the seam uncapped; the live integration battery caught it).
+        assert EMBEDDING_PREPROCESSING_VERSION == "2"

@@ -56,6 +56,7 @@ from controlgauge_service.model_runtime.protocols import EmbeddingCapable
 from .framework_text import FrameworkTextSnapshot
 
 __all__ = [
+    "EMBEDDING_CHARS_PER_TOKEN",
     "EMBEDDING_PREPROCESSING_VERSION",
     "EMBEDDING_INDEX_ERROR_CATEGORIES",
     "EmbeddingConfigIdentity",
@@ -67,6 +68,7 @@ __all__ = [
     "config_digest",
     "cosine_similarity",
     "dot_product",
+    "embedding_char_budget",
     "ensure_vectors",
     "load_vectors",
     "needed_subjects",
@@ -81,7 +83,24 @@ __all__ = [
 #: derived from the model's declared limit. Any change to that rule bumps
 #: this version, which changes every config digest and forces a rebuild
 #: (D-023) — old vectors are recomputable, never compared across rules.
-EMBEDDING_PREPROCESSING_VERSION = "1"
+#: Version 2 (S8-10): the cap is now actually WIRED — the coordinator
+#: derives the budget from the provider's declared context
+#: (`embedding_char_budget`) and passes it to every `ensure_vectors` call,
+#: and the local embedding launch pins `--ubatch-size` to the declared
+#: context. Version 1 shipped the `max_input_chars` seam uncapped
+#: (both call sites passed None), which the S8-10 live integration
+#: battery caught failing against the real child.
+EMBEDDING_PREPROCESSING_VERSION = "2"
+
+#: The §4.2 char-budget estimate: chars per token for the head-cap
+#: derivation. 4 is the repo's established estimate (`EVAL_CHARS_PER_TOKEN`,
+#: prompt.py) and conservative for ordinary prose on the pinned embedding
+#: model (measured ~6.3 chars/token on repetitive filler, S8-10). A text
+#: whose TRUE token density is worse than the estimate can still exceed the
+#: declared context at the cap; that fails closed at the provider
+#: (`embedding_index_unavailable` / `embedding_failed`) — never a silent
+#: truncation beyond this single recorded cap (§4.2).
+EMBEDDING_CHARS_PER_TOKEN = 4
 
 #: The sanitized categories this module's typed error may carry (both are
 #: members of the closed `ANALYSIS_FAILURE_CATEGORIES`). The index itself
@@ -196,13 +215,29 @@ def cap_embedding_input(text: str, max_chars: int | None) -> str:
     """The §4.2 head-cap: embedding input is never silently truncated
     beyond this single deterministic, recorded cap — the head of the text
     at the caller's char budget (derived from the model's declared limit;
-    the derivation is S8-05's). `None` means no cap. The cap RULE is part
-    of `EMBEDDING_PREPROCESSING_VERSION`, so changing it forces a rebuild."""
+    the derivation is `embedding_char_budget`). `None` means no cap. The
+    cap RULE is part of `EMBEDDING_PREPROCESSING_VERSION`, so changing it
+    forces a rebuild."""
     if max_chars is None:
         return text
     if max_chars < 0:
         raise ValueError("embedding input char budget must not be negative")
     return text[:max_chars]
+
+
+def embedding_char_budget(context_tokens: int | None) -> int | None:
+    """The §4.2 head-cap char budget derived from the model's DECLARED
+    context limit: `context_tokens x EMBEDDING_CHARS_PER_TOKEN`. `None`
+    (uncapped) when the limit is unknown — an external endpoint reports
+    `context_tokens == 0` (the S7 Fix-0 semantics: 0 = "not reported") and
+    owns its own input limits; trimming against a fabricated budget would
+    be a lie about where the cap came from. The callers (S8-05's
+    coordinator, both `ensure_vectors` call sites) pass the result as
+    `max_input_chars`; an oversized unknown-limit input then fails closed
+    at the provider instead of being silently trimmed."""
+    if context_tokens is None or context_tokens <= 0:
+        return None
+    return context_tokens * EMBEDDING_CHARS_PER_TOKEN
 
 
 def vector_to_blob(vector: Sequence[float]) -> bytes:

@@ -22,6 +22,7 @@ from .coordinator import (
     request_cancellation,
 )
 from .embedindex import (
+    EMBEDDING_CHARS_PER_TOKEN,
     EMBEDDING_INDEX_ERROR_CATEGORIES,
     EMBEDDING_PREPROCESSING_VERSION,
     EmbeddingConfigIdentity,
@@ -33,6 +34,7 @@ from .embedindex import (
     config_digest,
     cosine_similarity,
     dot_product,
+    embedding_char_budget,
     ensure_vectors,
     load_vectors,
     needed_subjects,
@@ -86,6 +88,7 @@ __all__ = [
     "EVAL_RESERVED_TOKENS",
     "EVAL_SECTION_CHAR_CAP",
     "EVAL_TARGET_CHAR_CAP",
+    "EMBEDDING_CHARS_PER_TOKEN",
     "EMBEDDING_INDEX_ERROR_CATEGORIES",
     "EMBEDDING_PREPROCESSING_VERSION",
     "MAPPING_JSON_SCHEMA",
@@ -123,6 +126,7 @@ __all__ = [
     "cosine_similarity",
     "dot_product",
     "effective_char_budget",
+    "embedding_char_budget",
     "ensure_vectors",
     "lexical_score",
     "load_vectors",

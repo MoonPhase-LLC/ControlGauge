@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -27,6 +28,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 
 from controlgauge_service.analysis import (
+    EMBEDDING_CHARS_PER_TOKEN,
     AnalysisCoordinator,
     AnalysisRunService,
     aggregate_run_status,
@@ -85,6 +87,13 @@ _SECTION_2 = "zzqq wxbbyv unrelated filler content."  # no lexical/vector overla
 #: supplied (the A2 parent-block scenario).
 _SECTION_3 = "Vendor narrative describing deployment procedures."
 _MARK = "ZZ-SECRET-CONTROL-PROSE-ZZ"  # T-10 tripwire
+#: The §4.2 cap-wiring fixture (S8-10): a section longer than the budget
+#: a small declared context derives, and that budget's head — the ONLY
+#: form in which the section may ever reach the embedding provider.
+_DECLARED_CONTEXT = 64
+_LONG_BUDGET = _DECLARED_CONTEXT * EMBEDDING_CHARS_PER_TOKEN
+_LONG_SECTION = (_CONTROL_PROSE + " " + "Filler deployment procedure narrative. " * 8).strip()
+_LONG_EMBED_KEY = _LONG_SECTION[:_LONG_BUDGET]
 
 
 class _UnmappedRuntimeError(ModelRuntimeError):
@@ -167,12 +176,13 @@ class _FakeEmbeddingProvider:
         dimensions: int = 4,
         scripted: dict[str, list[float]] | None = None,
         broken_describe: bool = False,
+        context_tokens: int = 0,
     ) -> None:
         self.descriptor = ModelDescriptor(
             model_id=model_id,
             display_name="Fake Embedding",
             role="embedding",
-            context_tokens=0,
+            context_tokens=context_tokens,
             embedding_dimensions=dimensions,
         )
         self.dimensions = dimensions
@@ -977,6 +987,75 @@ def test_a_mid_run_vector_miss_reembeds_on_demand(env: SimpleNamespace) -> None:
     # the claim-time ensure embedded all three subjects, and the deleted
     # row forced exactly ONE on-demand re-embed of section 2's text.
     assert env.embedding.calls.count(_SECTION_1) == 4
+
+
+def test_the_startup_rebuild_caps_every_input_at_the_declared_context(
+    env: SimpleNamespace,
+) -> None:
+    """S8-10 fix (the §4.2 cap wired): the claim-time rebuild derives the
+    head-cap budget from the embedding provider's DECLARED context
+    (`describe()` -> `embedding_char_budget`) and passes it to
+    `ensure_vectors` — a declared context of 64 tokens caps every
+    embedding input at 64 x 4 = 256 chars. The live integration battery
+    measured the real child refusing any input past its physical batch;
+    the cap keeps every input inside the declared window. The scripted
+    vector rides the CAPPED key, so the run only succeeds if the cap was
+    actually applied — and the verbatim long section never reaches the
+    provider."""
+    _seed_chain(env.database, section_content=_LONG_SECTION)
+    _seed_model_files(env.database)
+    env.embedding.descriptor = replace(env.embedding.descriptor, context_tokens=64)
+    env.embedding.scripted[_LONG_EMBED_KEY] = [1.0, 0.0, 0.0, 0.0]
+    env.generation.enqueue(_ready_output("sec-0"))
+
+    run_id = env.service.create_run("art-1")
+    env.coordinator.run_pending_sync()
+
+    run = _run_row(env.database, run_id)
+    assert run.status == "succeeded"
+    # Targets first, then sections — exactly one capped embed per subject,
+    # no re-embeds (everything cached after the claim-time rebuild).
+    assert env.embedding.calls == [_CONTROL_PROSE, _LONG_EMBED_KEY]
+    assert all(len(text) <= _LONG_BUDGET for text in env.embedding.calls)
+    assert _LONG_SECTION not in env.embedding.calls
+
+
+def test_the_on_demand_reembed_caps_at_the_declared_context_too(
+    env: SimpleNamespace,
+) -> None:
+    """The SAME derived budget rides the mid-run on-demand path: section
+    2's vector row vanishes after the claim and the claimed provider
+    re-embeds it — the re-embed input is the capped head, never the
+    verbatim section (both `ensure_vectors` call sites go through the one
+    derivation; the S8-05 per-section path cannot silently bypass it)."""
+    _seed_chain(env.database, second_section=True, second_section_content=_LONG_SECTION)
+    _seed_model_files(env.database)
+    env.embedding.descriptor = replace(env.embedding.descriptor, context_tokens=64)
+    env.embedding.scripted[_LONG_EMBED_KEY] = [1.0, 0.0, 0.0, 0.0]
+    env.generation.enqueue(_ready_output("sec-0"))
+    env.generation.enqueue(_ready_output("sec-1"))
+    arm = {"armed": False}
+
+    def _on_first_call(_prompt: str) -> None:
+        if arm["armed"]:
+            return
+        arm["armed"] = True
+        with env.database.session(write=True) as session:
+            session.execute(text("DELETE FROM embedding_vector WHERE subject_id = 'sec-1'"))
+
+    env.generation.on_call = _on_first_call
+    run_id = env.service.create_run("art-1")
+    env.coordinator.run_pending_sync()
+    rows = _section_rows(env.database, run_id)
+    assert rows[1].outcome == "evaluated_with_mappings"
+    run = _run_row(env.database, run_id)
+    assert run.status == "succeeded"
+    # Claim-time rebuild (control + two sections) + exactly ONE on-demand
+    # re-embed of the deleted row — every input capped, the long section
+    # never embedded verbatim.
+    assert env.embedding.calls.count(_LONG_EMBED_KEY) == 2
+    assert _LONG_SECTION not in env.embedding.calls
+    assert all(len(text) <= _LONG_BUDGET for text in env.embedding.calls)
 
 
 def test_a_mid_run_embedding_failure_is_the_embedding_failed_bucket(
