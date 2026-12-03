@@ -48,6 +48,7 @@ from .routes.errors import install_error_handlers
 from .routes.frameworks import router as frameworks_router
 from .routes.hardware import router as hardware_router
 from .routes.health import router as health_router
+from .routes.mapping import router as mapping_router
 from .routes.model_catalog import router as model_catalog_router
 from .routes.model_endpoints import router as model_endpoints_router
 from .routes.models import router as models_router
@@ -163,6 +164,10 @@ def create_app(
     # enqueue answer 202 while the coordinator executor runs the run
     # (S8_SPEC §2.2), behind the same middleware.
     app.include_router(analysis_runs_router)
+    # Sprint 8 mapping review (S8-07): candidate reads + the §7.5
+    # decision write (200 with the created row) + the six D-019 coverage
+    # signals (§8.1), behind the same middleware.
+    app.include_router(mapping_router)
     if startup_challenge is not None:
         app.include_router(challenge_router)
 

@@ -3,6 +3,7 @@ import type {
   AnalysisRunList,
   AnalysisRunOut,
   AnalysisRunStarted,
+  AnalystDecisionOut,
   Artifact,
   ArtifactList,
   Assessment,
@@ -15,6 +16,9 @@ import type {
   ControlDetail,
   ControlList,
   ControlQuery,
+  CoverageSignalsList,
+  DecisionHistory,
+  DecisionStatus,
   DownloadStarted,
   DownloadStatus,
   Endpoint,
@@ -22,6 +26,8 @@ import type {
   FrameworkSummary,
   HealthResponse,
   HardwareInfo,
+  MappingCandidateDetail,
+  MappingCandidateList,
   ModelCatalog,
   ModelHealthStatus,
   ModelImportResult,
@@ -177,6 +183,60 @@ export function supersedeAnalysisRun(
     runId,
     supersededByAnalysisRunId,
   });
+}
+
+// --- Sprint 8 mapping-review commands ----------------------------------------------
+// Reads + the §7.5 decision write. The decision POST answers 200 with the
+// created row (the S7 sync-write precedent); a stale `expectedRevision`
+// rejects with the service's 409 `decision_revision_conflict` — refetch and
+// retry with the current revision.
+
+/**
+ * One assessment's candidates across all its artifacts (T-16 scoped),
+ * optionally filtered to one artifact that must belong to THIS assessment —
+ * any other filter value is the service's `artifact_not_found` 404.
+ */
+export function listAssessmentMappingCandidates(
+  assessmentId: string,
+  artifactId?: string,
+): Promise<MappingCandidateList> {
+  return invoke<MappingCandidateList>("list_assessment_mapping_candidates", {
+    assessmentId,
+    artifactId: artifactId ?? null,
+  });
+}
+
+/** One candidate plus its cited sections in `sequence_index` order. */
+export function getMappingCandidate(candidateId: string): Promise<MappingCandidateDetail> {
+  return invoke<MappingCandidateDetail>("get_mapping_candidate", { candidateId });
+}
+
+/**
+ * Records the analyst decision (§7.5): one optimistic-concurrency write
+ * answering the created row. A stale `expectedRevision` rejects with 409.
+ */
+export function decideMappingCandidate(
+  candidateId: string,
+  status: DecisionStatus,
+  notes: string | null,
+  expectedRevision: number,
+): Promise<AnalystDecisionOut> {
+  return invoke<AnalystDecisionOut>("decide_mapping_candidate", {
+    candidateId,
+    status,
+    notes,
+    expectedRevision,
+  });
+}
+
+/** The candidate's append-only decision history, revision DESC (§7.5). */
+export function listMappingCandidateDecisions(candidateId: string): Promise<DecisionHistory> {
+  return invoke<DecisionHistory>("list_mapping_candidate_decisions", { candidateId });
+}
+
+/** The assessment's six D-019 coverage signals per target (§8.1). */
+export function getAssessmentCoverageSignals(assessmentId: string): Promise<CoverageSignalsList> {
+  return invoke<CoverageSignalsList>("get_assessment_coverage_signals", { assessmentId });
 }
 
 // --- Sprint 5 model management ---------------------------------------------------
