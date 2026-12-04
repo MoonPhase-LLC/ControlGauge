@@ -216,7 +216,17 @@ def test_csv_entry_is_the_declared_one(manifest: MappingDatasetManifest) -> None
 
 
 def test_no_dev_model_substrings_anywhere_in_the_dataset() -> None:
-    for path in sorted(dataset_root().rglob("*")):
+    # The guard protects the dataset's synthetic provenance (PD-028): the
+    # manifest + artifacts/ tree. The gitignored results/ and benchmarks/
+    # evidence directories are excluded on purpose (the S7-09 precedent):
+    # recorded eval/benchmark reports pin model + runtime identity (e.g.
+    # the b12480 runtime_version) by design, and being gitignored, CI
+    # never sees them.
+    dataset_dir = dataset_root()
+    evidence_dirs = (dataset_dir / "results", dataset_dir / "benchmarks")
+    for path in sorted(dataset_dir.rglob("*")):
+        if any(directory in path.parents for directory in evidence_dirs):
+            continue
         if not path.is_file():
             continue
         text = path.read_text(encoding="utf-8").lower()

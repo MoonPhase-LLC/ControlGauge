@@ -149,19 +149,16 @@ def runtime(
     generation_config = GenerationServerConfig(
         model_path=MODEL_ENV.generation,
         model_id="dev-generation",
-        # Test-owned launch config (the D-025 production default 8192 is
-        # untouched): a top-8 mapping prompt over real Rev5 official text
-        # measures 29,156-44,136 chars (live run #2), past the 8192
-        # context's §5.5 budget of 28,672 chars — every section correctly
-        # failed closed `context_too_small`, which is the mechanism
-        # working as designed, not a pipeline bug. 16384 tokens (native
-        # window 32768; ~896 MiB fp16 KV by the catalog's own 56
-        # KiB/token math) budgets 61,440 chars and covers even the
-        # absolute worst case (8 targets x 3 capped text fields + section
-        # cap + template ~= 53k chars). Recorded as an owner/architect
-        # finding: the curated 8192 context pin cannot fit the §5.2
-        # prompt at top_n=8 — a curated deployment needs a larger context
-        # pin or a smaller prompt appetite (S8-10 batch entry).
+        # Test-owned launch config. PD-030 (S8-11-02) ratified 16,384 as
+        # the shipped GENERATION_DEFAULT_CONTEXT_TOKENS, but this fixture
+        # keeps its explicit pin rather than silently riding the
+        # constant: the integration test must stay green against the
+        # documented §5.2 band (29,156-44,136 chars measured live in the
+        # S8-10 runs; absolute worst case ~55.6k chars) even if the
+        # default later moves again. The original S8-10 finding stands:
+        # the pre-PD-030 curated 8192 pin budgets only 28,672 chars —
+        # every section then correctly failed closed `context_too_small`
+        # (mechanism working as designed, not a pipeline bug).
         context_tokens=16384,
     )
     embedding_config = EmbeddingServerConfig(

@@ -21,7 +21,17 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-GENERATION_DEFAULT_CONTEXT_TOKENS = 8192
+#: PD-030 (S8-11 directive §2, ratified 2026-12-03): the default curated
+#: inference context is 16,384 tokens — a launch-configuration disposition,
+#: NOT a catalog mutation (`models_catalog/` keeps its 8,192 curated pin;
+#: the pipeline's own token accounting owns the divergence). The S8-10
+#: finding stands as history: the old 8,192 default could not fit a
+#: top-8 mapping prompt over real Rev5 official text at all.
+GENERATION_DEFAULT_CONTEXT_TOKENS = 16_384
+#: The extended deployment profile (PD-030): enterprise headroom, selected
+#: per start through the existing ``StartOptions(context_tokens=...)`` —
+#: no new API. Tier profiles are S8-11-05's concern.
+GENERATION_PROFILE_CONTEXT_TOKENS = 32_768
 GENERATION_DEFAULT_MAX_OUTPUT_TOKENS = 512
 GENERATION_DEFAULT_TEMPERATURE = 0.2
 GENERATION_DEFAULT_TOP_P = 0.9

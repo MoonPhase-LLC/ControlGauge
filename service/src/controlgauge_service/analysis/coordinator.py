@@ -67,6 +67,7 @@ pending rows).
 
 from __future__ import annotations
 
+import logging
 import threading
 import uuid
 from collections.abc import Sequence
@@ -93,8 +94,10 @@ from controlgauge_service.model_runtime.manager import ModelRuntimeManager
 from controlgauge_service.model_runtime.protocols import (
     EmbeddingCapable,
     GenerationCapable,
+    PromptAccountingCapable,
 )
 
+from .accounting import account_log_fields
 from .embedindex import (
     EmbeddingConfigIdentity,
     EmbeddingIndexError,
@@ -121,6 +124,8 @@ from .prompt import (
 from .retrieval import DEFAULT_RETRIEVAL_CONFIG, RetrievalConfig, retrieve_for_section
 from .rules import MappingValidationError, validate_mapping_output
 from .schema import MAPPING_JSON_SCHEMA
+
+logger = logging.getLogger("controlgauge_service.analysis.coordinator")
 
 __all__ = [
     "EVALUATION_CALL_TIMEOUT_S",
@@ -754,7 +759,35 @@ class AnalysisCoordinator:
                 )
                 return True
             user_prompt = self._assemble_prompt(claim, work, retrieval)
-            if len(user_prompt) > effective_char_budget(claim.generation_identity.context_tokens):
+            # The §5.5 capacity check (PD-030): a token-accounting
+            # provider is authoritative (real tokenizer counts against
+            # context − output reservation); a provider without
+            # accounting keeps the legacy char budget, byte-identical.
+            # Either refusal is explicit `context_too_small` at
+            # attempt_count 0 — the model is never reached, and the
+            # supplied-target rows are already persisted above (A2).
+            # Accounting never raises (the protocol contract), but an
+            # unexpected bug still lands in the fail-closed
+            # `server_error` handler below — never a crash past the
+            # executor.
+            account = (
+                generation.account_prompt(SYSTEM_PROMPT, user_prompt)
+                if isinstance(generation, PromptAccountingCapable)
+                else None
+            )
+            if account is not None:
+                if not account.fits:
+                    logger.warning(
+                        "analysis_prompt_over_budget",
+                        # T-10: sanitized numbers + mode labels only —
+                        # never prompt content.
+                        extra=account_log_fields(account),
+                    )
+                    self._complete_section(
+                        claim, work, outcome="failed", category="context_too_small", attempts=0
+                    )
+                    return True
+            elif len(user_prompt) > effective_char_budget(claim.generation_identity.context_tokens):
                 self._complete_section(
                     claim, work, outcome="failed", category="context_too_small", attempts=0
                 )

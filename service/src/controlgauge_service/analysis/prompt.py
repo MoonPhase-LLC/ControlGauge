@@ -19,11 +19,15 @@ Pins this module owns:
   target renders it verbatim, literal brackets included.
 - **§5.5 caps are applied here** (the assembly's home): each target text
   head-capped at `EVAL_TARGET_CHAR_CAP`, the section at
-  `EVAL_SECTION_CHAR_CAP`. The coordinator checks the assembled user-prompt
-  length against `effective_char_budget` AFTER assembly and fails the
-  section `context_too_small` — never silently shrinks the supplied set.
-  The system prompt is covered by `EVAL_RESERVED_TOKENS` and is not part
-  of the check.
+  `EVAL_SECTION_CHAR_CAP`. The coordinator checks the assembled call
+  against the context window AFTER assembly and fails the section
+  `context_too_small` — never silently shrinks the supplied set. Since
+  S8-11-02 (PD-030) the preferred check is token accounting
+  (`analysis.accounting`; `PromptAccountingCapable` providers report real
+  tokenizer counts against `context − max_output`); providers without
+  accounting keep the legacy `effective_char_budget` check below,
+  byte-identical. The system prompt is covered by `EVAL_RESERVED_TOKENS`
+  in the char path and is counted explicitly in the token path.
 """
 
 from __future__ import annotations
@@ -62,8 +66,11 @@ EVAL_CHARS_PER_TOKEN = 4
 #: (`context_tokens <= 0` — an ExternalEndpointProvider reports 0). The
 #: Fix-0 adjudication pattern: an assumption, not a measurement; a
 #: genuinely tiny model fails at request time, surfacing as a sanitized
-#: failure category, never silent truncation.
-EVAL_DEFAULT_CONTEXT_TOKENS = 8192
+#: failure category, never silent truncation. Tracks the ratified
+#: generation default (PD-030: 16,384) so the unknown-context assumption
+#: budgets (16,384 − 1024) × 4 = 61,440 chars — the measured top-8 Rev5
+#: worst case (29,156–44,136 chars) fits with headroom.
+EVAL_DEFAULT_CONTEXT_TOKENS = 16_384
 
 SYSTEM_PROMPT = (
     "You are the evidence-mapping module of an offline compliance "

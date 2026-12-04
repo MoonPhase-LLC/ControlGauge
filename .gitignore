@@ -297,3 +297,9 @@ graphify-out/
 # reports from test_classification_evaluation.py — evidence, not source)
 # ---------------------------------------------------------------------------
 evaluation/classification/results/
+
+# ---------------------------------------------------------------------------
+# Mapping benchmark evidence (S8-11-02: versioned JSON benchmark reports from
+# test_mapping_benchmarks.py — evidence, not source)
+# ---------------------------------------------------------------------------
+evaluation/mapping/benchmarks/

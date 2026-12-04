@@ -69,7 +69,7 @@ def test_budget_constants_are_pinned() -> None:
     assert EVAL_SECTION_CHAR_CAP == 4000
     assert EVAL_RESERVED_TOKENS == 1024
     assert EVAL_CHARS_PER_TOKEN == 4
-    assert EVAL_DEFAULT_CONTEXT_TOKENS == 8192
+    assert EVAL_DEFAULT_CONTEXT_TOKENS == 16_384  # tracks the PD-030 default
 
 
 def test_system_prompt_carries_the_untrusted_data_framing() -> None:
@@ -190,7 +190,8 @@ def test_budget_uses_the_default_for_an_unknown_context() -> None:
     assert effective_char_budget(None) == expected
     assert effective_char_budget(0) == expected  # the endpoint describe() shape
     assert effective_char_budget(-3) == expected
-    assert expected == 28672
+    assert expected == 61_440  # PD-030: (16,384 − 1024) × 4 — the measured
+    # 29,156–44,136-char top-8 Rev5 worst case fits with headroom.
 
 
 def test_budget_is_never_negative() -> None:
@@ -200,4 +201,5 @@ def test_budget_is_never_negative() -> None:
 
 def test_budget_scales_with_the_reported_context() -> None:
     assert effective_char_budget(2048) == 4096
-    assert effective_char_budget(8192) == 28672
+    assert effective_char_budget(8192) == 28672  # the pre-PD-030 formula pin
+    assert effective_char_budget(16_384) == 61_440

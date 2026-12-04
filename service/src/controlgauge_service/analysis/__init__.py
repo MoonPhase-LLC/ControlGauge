@@ -12,6 +12,15 @@ the coordinator/executor (run lifecycle, retry matrix, restart sweep,
 error types.
 """
 
+from .accounting import (
+    ACCOUNTING_TEMPLATE_OVERHEAD_FALLBACK_TOKENS,
+    PromptAccountingCapable,
+    PromptTokenAccount,
+    budget_tokens,
+    estimate_account,
+    fallback_templated_tokens,
+    tokenizer_account,
+)
 from .coordinator import (
     EVALUATION_CALL_TIMEOUT_S,
     MAX_GENERATION_ATTEMPTS,
@@ -80,6 +89,7 @@ from .schema import MAPPING_JSON_SCHEMA, MAPPING_SCHEMA_VERSION
 from .service import AnalysisRunService, AnalystDecisionRecord
 
 __all__ = [
+    "ACCOUNTING_TEMPLATE_OVERHEAD_FALLBACK_TOKENS",
     "ANALYSIS_GUARD_CODES",
     "DEFAULT_RETRIEVAL_CONFIG",
     "EVALUATION_CALL_TIMEOUT_S",
@@ -97,6 +107,8 @@ __all__ = [
     "MAX_GENERATION_ATTEMPTS",
     "NEGATIVE_SIMILARITY_CLIP",
     "PROMPT_TEMPLATE_VERSION",
+    "PromptAccountingCapable",
+    "PromptTokenAccount",
     "RETRIEVAL_CONFIG_VERSION",
     "STOPWORDS",
     "SYSTEM_PROMPT",
@@ -120,6 +132,7 @@ __all__ = [
     "VectorSubject",
     "aggregate_run_status",
     "blob_to_vector",
+    "budget_tokens",
     "cancel_requested",
     "cap_embedding_input",
     "config_digest",
@@ -128,6 +141,8 @@ __all__ = [
     "effective_char_budget",
     "embedding_char_budget",
     "ensure_vectors",
+    "estimate_account",
+    "fallback_templated_tokens",
     "lexical_score",
     "load_vectors",
     "mark_interrupted_runs",
@@ -137,6 +152,7 @@ __all__ = [
     "retrieve_for_section",
     "similarity",
     "snapshot_framework_text",
+    "tokenizer_account",
     "tokenize",
     "validate_mapping_output",
     "vector_to_blob",

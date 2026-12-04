@@ -29,6 +29,7 @@ from sqlalchemy.exc import IntegrityError
 
 from controlgauge_service.analysis import (
     EMBEDDING_CHARS_PER_TOKEN,
+    SYSTEM_PROMPT,
     AnalysisCoordinator,
     AnalysisRunService,
     aggregate_run_status,
@@ -64,6 +65,8 @@ from controlgauge_service.model_runtime.manager import ModelRuntimeManager
 from controlgauge_service.model_runtime.protocols import (
     HealthStatus,
     ModelDescriptor,
+    PromptAccountingCapable,
+    PromptTokenAccount,
     StructuredGeneration,
 )
 
@@ -216,6 +219,40 @@ class _FakeEmbeddingProvider:
         if self.broken_describe:
             raise ValueError("broken fake describe")  # an unexpected internal failure
         return self.descriptor
+
+
+class _AccountingGenerationProvider(_FakeGenerationProvider):
+    """A `PromptAccountingCapable` fake: answers every `account_prompt`
+    with a scripted frozen account (the S8-11-02 seam) and records the
+    (system, user) prompts it was asked to account."""
+
+    def __init__(self, *, account: PromptTokenAccount, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self._account = account
+        self.account_calls: list[tuple[str, str]] = []
+
+    def account_prompt(self, system_prompt: str, user_prompt: str) -> PromptTokenAccount:
+        self.account_calls.append((system_prompt, user_prompt))
+        return self._account
+
+
+def _account(**overrides: Any) -> PromptTokenAccount:
+    """The tokenizer-mode account shape: a modest prompt inside the
+    16,384 − 512 budget."""
+    values: dict[str, Any] = dict(
+        mode="tokenizer",
+        system_tokens=64,
+        user_tokens=100,
+        templated_tokens=174,
+        template_overhead_tokens=10,
+        output_reservation_tokens=512,
+        context_tokens=16_384,
+        budget_tokens=15_872,
+        budget_unit="tokens",
+        fits=True,
+    )
+    values.update(overrides)
+    return PromptTokenAccount(**values)
 
 
 # --- seeding ------------------------------------------------------------------------
@@ -1123,6 +1160,117 @@ def test_an_assembled_prompt_over_the_budget_fails_context_too_small(
 def test_the_call_timeout_and_attempt_constants_are_pinned() -> None:
     assert EVALUATION_CALL_TIMEOUT_S == 180.0
     assert MAX_GENERATION_ATTEMPTS == 2
+
+
+# --- §5.5 capacity: token accounting (S8-11-02, PD-030) -----------------------------
+
+
+def test_tokenizer_accounting_admits_the_worst_case_top_n_prompt(
+    env: SimpleNamespace,
+) -> None:
+    """A `PromptAccountingCapable` provider is authoritative: its
+    account (real tokenizer counts, `fits=True`) sends the section to
+    generation even where the legacy char budget would refuse — the
+    coordinator never runs BOTH checks for one provider."""
+    _standard(env)
+    accounting = _AccountingGenerationProvider(account=_account())
+    env.manager.attach("generation", accounting, display_name=accounting.descriptor.display_name)
+    accounting.enqueue(_ready_output("sec-0"))
+    run_id = env.service.create_run("art-1")
+    env.coordinator.run_pending_sync()
+    rows = _section_rows(env.database, run_id)
+    assert rows[0].outcome == "evaluated_with_mappings"
+    assert len(accounting.calls) == 1  # generation reached exactly once
+    assert len(accounting.account_calls) == 1
+    system, user = accounting.account_calls[0]
+    assert system == SYSTEM_PROMPT  # the exact system text generation gets
+    assert user == accounting.calls[0][0]  # the assembled user prompt, verbatim
+
+
+def test_tokenizer_accounting_refusal_is_explicit_context_too_small(
+    env: SimpleNamespace,
+) -> None:
+    """`fits=False` in tokenizer mode: explicit `context_too_small`,
+    attempt_count 0 (the model was never reached), and the supplied-target
+    rows are ALREADY persisted (the A2 ordering at the check site)."""
+    _standard(env)
+    accounting = _AccountingGenerationProvider(account=_account(fits=False))
+    env.manager.attach("generation", accounting, display_name=accounting.descriptor.display_name)
+    run_id = env.service.create_run("art-1")
+    env.coordinator.run_pending_sync()
+    rows = _section_rows(env.database, run_id)
+    assert rows[0].outcome == "failed"
+    assert rows[0].failure_category == "context_too_small"
+    assert rows[0].attempt_count == 0
+    assert accounting.calls == []  # the model was never reached
+    assert len(accounting.account_calls) == 1  # accounting ran, exactly once
+    supplied = _supplied_rows(env.database, run_id)
+    assert len(supplied) >= 1  # the A2 record: what WOULD have been supplied
+    assert all(row.supplied_order >= 0 for row in supplied)
+    run = _run_row(env.database, run_id)
+    assert run.status == "failed"
+
+
+def test_non_accounting_provider_keeps_the_char_budget_path(
+    env: SimpleNamespace,
+) -> None:
+    """A provider WITHOUT `PromptAccountingCapable` (every pre-existing
+    fake): no accounting call is attempted, the legacy char budget
+    admits the small standard prompt, and generation proceeds."""
+    _standard(env)
+    assert not isinstance(env.generation, PromptAccountingCapable)
+    env.generation.enqueue(_ready_output("sec-0"))
+    run_id = env.service.create_run("art-1")
+    env.coordinator.run_pending_sync()
+    rows = _section_rows(env.database, run_id)
+    assert rows[0].outcome == "evaluated_with_mappings"
+    assert len(env.generation.calls) == 1  # the char path let it through
+
+
+def test_estimate_mode_refusal_is_also_context_too_small(env: SimpleNamespace) -> None:
+    """The estimate-mode degradation refuses with the SAME explicit
+    category — a degraded accounting answer never becomes a silent
+    admission."""
+    _standard(env)
+    accounting = _AccountingGenerationProvider(
+        account=_account(mode="estimate", budget_unit="chars", fits=False)
+    )
+    env.manager.attach("generation", accounting, display_name=accounting.descriptor.display_name)
+    run_id = env.service.create_run("art-1")
+    env.coordinator.run_pending_sync()
+    rows = _section_rows(env.database, run_id)
+    assert rows[0].outcome == "failed"
+    assert rows[0].failure_category == "context_too_small"
+    assert rows[0].attempt_count == 0
+    assert accounting.calls == []
+
+
+def test_over_budget_log_carries_numbers_only(
+    env: SimpleNamespace, caplog: pytest.LogCaptureFixture
+) -> None:
+    """T-10 at the accounting check site: the over-budget warning carries
+    mode labels and counts only — the section's content sentinel appears
+    in no log record (message or structured extra)."""
+    _standard(env)
+    accounting = _AccountingGenerationProvider(account=_account(fits=False))
+    env.manager.attach("generation", accounting, display_name=accounting.descriptor.display_name)
+    env.service.create_run("art-1")
+    with caplog.at_level(logging.DEBUG):
+        env.coordinator.run_pending_sync()
+    sentinel = _MARK.casefold()
+    over_budget = [r for r in caplog.records if r.getMessage() == "analysis_prompt_over_budget"]
+    assert len(over_budget) == 1
+    for record in caplog.records:
+        assert sentinel not in record.getMessage().casefold()
+        for key, value in record.__dict__.items():
+            if isinstance(value, str):
+                assert sentinel not in value.casefold(), key
+    fields = over_budget[0].__dict__
+    assert fields["accounting_mode"] == "tokenizer"
+    assert fields["budget_unit"] == "tokens"
+    assert fields["context_tokens"] == 16_384
+    assert fields["budget_tokens"] == 15_872
+    assert fields["templated_tokens"] == 174
 
 
 def test_the_call_deadline_is_passed_through_to_the_provider(

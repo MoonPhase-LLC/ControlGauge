@@ -73,6 +73,49 @@ class StructuredGeneration:
     usage: GenerationUsage | None
 
 
+@dataclass(frozen=True)
+class PromptTokenAccount:
+    """The result of accounting one prompt against a context window
+    (PD-030, S8-11-02 D2): structural token counts only — never prompt
+    content, a model path, or a credential.
+
+    ``mode`` is ``"tokenizer"`` when the counts came from the runtime's
+    real tokenizer (``/apply-template`` + ``/tokenize``; the template
+    wrapper is accounted by construction), or ``"estimate"`` when any
+    tokenizer call failed and the §5.5 char budget stood in (never a
+    silent degradation — the mode is part of the answer).
+
+    ``budget_tokens`` is expressed in ``budget_unit`` units (``"tokens"``
+    for tokenizer mode — the context window minus the output
+    reservation the provider itself sends as ``max_tokens``; ``"chars"``
+    for estimate mode — the §5.5 char budget, byte-identical to the
+    legacy coordinator check). ``template_overhead_tokens`` is the
+    measured wrapper cost (``templated − system − user``; 0 in estimate
+    mode)."""
+
+    mode: Literal["tokenizer", "estimate"]
+    system_tokens: int
+    user_tokens: int
+    templated_tokens: int
+    template_overhead_tokens: int
+    output_reservation_tokens: int
+    context_tokens: int
+    budget_tokens: int
+    budget_unit: Literal["tokens", "chars"]
+    fits: bool
+
+
+@runtime_checkable
+class PromptAccountingCapable(Protocol):
+    """A provider that can account a prompt against its own context
+    window BEFORE generation is attempted (PD-030: tokenizer-based
+    accounting, not char fractions). ``account_prompt`` never raises:
+    every provider-side failure degrades to estimate mode inside the
+    returned account. Generation-role only."""
+
+    def account_prompt(self, system_prompt: str, user_prompt: str) -> PromptTokenAccount: ...
+
+
 @runtime_checkable
 class GenerationCapable(Protocol):
     def generate(

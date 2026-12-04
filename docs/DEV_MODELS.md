@@ -592,3 +592,142 @@ module wall 239.92 s, one module-scoped model start):
   flips `verified:true` and the gated run first executes; until then the
   runner's printed table is DRAFT-only and this section records no model
   quality numbers.]
+
+## 12. Context-window profiles + prompt accounting (S8-11-02, PD-030)
+
+**Synthetic-only evaluation — not demonstrated real-world accuracy.**
+Benchmark numbers in this section carry that sentence; per PD-028,
+synthetic-only testing is never reported as demonstrated real-world
+accuracy.
+
+PD-030 (owner/architect, 2026-12-03) resolved the S8-10 finding: the
+§5.2 top-8 mapping prompt (29,156–44,136 chars measured over real Rev5
+official text) cannot fit an 8192-token context (§5.5 budget 28,672
+chars). 16,384 lands as the shipped default, expressed as launch-config
+constants — the `models_catalog` pins are byte-untouched (catalog re-pin
+= separate owner item).
+
+### Constants
+
+| Constant | Value | File |
+| --- | --- | --- |
+| `GENERATION_DEFAULT_CONTEXT_TOKENS` | 16,384 (was 8,192) | `model_runtime/config.py` |
+| `GENERATION_PROFILE_CONTEXT_TOKENS` | 32,768 | `model_runtime/config.py` |
+| `EVAL_DEFAULT_CONTEXT_TOKENS` | 16,384 (§5.5 budget 61,440 chars) | `analysis/prompt.py` |
+
+The 32,768 profile rides the existing `StartOptions` mechanism
+(`GENERATION_PROFILE_CONTEXT_TOKENS`); it is a launch-config alternative,
+not a catalog mutation. Documented divergence (unchanged from the S8-10
+finding): `recommend.py`'s `estimate_footprint` still defaults to the
+catalog's curated-context pin of 8192 → the UI shows ~448 MiB KV where a
+16,384 launch actually spends ~896 MiB fp16 KV (56 KiB/token, catalog's
+own math). Reconciling that estimate is catalog work, out of S8-11-02
+scope.
+
+### Tokenizer prompt accounting
+
+`analysis/accounting.py` adds real token accounting so the §5.5 budget
+is enforced in the unit llama.cpp actually consumes, replacing the
+char-based estimate whenever the provider can account:
+
+- Protocol: `PromptAccountingCapable` / frozen `PromptTokenAccount`
+  (canonically in `model_runtime/protocols.py`; `analysis/accounting.py`
+  re-exports).
+- `LlamaCppProvider.account_prompt(system, user)` (§S8-11-02 spec §3.4):
+  `/tokenize` on system (cached per instance) and user, then
+  `/apply-template` over the exact `chat_messages()` payload `generate()`
+  would send (single shared helper — one source of truth). The
+  `/apply-template` render is authoritative: when the template renders
+  the messages to MORE than the tokenized parts' sum, the render wins
+  (measured below); the +64-token allowance
+  (`ACCOUNTING_TEMPLATE_OVERHEAD_FALLBACK_TOKENS`) applies only when
+  `/apply-template` is refused (404/400 `invalid_request` on b12480).
+- Any other provider error → estimate mode: `effective_char_budget()`
+  semantics, byte-identical to the pre-S8-11-02 char path (`budget_unit
+  ="chars"`, token counts 0, reservation 0). Unstarted client → estimate.
+  Accounting never makes a prompt fail that would previously have
+  passed, and never hard-fails a run itself.
+- Coordinator check site: account when the active provider is
+  `PromptAccountingCapable` (the active provider IS the selection), else
+  the legacy char path unchanged. Over-budget → `context_too_small`,
+  attempts = 0, fail-closed exactly as before; the sanitized log carries
+  token numbers only (T-10 discipline).
+- §5.5 caps STAY: uncapped top-8 assembly is ≈104k chars ≈26k tokens and
+  cannot fit 16,384 — the caps ARE the appetite.
+  `PROMPT_TEMPLATE_VERSION` stays "1".
+- Budget = context − `max_output_tokens` (exact reservation; the
+  provider already sends `max_tokens`). `/apply-template` 404 → the
+  fallback templated-tokens figure already includes the +64 allowance.
+
+### Capacity pins (offline, deterministic)
+
+`tests/test_mapping_prompt_capacity.py` pins the worst case by FULL
+rendered-block weight (an enhancement target counts parent text twice +
+its own text, each §5.5-capped at 2,000). Live verification caught the
+first version of the selection being NON-deterministic: at the caps the
+weight saturates — 129 enhancement blocks tie at the 6,000 maximum —
+and the original uuid-PK tie-break made the top-8 a fresh random sample
+of that club on every database build (four builds of the identical
+template rendered 55,646 / 55,732 / 55,794 / 55,749 chars). The shipped
+tie-break is the business `identifier` (unique, imported verbatim), so
+the chosen 8 — AC-16(1), AC-16(4), AC-19(4), AC-20(3), AC-4(1),
+AC-4(29), AC-4(8), AU-6(5) — render 55,803 chars, identical across
+builds. Because the choice is deterministic but ARBITRARY within the
+tie club, the fit guarantee is asserted against a SELECTION-INDEPENDENT
+upper bound (the largest block any target of the release could render,
+×8, plus the full-cap section: fits the 61,440-char budget and the
+conservative 15,872-token derivation). The legacy 8192 boundary
+(28,672-char refusal) is pinned preserved.
+
+### Live probe (b12480, real child) — recorded 2026-12-03
+
+Real child (manager-launched, §7 runtime b12480-7f106b545): `POST
+/tokenize` → 200 `{"tokens": [int]}`; `POST /apply-template` → 200
+`{"prompt": str}` (ChatML render of the exact `chat_messages()`
+payload). `account_prompt` end-to-end: `mode="tokenizer"`, system 32
+tokens, user 5,400, templated 5,445 — the measured template wrapper
+overhead is **13 tokens** against the +64 fallback allowance (the
+fallback is conservative by ~5×). Second call reused the system cache
+(32 = 32). Budget math exact: 16,384 − 512 = 15,872. The benchmark
+reports carry the same shapes at scale (system 92, overhead 13 on the
+real worst case).
+
+### Benchmark evidence — recorded 2026-12-03 (dev box)
+
+Both profiles gated (`CONTROLGAUGE_TEST_ALLOW_MAPPING_BENCH=1` + §7
+model env), foreground, one run each AFTER the capacity-selection fix
+(the pre-fix random-draw runs — 10,729 and 9,706 tokens from two
+different top-8 draws — were superseded and removed; their numbers
+survive in the S8-11-02 batch record). Reports (gitignored):
+`evaluation/mapping/benchmarks/bench-ctx16384-20261204T035148Z.json`,
+`bench-ctx32768-20261204T035502Z.json` (schema_version=1, `targets`
+records the rendered top-8). One deterministic worst case both runs:
+55,803 chars = **10,451 tokens** (tokenizer-measured; system 92,
+overhead 13) vs budgets 15,872 / 32,256 tokens — fits=True both.
+
+| Metric | 16,384 default | 32,768 profile |
+| --- | --- | --- |
+| Prefill | 381.7 tok/s (27,382.8 ms for 10,451 tok) | 372.2 tok/s (28,082.4 ms) |
+| TTFT (estimate = prompt_ms + 1000/pred_per_s) | 27,408.6 ms | 28,108.0 ms |
+| Generation | 38.8 tok/s (6 output tokens, schema-minimal) | 39.0 tok/s |
+| **Q6: prefill within 180 s call timeout** | **TRUE** | **TRUE** |
+| Child VmHWM | 11,186,072 KB (~10.7 GiB) | 12,097,616 KB (~11.5 GiB) |
+| Mapping run (same realistic artifact) | partially_succeeded, 165.6 s (4/5 evaluated, 1 failed after 2 attempts) | succeeded, 155.3 s (5/5) |
+| Probe wall / module wall | 29.3 s / 198.2 s | 25.1 s / 188.9 s |
+
+GPU peak (nvidia-smi sampler, all three boards already occupied by the
+box's own workloads): 70,568 / 74,784 / 76,127 MB — recorded as
+observed, not attributed to the child. The run-to-run mapping outcome
+difference between the two profiles (partially_succeeded vs succeeded
+on the identical artifact) is honest temp-0.2 sampling; the structural
+contract held in both.
+
+### 32 GB-tier note
+
+Q6 verdict: **PASS on this dev box** — the worst-case prefill (28.1 s
+worst) sits far inside the §7 `call_with` 180 s deadline at BOTH
+profiles; the deadline is not the binding constraint at 16,384 or
+32,768 for this machine. The 32 GB deployment tier (16,384 default ≈
+896 MiB KV + model weights) is NOT validated by this batch — tier
+validation is a separate owner-gated item; nothing here changes a tier
+contract.

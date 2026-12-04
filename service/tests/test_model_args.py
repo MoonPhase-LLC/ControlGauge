@@ -37,7 +37,7 @@ def test_build_server_args_generation_minimal(tmp_path: Path) -> None:
         "--model",
         str(tmp_path / "model.gguf"),
         "--ctx-size",
-        "8192",
+        "16384",
         "--parallel",
         "1",
         "--no-webui",
