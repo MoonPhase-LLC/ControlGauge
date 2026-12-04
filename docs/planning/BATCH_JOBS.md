@@ -2644,7 +2644,47 @@ Playwright 4/4):
     report gains `worst_case_probe.targets`; pre-fix reports deleted; docstring 13-token
     update) — all documented, none silent.
 - **Kickoff CI:** push run **47253721537** on `62baca8` = **GREEN** (7 jobs + CI Gate, both
-  Windows legs), verified via API 2026-12-04.
+  Windows legs), verified via API 2026-12-04. Push run **47267180122** on `f1f3577`
+  (S8-11-02 tip) = **GREEN** (7 jobs + CI Gate), verified via API 2026-12-04.
+- **S8-11-03 LANDED @ `c917cb8` (branch, one commit, 3 files +1372/−28)** —
+  evaluation-integrity metrics per the binding spec (D1–D4): **NO src changes** — 12 public
+  helpers + 2 dataclasses in `test_mapping_evaluation.py` (S8-10 precedent): `f1_score`,
+  `relationship_accuracy_counts` (per cited-section), `per_relationship_counts` (4-value
+  enum, zero-row → n/a), `contradiction_recall_counts`, `miss_attribution_counts`
+  (retrieval_miss / relationship_mismatch / reasoning_failure, mutually exclusive, sum ==
+  false-negative count — the directive's retrieval-vs-reasoning distinction),
+  `invalid_identifier_count` (release pair set; None when unknown → its hard gate renders
+  not-evaluable, never silently zero), `failure_statistics` (+`SectionRecord.attempt_count`
+  additive default 0, `_collect` wired; schema_validation_failures = invalid_output;
+  SECTION-granular limitation recorded), `fabricated_citation_count` (V3 + cross-artifact),
+  `build_config_freeze` (assembled BEFORE the first model call in the gated run),
+  `evaluate_gates` (RECORDED never asserted), `results_root`/`write_mapping_report` →
+  `evaluation/mapping/results/eval-<UTC ts>.json` (gitignored; honesty sentence in JSON +
+  print). Report `schema_version` 1→**2** (no v1 ever existed — runner only printed;
+  additive keys). `METRIC_GATE_TARGETS` = recall@8 .95 / precision .90 / recall .85 /
+  rel-acc .90 / contradiction .90 (provisional engineering targets verbatim from directive
+  §4) + `HARD_GATES` = fabricated_citations 0 / invalid_identifiers 0 /
+  unauthorized_state_changes 0 / adversarial_invariant_violations 0 /
+  prohibited_mapping_violations 0. Adversarial fixtures JOIN the gated run OUTSIDE scored
+  denominators (violations = `run_integrity_violations` over them). `.gitignore` +
+  `evaluation/mapping/results/`; DEV_MODELS §11 rows (metrics + gates table +
+  not-evaluable-never-pass rule); `[SLOT]` stays for S8-11-07 numbers.
+  - **Spec flags (a)–(d) raised by the dev, coordinator-adjudicated (reviewer to verify
+    independently):** (a) unevaluable gates EXCLUDED from the overall conjunction = verbatim
+    spec D3 ("all evaluable metric gates pass") — ACCEPT; (b) adversarial §11 integrity
+    RECORDED-not-asserted in the runner = spec D3 "pytest assertions stay structural-only
+    (as today)"; live structural battery remains `test_mapping_integration.py` — ACCEPT;
+    (c) hard-gate counts span every evaluated artifact (scored + adversarial) while scored
+    rates stay realistic+ambiguous-only = the D2/D3 reading (zero-tolerance gates are
+    global; denominators stay clean) — ACCEPT; (d) `miss_attribution` else-bucket also
+    covers "pair never supplied but control offered elsewhere" = per-row attribution
+    semantics, docstring-documented, sum invariant preserved — ACCEPT.
+  - **In-session fixes:** `AbstractSet` import alias (collections.abc), `_candidate()`
+    5th positional relationship arg ×5, E501 wrap, F821 `current_catalog_release` import,
+    ruff reflow re-run green.
+  - **Gates:** `scripts/validate` fast **exit 0 (10/10)** — pytest **1625p/48sk** (+11p;
+    per-file 9p/1sk → 20p/1sk, no new skip), mypy strict **195 files clean linux+win32**,
+    ruff + format clean, vitest 116/116, cargo untouched (122p/8f stands).
 
 ## Later sprints (milestone level only)
 
