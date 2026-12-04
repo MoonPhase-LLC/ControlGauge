@@ -2735,6 +2735,30 @@ Playwright 4/4):
     endpoint switch, URL-import XOR]; evidence-recording convention included).
   - **PD-029 ratification package + PAT rotation** → consolidated owner package component 6
     (presented 2026-12-04); PAT values never printed or persisted in any report.
+- **S8-11 REVIEWER GATE (2026-12-04) = APPROVE** — fresh adversarial re-run from scratch by an
+  independent reviewer subagent; every gate re-measured: `scripts/validate` fast **exit 0**
+  (10/10) AND `--full` **exit 0** (15 ok + 1 env-skipped); pytest **1625p/48sk**; mypy strict
+  **195 files clean linux+win32**; ruff + format clean; vitest **116/116**; cargo **122p/8f**
+  with the 8 failure names extracted by the reviewer and diffed vs the baseline =
+  **identical**; Playwright **4/4**; per-file deltas spot-verified (10p + 3p + 20p/1sk); live
+  env-gated battery **13p** (3 mapping integration + 10 accounting, 223 s wall, real b12480
+  children); benchmark JSONs verified internally consistent (TTFT + budget math recomputed
+  from their own fields); worst-case tie-break attacked (no path found where DB build order
+  changes the selection or the fit verdict). Code review: spec D1–D6 conformance confirmed;
+  the four S8-11-03 flags (a)–(d) independently re-derived and **ACCEPTED**; T-10 log paths
+  clean; §5.5 caps / template version / retrieval config / classification default untouched;
+  `git diff origin/main...HEAD -- models_catalog/` and `-- .github/ scripts/` both **EMPTY**
+  (PD-028 + §7 compensating control); manifest `verified` still **false**, nothing applied;
+  train touched only docs/ + service/src + service/tests (no UI/Rust/TS, no migration).
+  **Blocking findings: none.** Non-blocking: **N1** audit-doc disposition histogram reads
+  "35/40" without the "+5 contested (all resolved to manifest)" note (fix rides the S8-11-07
+  docs pass); **N2** pre-existing "nomic" comment `retrieval.py:45` (out of S8-11 scope,
+  pre-dates the train); **N3** spec-era estimates vs as-built numbers differ where live
+  measurement superseded estimation (records are authoritative — as-built wins). Push CI on
+  `ad47222` = run **47275095946** **GREEN** (7 jobs + CI Gate, both Windows legs), verified
+  via API 2026-12-04. **Next: consolidated owner package (directive §8) → owner gates
+  (audit sign-off, O-1..O-11, SC-1, PD-029, PAT rotation, S5+S6 acceptance, tier hardware
+  go) → S8-11-07 scored eval → PR Config A.**
 
 ## Later sprints (milestone level only)
 
