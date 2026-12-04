@@ -2587,6 +2587,64 @@ Playwright 4/4):
   sources /tmp/opencode/s811-audit/{phase1-derivations.md, phase2-adjudication.md,
   proposed-manifest-diff.json}. **OWNER GATE STANDING: verified:true requires explicit owner
   approval of this package; nothing applied; no merge authorization implied.**
+- **S8-11-02 LANDED @ `17f542a` (branch, one commit on top of the kickoff; 20 files
+  +2154/−35)** — context-window implementation per the binding spec (S8-11-ENGINEERING-SPEC.md
+  D1–D6): `GENERATION_DEFAULT_CONTEXT_TOKENS` 8192→**16,384** + new
+  `GENERATION_PROFILE_CONTEXT_TOKENS` = **32,768** as launch config (models_catalog/ byte-
+  untouched; recommend.py ~448-MiB-KV divergence documented in DEV_MODELS §12, not fixed);
+  NEW `analysis/accounting.py` (budget = context − max_output_tokens — the exact reservation
+  the provider already sends; frozen `PromptTokenAccount` + runtime-checkable
+  `PromptAccountingCapable` in `model_runtime/protocols.py`); `LlamaCppProvider.account_prompt`
+  measures via `/apply-template` + `/tokenize` on the exact `chat_messages()` payload
+  `generate()` sends (shared helper; system-token cache bounded 4; parts+64-token allowance
+  when apply-template refused; byte-identical legacy char estimate on any other tokenizer
+  failure; never raises); `EVAL_DEFAULT_CONTEXT_TOKENS` → 16,384 (budget 61,440 chars);
+  coordinator check site accounts when the active provider is capable → not-fits =
+  `context_too_small` attempts=0 fail-closed as before, non-capable providers keep the legacy
+  char path; sanitized log numbers-only (T-10). §5.5 caps + `PROMPT_TEMPLATE_VERSION` "1" +
+  retrieval config + `CLASSIFICATION_DEFAULT_CONTEXT_TOKENS` all untouched.
+  - **Live probe (R1, real b12480 child b12480-7f106b545):** `/tokenize` → 200
+    `{"tokens":[int]}`; `/apply-template` → 200 `{"prompt": str}` (ChatML); e2e
+    `account_prompt` mode=tokenizer, budget 16,384−512 = **15,872 exact**; measured template
+    overhead **13 tokens** (the +64 fallback ≈5× conservative).
+  - **Live-caught defect + fix (folds the spec-era "55,646" pin):** the original worst-case
+    selection tie-break used uuid PKs; at the §5.5 caps **129 enhancement blocks tie at
+    weight 6,000**, so the "top-8" was a fresh random sample per DB build (four builds
+    rendered 55,646/55,732/55,794/55,749 chars = 9,601–10,724 tokens). Fixed: business-
+    `identifier` tie-break (deterministic AC-16(1), AC-16(4), AC-19(4), AC-20(3), AC-4(1),
+    AC-4(29), AC-4(8), AU-6(5) → **55,803 chars = 10,451 tok**) PLUS a selection-independent
+    upper bound (heaviest block ×8 + full-cap section fits BOTH budgets) so the guarantee
+    holds for any draw. Pre-fix benchmark runs superseded and deleted (numbers preserved in
+    the dev report + here).
+  - **Benchmarks (both gated profiles, foreground, one run each post-fix; JSONs in gitignored
+    `evaluation/mapping/benchmarks/`):** 16,384 default
+    (`bench-ctx16384-20261204T035148Z.json`): worst case 55,803 chars = 10,451 tok (fits
+    15,872), prefill **381.7 tok/s** (27.4 s), TTFT est 27,409 ms, gen **38.8 tok/s**, child
+    VmHWM ~10.7 GiB, e2e mapping run partially_succeeded 165.6 s (4/5 evaluated, 1 failed
+    after 2 attempts — temp sampling variance), wall 198.2 s. 32,768 profile
+    (`bench-ctx32768-20261204T035502Z.json`): identical 10,451-tok prompt (deterministic
+    selection confirmed), prefill **372.2 tok/s** (28.1 s), TTFT est 28,108 ms, gen
+    **39.0 tok/s**, VmHWM ~11.5 GiB, e2e succeeded 155.3 s (5/5), wall 188.9 s. GPU sampler
+    numbers (~70-76 GB) = box's pre-existing occupancy, recorded not attributed.
+  - **Q6 verdict: PASS on this dev box** — worst-case prefill ≪ the 180 s
+    `EVALUATION_CALL_TIMEOUT_S` at both profiles; not the binding constraint. 32 GB tier NOT
+    validated (owner item, S8-11-05 owns profiles); catalog re-pin + endpoint accounting =
+    open owner items.
+  - **Hidden-pin sweep (spec-file-external, all reconciled):** `test_model_args.py`
+    `--ctx-size` pin → 16384; `test_classification_evaluation.py` report pin made explicit
+    (`context_tokens=8192` verbatim recording, survives future default moves);
+    `test_mapping_dataset.py` PD-028 guard skips gitignored `benchmarks/` by ancestry (S7-09
+    precedent).
+  - **Gates:** `scripts/validate` fast **10/10 ok** — pytest **1614p/48sk** (+29p/+2sk,
+    per-file deltas verified), mypy strict **195 files clean linux+win32**, ruff+format
+    clean, vitest 116/116, lint+typecheck clean; cargo untouched (122p/8f stands). Windows
+    expectation: +1 skip (proc scan Linux-only). Deviations 1–7 in the dev report (protocol
+    home in protocols.py + re-export; lazy provider→accounting import;
+    `_system_token_cache` attribute; tie-break fix folded into existing test; benchmark
+    report gains `worst_case_probe.targets`; pre-fix reports deleted; docstring 13-token
+    update) — all documented, none silent.
+- **Kickoff CI:** push run **47253721537** on `62baca8` = **GREEN** (7 jobs + CI Gate, both
+  Windows legs), verified via API 2026-12-04.
 
 ## Later sprints (milestone level only)
 
