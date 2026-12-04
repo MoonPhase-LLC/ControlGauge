@@ -2685,6 +2685,56 @@ Playwright 4/4):
   - **Gates:** `scripts/validate` fast **exit 0 (10/10)** — pytest **1625p/48sk** (+11p;
     per-file 9p/1sk → 20p/1sk, no new skip), mypy strict **195 files clean linux+win32**,
     ruff + format clean, vitest 116/116, cargo untouched (122p/8f stands).
+- **S8-11-04 LANDED (docs, solo batch):** adversarial security documentation per directive §5 —
+  `AI_PIPELINE.md` **§12.1** Sprint-8 as-built structural resistance table (§11 invariants +
+  live battery + the 3 adversarial fixtures + the S8-11-03 recorded hard gate, each with its
+  test evidence), **§12.2** what structural security does NOT prove — semantic persuasion,
+  contradiction suppression, confidence manipulation, legitimate-evidence-plus-injection,
+  held-out generalization; the directive's required sentence stated verbatim ("a schema-valid
+  candidate that remains needs_review can still be semantically manipulated"; schema validity
+  is NOT presented as injection-resistance proof), **§12.3** + `SPRINTS.md` Sprint 9 backlog
+  item: expanded adversarial + held-out evaluation datasets (subtle instruction overrides,
+  fabricated evidence, contradiction suppression, confidence manipulation, legitimate evidence
+  embedded alongside malicious instructions); held-out = different authoring process +
+  owner verification before any scored run; results RECORDED never asserted.
+- **S8-11-05 LANDED (docs, solo batch):** `DEV_MODELS.md` **§12.1** deployment tier validation
+  profiles per directive §6 — reproducible default/extended profile table (32 GB pro + 288 GB
+  enterprise targets, catalog pins, expected fp16 KV ~896 MiB / ~1.75 GiB) + directive metric
+  coverage table: MEASURED = peak system memory (VmHWM), prompt throughput, generation
+  throughput, TTFT (labeled estimate), context utilization, e2e mapping latency; GAPS
+  (honest) = child-attributed GPU peak (sampler records board totals already occupied by the
+  box's GLM runtime), retrieval latency (not isolated from e2e), mapping throughput
+  (derivable, not separately benchmarked), concurrency (by-architecture `--parallel 1` FIFO),
+  accuracy/failure rates (ride S8-11-07). **No hardware-compatibility claim made**; blockers
+  recorded: 32 GB tier not demonstrable on this box (3× 96 GB boards, all GLM-occupied —
+  displacing the agent runtime is an owner-gated disruptive operation); 288 GB aggregate tier
+  not demonstrated as a tier (same reason + attribution gap). Local-first/offline preserved.
+- **S8-11-06 LANDED (docs + verification probes, solo batch):**
+  - **cargo-8f pre-existing demonstration (directive §7):** `cargo test` @ branch HEAD =
+    **122p/8f**; the 8 failure names match `scripts/cargo-test-baseline.txt` **8/8 EXACT**
+    (mechanical diff clean, comment lines stripped); the baseline file was created @ `84bb449`
+    (S6.1, 2026-11-25) which **IS an ancestor of origin/main** — it pre-dates ALL Sprint 7/8
+    code — and is byte-unchanged `main...HEAD` (git diff empty). Pass-count history
+    112 (S6.1) → 117 (S8-06, +3 tests) → 122 (S8-07, +5 tests) with the failure set unchanged
+    throughout ⇒ the 8 failures are the documented Windows-biased supervisor set
+    (taskkill/tasklist class, Linux-host failures), pre-existing, and **no S7/S8 regression**
+    was introduced (any regression would have changed the failure SET, not just the pass
+    count).
+  - **FIX-A regression coverage verified (directive §7):** 6 tests —
+    `test_build_server_args_embedding_pins_physical_batch_to_context` +
+    `test_build_server_args_generation_never_pins_ubatch` (`test_model_args.py`) +
+    `test_cap_is_a_deterministic_head_cap` / `test_char_budget_is_derived_from_the_declared_context`
+    / `test_char_budget_is_uncapped_when_the_limit_is_unknown` /
+    `test_head_cap_is_applied_to_the_embedded_input` (`test_analysis_embedindex.py`); the
+    regression they guard (>512-token embedding inputs against the 512 ubatch default) was
+    live-measured at S8-10 (507 tokens OK / 525 FAIL).
+  - **S5+S6 manual UI acceptance checklist (directive §7) consolidated** →
+    `docs/planning/UI-ACCEPTANCE-CHECKLIST.md` (pre-flight record + A service lifecycle ×7
+    [import→download→start→health→stop + resume/digest gates + identity handshake] +
+    B hardware ×2 [Windows half explicitly owner-gated] + C catalog ×4 [approval gate,
+    endpoint switch, URL-import XOR]; evidence-recording convention included).
+  - **PD-029 ratification package + PAT rotation** → consolidated owner package component 6
+    (presented 2026-12-04); PAT values never printed or persisted in any report.
 
 ## Later sprints (milestone level only)
 
