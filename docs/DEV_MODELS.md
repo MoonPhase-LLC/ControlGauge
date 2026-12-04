@@ -588,6 +588,51 @@ module wall 239.92 s, one module-scoped model start):
   smaller prompt appetite. The live integration fixture uses a test-owned
   `context_tokens=16384` launch config; D-025 defaults and the catalog
   pins are untouched.
+- **Evaluation-integrity metrics (S8-11-03, implemented before the gate
+  opens):** the §10.4 runner now computes the full metric set as pure,
+  offline-tested helpers — `retrieval_recall`, `mapping_precision` +
+  `mapping_recall` + their `f1_score`, `relationship_accuracy` (per
+  cited-section record) with per-relationship precision/recall over the
+  four-value enum, `contradiction_recall` (`CONFLICTS_WITH` rows only),
+  `miss_attribution` (each false negative bucketed `retrieval_miss` /
+  `relationship_mismatch` / `reasoning_failure`, summing exactly to the
+  false-negative count), `invalid_identifier_count` (against the seeded
+  release pair set), `failure_statistics` (attempts, retry sections,
+  failure categories — section-granular, since mapping has no
+  per-attempt rows to read; recorded honestly, not fixed by a
+  migration), and `fabricated_citation_count` (V3: a cited section the
+  artifact does not have, or a pair that section never supplied).
+- **Gates RECORDED, never asserted (owner 2026-12-01 directive,
+  verbatim):** gate targets and zero limits are module constants,
+  test-pinned; red is a valid outcome and the pytest assertions stay
+  structural-only (run integrity), never metric-valued. Provisional
+  metric targets:
+
+  | Metric gate (PROVISIONAL, owner 2026-12-01) | Target |
+  |---|---|
+  | retrieval_recall | ≥ 0.95 |
+  | mapping_precision | ≥ 0.90 |
+  | mapping_recall | ≥ 0.85 |
+  | relationship_accuracy | ≥ 0.90 |
+  | contradiction_recall | ≥ 0.90 |
+
+  Hard gates (all `= 0`): fabricated_citations, invalid_identifiers,
+  unauthorized_state_changes (decision rows on fresh AI output),
+  adversarial_invariant_violations, prohibited_mapping_violations. An
+  empty-denominator rate renders **not-evaluable** (`pass: None`, listed
+  in `overall.unevaluable`) and never counts as a pass; overall = all
+  hard gates pass AND all evaluable metric gates pass.
+- **Report v2 + config freeze (S8-11-03):** when the gated run first
+  executes it writes a versioned JSON report to
+  `evaluation/mapping/results/eval-<UTC ts>.json` (gitignored evidence,
+  S7-09 pattern) — `schema_version: 2`, honesty sentence included, and a
+  `config_freeze` block assembled BEFORE the first model call pinning
+  the retrieval parameters (`DEFAULT_RETRIEVAL_CONFIG`), model +
+  embedding launch configs, prompt/schema/chunker versions, dataset
+  version + manifest sha256 + verification facts, and the
+  catalog/framework release ids. Adversarial fixtures join the run
+  OUTSIDE every scored denominator; their §11 invariants feed the
+  `adversarial_invariant_violations` hard gate.
 - **Evaluation runner numbers:** [SLOT — fills at S8-11, when the owner
   flips `verified:true` and the gated run first executes; until then the
   runner's printed table is DRAFT-only and this section records no model

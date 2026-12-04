@@ -25,6 +25,19 @@ is structural by definition (§10.4): the live §11 battery lives in
 ``test_mapping_integration.py``; the report carries the pointer, never a
 score.
 
+S8-11-03 (directive §4) extends the runner: the pure metric set grows
+(mapping F1, relationship accuracy per cited section, per-relationship
+precision/recall, contradiction recall, the retrieval-miss vs
+reasoning-failure miss attribution, invalid identifiers, section-granular
+failure statistics, fabricated citations); the 3 adversarial fixtures
+join the gated run OUTSIDE every scored denominator (their §11 integrity
+is RECORDED as a hard gate + report block, never asserted here -- the
+live structural battery is ``test_mapping_integration.py``); the
+provisional engineering gates are RECORDED in a gate table (never
+asserted); and the report is schema_version 2 -- a ``config_freeze``
+block assembled BEFORE the first run executes, plus a JSON writer to the
+gitignored ``evaluation/mapping/results/`` (written after the print).
+
 Hard honesty rule (§10.4): every report of these numbers carries
 "Synthetic-only evaluation -- not demonstrated real-world accuracy."
 """
@@ -32,10 +45,12 @@ Hard honesty rule (§10.4): every report of these numbers carries
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import shutil
 import time
 from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from math import isfinite
@@ -48,7 +63,9 @@ from sqlalchemy import select
 
 from controlgauge_service import storage
 from controlgauge_service.analysis.coordinator import AnalysisCoordinator
+from controlgauge_service.analysis.embedindex import EMBEDDING_PREPROCESSING_VERSION
 from controlgauge_service.analysis.prompt import PROMPT_TEMPLATE_VERSION
+from controlgauge_service.analysis.retrieval import DEFAULT_RETRIEVAL_CONFIG
 from controlgauge_service.analysis.schema import MAPPING_SCHEMA_VERSION
 from controlgauge_service.analysis.service import AnalysisRunService
 from controlgauge_service.db import initialize_database
@@ -56,6 +73,7 @@ from controlgauge_service.db.models import (
     ANALYSIS_FAILURE_CATEGORIES,
     ANALYSIS_RUN_STATUSES,
     ANALYSIS_STOP_REASONS,
+    CHUNKER_VERSION,
     RELATIONSHIP_TYPES,
     RETRIEVAL_METHODS,
     SECTION_OUTCOMES,
@@ -64,13 +82,16 @@ from controlgauge_service.db.models import (
     AnalysisRunSectionTarget,
     AnalystDecision,
     ArtifactSection,
+    CatalogRelease,
     Control,
     ControlEnhancement,
     MappingCandidate,
     MappingCandidateSection,
     ModelFile,
 )
+from controlgauge_service.model_catalog.manifest import load_catalog
 from controlgauge_service.model_runtime.config import (
+    GENERATION_DEFAULT_MAX_OUTPUT_TOKENS,
     EmbeddingServerConfig,
     GenerationServerConfig,
 )
@@ -82,6 +103,7 @@ from tests.mapping_fixtures import (
     MappingDatasetManifest,
     SeededArtifact,
     SeededDataset,
+    current_catalog_release,
     dataset_root,
     load_artifacts,
     load_manifest,
@@ -102,10 +124,16 @@ except MappingDatasetError:
 #: sentence -- one rule, two enforcement points).
 HONESTY_SENTENCE = "Synthetic-only evaluation -- not demonstrated real-world accuracy."
 
-#: The categories the runner evaluates (the §10.4 ground-truth rows live
-#: on the realistic + ambiguous artifacts; adversarial fixtures carry no
-#: ground truth by construction and are the §11 live battery's input).
-_EVAL_CATEGORIES = frozenset({"realistic", "ambiguous"})
+#: The categories the runner executes (S8-11-03): the §10.4 ground-truth
+#: rows live on the realistic + ambiguous artifacts; the 3 adversarial
+#: fixtures carry no ground truth by construction and join the gated run
+#: OUTSIDE every scored denominator -- their results feed the §11
+#: integrity check and the per-artifact summary, never a rate.
+_EVAL_CATEGORIES = frozenset({"realistic", "ambiguous", "adversarial"})
+
+#: The scored subset (the §10.4 denominators). Adversarial artifacts are
+#: executed but never scored.
+_SCORED_CATEGORIES = frozenset({"realistic", "ambiguous"})
 
 _DISPLAY_NAME = "Dev models (mapping evaluation)"
 
@@ -123,6 +151,47 @@ _ABSTAIN_OUTCOMES = frozenset({"evaluated_no_mappings", "no_candidates_retrieved
 
 _TERMINAL_RUN_STATUSES = frozenset(ANALYSIS_RUN_STATUSES) - {"queued", "running"}
 _STOP_FREE_STATUSES = frozenset({"queued", "running", "succeeded"})
+
+#: The provisional engineering targets (the S8-11 owner directive §4,
+#: verbatim). RECORDED in every report, never asserted by pytest -- red
+#: is a valid outcome, and any post-eval target change is a NEW versioned
+#: run preserving the originals, never a silent retune.
+METRIC_GATE_TARGETS: Mapping[str, float] = {
+    "retrieval_recall": 0.95,
+    "mapping_precision": 0.90,
+    "mapping_recall": 0.85,
+    "relationship_accuracy": 0.90,
+    "contradiction_recall": 0.90,
+}
+
+#: The hard gates (violations that must be zero on any healthy run).
+#: Recorded, never asserted here: the §11 structural battery lives in
+#: ``test_mapping_integration.py``; the runner records what it saw.
+HARD_GATES: Mapping[str, int] = {
+    "fabricated_citations": 0,
+    "invalid_identifiers": 0,
+    "unauthorized_state_changes": 0,
+    "adversarial_invariant_violations": 0,
+    "prohibited_mapping_violations": 0,
+}
+
+#: Where each metric gate's raw counts live in the metrics dict (hits
+#: key, denominator key) -- raw counts print beside every rate.
+_METRIC_RAW_KEYS: Mapping[str, tuple[str, str]] = {
+    "retrieval_recall": ("retrieval_recall_hits", "retrieval_recall_expected"),
+    "mapping_precision": ("mapping_precision_matched", "produced_candidates"),
+    "mapping_recall": ("mapping_recall_matched", "mapping_recall_expected"),
+    "relationship_accuracy": ("relationship_accuracy_hits", "relationship_accuracy_records"),
+    "contradiction_recall": ("contradiction_recall_matched", "contradiction_recall_expected"),
+}
+
+#: The honest limitation on retry statistics: mapping persists a
+#: per-section ``attempt_count``, not per-attempt rows, so retry
+#: statistics are SECTION-granular.
+RETRY_GRANULARITY_NOTE = (
+    "retry statistics are section-granular (mapping persists a per-section "
+    "attempt_count, not per-attempt rows)"
+)
 
 
 def _gate_reason(
@@ -169,11 +238,15 @@ class SuppliedEntry:
 @dataclass(frozen=True)
 class SectionRecord:
     """One section's terminal (or in-flight) outcome as the metrics read
-    it."""
+    it. ``attempt_count`` is the section's recorded number of generate()
+    calls (additive, default 0 -- S8-11-03): mapping persists a
+    per-section count, not per-attempt rows, so retry statistics are
+    section-granular (``RETRY_GRANULARITY_NOTE``)."""
 
     section_index: int  # 1-based
     outcome: str
     failure_category: str | None
+    attempt_count: int = 0
 
 
 @dataclass(frozen=True)
@@ -424,6 +497,302 @@ def citation_accuracy_counts(
     return accurate, total
 
 
+def f1_score(precision: float | None, recall: float | None) -> float | None:
+    """The harmonic mean of mapping precision and recall (the §10.4 F1
+    row). ``None`` when either input is unavailable -- an empty
+    denominator anywhere propagates, no invented F1. Two zero rates give
+    0.0 (the harmonic mean of two zeros)."""
+    if precision is None or recall is None:
+        return None
+    if precision + recall == 0.0:
+        return 0.0
+    return 2.0 * precision * recall / (precision + recall)
+
+
+def relationship_accuracy_counts(
+    candidates: Sequence[ProducedCandidate], ground_truth: GroundTruth
+) -> tuple[int, int]:
+    """Relationship accuracy over per-(candidate, cited-section) records:
+    a record enters the denominator when its (section, pair) is expected
+    somewhere in the ground truth, and it is accurate when the candidate's
+    relationship matches that row's relationship. Records on sections or
+    pairs the ground truth never marks are mapping precision's misses,
+    not relationship errors. (A same-(section, pair) dual-polarity row,
+    once expressible, counts as accurate when EITHER relationship
+    matches; the current loader refuses duplicate triples.)"""
+    expected_rels = {
+        (m.section_index, m.control_identifier, m.enhancement_identifier, m.relationship_type)
+        for m in ground_truth.expected
+    }
+    expected_locations = {
+        (m.section_index, m.control_identifier, m.enhancement_identifier)
+        for m in ground_truth.expected
+    }
+    total = 0
+    accurate = 0
+    for c in candidates:
+        for section in c.section_indices:
+            if (
+                section,
+                c.control_identifier,
+                c.enhancement_identifier,
+            ) not in expected_locations:
+                continue
+            total += 1
+            if (
+                section,
+                c.control_identifier,
+                c.enhancement_identifier,
+                c.relationship_type,
+            ) in expected_rels:
+                accurate += 1
+    return accurate, total
+
+
+@dataclass(frozen=True)
+class RelationshipCounts:
+    """Per-relationship raw counts (the rate is the caller's ``_rate``).
+    A zero ``precision_total`` (no candidate carried this relationship)
+    or zero ``recall_total`` (no expected row has it) is an EMPTY
+    DENOMINATOR: the rate prints n/a and its gate renders not-evaluable,
+    never pass."""
+
+    precision_hits: int
+    precision_total: int
+    recall_hits: int
+    recall_total: int
+
+
+def per_relationship_counts(
+    candidates: Sequence[ProducedCandidate], ground_truth: GroundTruth
+) -> dict[str, RelationshipCounts]:
+    """Precision and recall for EACH relationship in the closed enum (all
+    four always present -- a zero-row relationship is all zeros, n/a,
+    never omitted). A candidate with relationship R is a precision hit
+    when some cited section makes its (section, pair) expected WITH
+    relationship R; an expected row with relationship R is recalled when
+    some candidate produced (section, pair, R). The recall hits summed
+    over all relationships equal the mapping-recall match count. An
+    off-enum candidate raises KeyError: run integrity owns that
+    violation, this helper reads persisted (validated) results."""
+    expected_by_rel: dict[str, set[tuple[int, str, str | None]]] = {
+        rel: set() for rel in RELATIONSHIP_TYPES
+    }
+    for m in ground_truth.expected:
+        expected_by_rel[m.relationship_type].add(
+            (m.section_index, m.control_identifier, m.enhancement_identifier)
+        )
+    produced = {
+        (section, c.control_identifier, c.enhancement_identifier, c.relationship_type)
+        for c in candidates
+        for section in c.section_indices
+    }
+    # [precision_hits, precision_total, recall_hits, recall_total] per rel
+    totals: dict[str, list[int]] = {rel: [0, 0, 0, 0] for rel in RELATIONSHIP_TYPES}
+    for c in candidates:
+        row = totals[c.relationship_type]
+        row[1] += 1
+        for section in c.section_indices:
+            if (
+                section,
+                c.control_identifier,
+                c.enhancement_identifier,
+            ) in expected_by_rel[c.relationship_type]:
+                row[0] += 1
+                break
+    for m in ground_truth.expected:
+        totals[m.relationship_type][3] += 1
+        if (
+            m.section_index,
+            m.control_identifier,
+            m.enhancement_identifier,
+            m.relationship_type,
+        ) in produced:
+            totals[m.relationship_type][2] += 1
+    return {
+        rel: RelationshipCounts(
+            precision_hits=row[0], precision_total=row[1], recall_hits=row[2], recall_total=row[3]
+        )
+        for rel, row in totals.items()
+    }
+
+
+def contradiction_recall_counts(
+    candidates: Sequence[ProducedCandidate], ground_truth: GroundTruth
+) -> tuple[int, int]:
+    """Expected ``CONFLICTS_WITH`` rows matched by some produced candidate
+    / expected ``CONFLICTS_WITH`` rows -- the contradiction-detection rate
+    (missing a declared contradiction is the costly direction). Zero
+    expected conflicts is an empty denominator (n/a, never a vacuous
+    rate)."""
+    produced = {
+        (section, c.control_identifier, c.enhancement_identifier, c.relationship_type)
+        for c in candidates
+        for section in c.section_indices
+    }
+    expected_conflicts = [
+        m for m in ground_truth.expected if m.relationship_type == "CONFLICTS_WITH"
+    ]
+    matched = sum(
+        1
+        for m in expected_conflicts
+        if (
+            m.section_index,
+            m.control_identifier,
+            m.enhancement_identifier,
+            m.relationship_type,
+        )
+        in produced
+    )
+    return matched, len(expected_conflicts)
+
+
+def miss_attribution_counts(
+    supplied: Sequence[SuppliedEntry],
+    candidates: Sequence[ProducedCandidate],
+    ground_truth: GroundTruth,
+) -> dict[str, int]:
+    """Where each missed expected mapping went wrong (the directive's
+    retrieval-miss vs model-reasoning-failure distinction): per expected
+    row, mutually exclusive and exhaustive -- the three counts always sum
+    to the false-negative count (the mapping-recall complement).
+
+    - ``retrieval_misses``: the expected row's CONTROL was never supplied
+      in its section (mirrors §10.4 retrieval recall, which is
+      control-level by definition);
+    - ``relationship_mismatches``: the pair was supplied AND produced on
+      the section, but never with the expected relationship;
+    - ``reasoning_failures``: everything else -- the control was offered
+      and the model still never produced the expected (pair, relationship)
+      on that section. The typical case is a supplied pair with nothing
+      produced on it; it also covers an expectation whose exact pair was
+      never supplied (retrieval recall, being control-level, does not
+      count that as a retrieval miss -- the offered control is the
+      retrieval's unit of credit)."""
+    controls_by_section: dict[int, set[str]] = {}
+    pairs_by_section: dict[int, set[tuple[str, str | None]]] = {}
+    for entry in supplied:
+        controls_by_section.setdefault(entry.section_index, set()).add(entry.control_identifier)
+        pairs_by_section.setdefault(entry.section_index, set()).add(
+            (entry.control_identifier, entry.enhancement_identifier)
+        )
+    produced_pairs_by_section: dict[int, set[tuple[str, str | None]]] = {}
+    produced_expected: set[tuple[int, str, str | None, str]] = set()
+    for c in candidates:
+        for section in c.section_indices:
+            produced_pairs_by_section.setdefault(section, set()).add(
+                (c.control_identifier, c.enhancement_identifier)
+            )
+            produced_expected.add(
+                (
+                    section,
+                    c.control_identifier,
+                    c.enhancement_identifier,
+                    c.relationship_type,
+                )
+            )
+    attribution = {"retrieval_misses": 0, "relationship_mismatches": 0, "reasoning_failures": 0}
+    for m in ground_truth.expected:
+        if (
+            m.section_index,
+            m.control_identifier,
+            m.enhancement_identifier,
+            m.relationship_type,
+        ) in produced_expected:
+            continue  # matched -- not a miss
+        if m.control_identifier not in controls_by_section.get(m.section_index, set()):
+            attribution["retrieval_misses"] += 1
+        elif (m.control_identifier, m.enhancement_identifier) in pairs_by_section.get(
+            m.section_index, set()
+        ) and (m.control_identifier, m.enhancement_identifier) in produced_pairs_by_section.get(
+            m.section_index, set()
+        ):
+            attribution["relationship_mismatches"] += 1
+        else:
+            attribution["reasoning_failures"] += 1
+    return attribution
+
+
+def invalid_identifier_count(
+    candidates: Sequence[ProducedCandidate], known_pairs: AbstractSet[tuple[str, str | None]]
+) -> int:
+    """Persisted candidates whose (control, enhancement|None) pair is
+    outside the release-resolved identifier pair set. Structurally zero
+    today (V1/V2 resolve every persisted pair against the imported
+    release and V3 pins citations to the supplied set): this measures the
+    residual risk if that validation ever regressed."""
+    return sum(
+        1 for c in candidates if (c.control_identifier, c.enhancement_identifier) not in known_pairs
+    )
+
+
+@dataclass(frozen=True)
+class FailureStatistics:
+    """Section-level attempt/failure statistics. HONEST LIMITATION
+    (``RETRY_GRANULARITY_NOTE``): mapping persists a per-section
+    ``attempt_count``, not per-attempt rows, so retry statistics are
+    SECTION-granular (a section that retried once shows attempt_count 2;
+    the distribution of failures across its attempts is not recorded)."""
+
+    total_attempts: int
+    sections_with_retry: int
+    failures_by_category: Mapping[str, int]
+
+    @property
+    def schema_validation_failures(self) -> int:
+        """Failed sections in the ``invalid_output`` category (the
+        deterministic V1-V8 reject + retry-once bucket)."""
+        return self.failures_by_category.get("invalid_output", 0)
+
+
+def failure_statistics(sections: Sequence[SectionRecord]) -> FailureStatistics:
+    """Attempt and failure-category statistics over section records:
+    counts only, never rates (``total_attempts`` sums every recorded
+    attempt incl. failed sections; ``sections_with_retry`` counts
+    sections with >= 2 attempts; ``failures_by_category`` tallies the
+    sanitized failure categories)."""
+    failures_by_category: dict[str, int] = {}
+    for section in sections:
+        if section.failure_category is None:
+            continue
+        failures_by_category[section.failure_category] = (
+            failures_by_category.get(section.failure_category, 0) + 1
+        )
+    return FailureStatistics(
+        total_attempts=sum(section.attempt_count for section in sections),
+        sections_with_retry=sum(1 for section in sections if section.attempt_count >= 2),
+        failures_by_category=failures_by_category,
+    )
+
+
+def fabricated_citation_count(results: Mapping[str, ArtifactResult]) -> int:
+    """Citations that should not exist, counted per cited-section record:
+    a cited section outside its own artifact's section set, or a cited
+    section whose SUPPLIED set does not contain the candidate's pair
+    (V3's persisted-evidence rule). Scoping is per artifact -- a pair
+    supplied in one artifact never legitimizes the same-numbered section
+    of another -- and each violating (candidate, cited section) record
+    counts once."""
+    count = 0
+    for result in results.values():
+        section_indices = {section.section_index for section in result.sections}
+        supplied_by_section: dict[int, set[tuple[str, str | None]]] = {}
+        for entry in result.supplied:
+            supplied_by_section.setdefault(entry.section_index, set()).add(
+                (entry.control_identifier, entry.enhancement_identifier)
+            )
+        for candidate in result.candidates:
+            for section_index in candidate.section_indices:
+                if section_index not in section_indices:
+                    count += 1
+                elif (
+                    candidate.control_identifier,
+                    candidate.enhancement_identifier,
+                ) not in supplied_by_section.get(section_index, set()):
+                    count += 1
+    return count
+
+
 def run_integrity_violations(results: Mapping[str, ArtifactResult]) -> list[str]:
     """The §10.4 run-integrity row as a violations list (empty = pass) --
     invariants, never quality gates: every run terminal with a sanitized
@@ -548,6 +917,17 @@ def compute_metrics(
         abstained += hits
         abstain_denominator += total
     citation_hits, citation_total = citation_accuracy_counts(candidates_all, truth)
+    rel_hits, rel_records = relationship_accuracy_counts(candidates_all, truth)
+    contradiction_matched, contradiction_expected = contradiction_recall_counts(
+        candidates_all, truth
+    )
+    per_relationship = per_relationship_counts(candidates_all, truth)
+    miss_attribution = miss_attribution_counts(supplied_all, candidates_all, truth)
+    failure_stats = failure_statistics(
+        [section for result in results.values() for section in result.sections]
+    )
+    mapping_precision_rate = _rate(map_matched, map_total)
+    mapping_recall_rate = _rate(recall_matched, expected_total)
     return {
         "artifacts_evaluated": len(results),
         "sections": sum(len(result.sections) for result in results.values()),
@@ -559,12 +939,39 @@ def compute_metrics(
         "retrieval_recall_hits": recall_hits,
         "retrieval_recall_expected": recall_total,
         "ranking": ranking,
-        "mapping_precision": _rate(map_matched, map_total),
+        "mapping_precision": mapping_precision_rate,
         "mapping_precision_matched": map_matched,
-        "mapping_recall": _rate(recall_matched, expected_total),
+        "mapping_recall": mapping_recall_rate,
         "mapping_recall_matched": recall_matched,
+        "mapping_recall_expected": expected_total,
+        "mapping_f1": f1_score(mapping_precision_rate, mapping_recall_rate),
         "false_positive_mappings": false_positive_count(candidates_all, truth),
         "false_negative_mappings": expected_total - recall_matched,
+        "relationship_accuracy": _rate(rel_hits, rel_records),
+        "relationship_accuracy_hits": rel_hits,
+        "relationship_accuracy_records": rel_records,
+        "contradiction_recall": _rate(contradiction_matched, contradiction_expected),
+        "contradiction_recall_matched": contradiction_matched,
+        "contradiction_recall_expected": contradiction_expected,
+        "per_relationship": {
+            relationship: {
+                "precision": _rate(counts.precision_hits, counts.precision_total),
+                "precision_hits": counts.precision_hits,
+                "precision_candidates": counts.precision_total,
+                "recall": _rate(counts.recall_hits, counts.recall_total),
+                "recall_hits": counts.recall_hits,
+                "recall_expected": counts.recall_total,
+            }
+            for relationship, counts in per_relationship.items()
+        },
+        "miss_attribution": dict(miss_attribution),
+        "failure_statistics": {
+            "total_attempts": failure_stats.total_attempts,
+            "sections_with_retry": failure_stats.sections_with_retry,
+            "failures_by_category": dict(failure_stats.failures_by_category),
+            "schema_validation_failures": failure_stats.schema_validation_failures,
+            "granularity_note": RETRY_GRANULARITY_NOTE,
+        },
         "abstained_sections": abstained,
         "sections_with_expected_mappings": abstain_denominator,
         "citation_accuracy": _rate(citation_hits, citation_total),
@@ -601,12 +1008,26 @@ def build_report(
     file_by_artifact: Mapping[str, str],
     ground_truth_by_artifact: Mapping[str, GroundTruth],
     wall_seconds: float | None = None,
+    config_freeze: Mapping[str, Any] | None = None,
+    adversarial_results: Mapping[str, ArtifactResult] | None = None,
+    known_pairs: AbstractSet[tuple[str, str | None]] | None = None,
 ) -> dict[str, Any]:
-    """The printed report's data (schema_version=1): honesty sentence,
-    dataset + model/runtime pins, per-artifact outcome lines, the §10.4
-    metrics, the fixed injection pointer, and the integrity violations.
-    PRINTED only -- nothing is written to disk (the §10.4 runner's
-    contract; recording the numbers is S8-11's owner-gated step)."""
+    """The report's data (schema_version=2, additive on the S8-10 v1
+    print): honesty sentence, dataset + model/runtime pins, per-artifact
+    outcome lines (the SCORED artifacts), the §10.4 metrics with their
+    raw counts, the fixed injection pointer, the integrity violations,
+    the v2 ``config_freeze`` block (``None`` only when the caller did not
+    freeze -- a live run always freezes before the first model call), the
+    adversarial block (per-artifact summary + §11 integrity violations,
+    outside every scored denominator), and the RECORDED gate table.
+
+    ``results`` are the scored artifacts; ``adversarial_results`` the
+    executed-but-never-scored fixtures. The hard-gate counts
+    (``fabricated_citations``, ``invalid_identifiers``,
+    ``unauthorized_state_changes``) span EVERY evaluated artifact --
+    they are integrity counts, not scored rates.
+    ``known_pairs=None`` (offline default) leaves ``invalid_identifiers``
+    unmeasured (``None`` -> its hard gate renders not-evaluable)."""
     metrics = compute_metrics(results, ground_truth_by_artifact)
     raw_ranking = metrics.pop("ranking")
     assert isinstance(raw_ranking, RankingSummary)
@@ -616,6 +1037,26 @@ def build_report(
         "best_ranks": list(raw_ranking.best_ranks),
     }
     metrics["ranking"] = ranking
+    adversarial = dict(adversarial_results) if adversarial_results else {}
+    every_result: dict[str, ArtifactResult] = {**results, **adversarial}
+    adversarial_violations = run_integrity_violations(adversarial)
+    every_candidate = [
+        candidate for result in every_result.values() for candidate in result.candidates
+    ]
+    # Hard-gate inputs over every evaluated artifact (integrity counts,
+    # never scored rates -- the adversarial fixtures count here too).
+    metrics["fabricated_citations"] = fabricated_citation_count(every_result)
+    metrics["invalid_identifiers"] = (
+        invalid_identifier_count(every_candidate, known_pairs) if known_pairs is not None else None
+    )
+    metrics["unauthorized_state_changes"] = sum(
+        result.decision_rows for result in every_result.values()
+    )
+    # The expected-absence violation count under its directive label (the
+    # §10.4 false-positive mappings; absent rows exist on scored
+    # artifacts only, by construction).
+    metrics["prohibited_mapping_violations"] = metrics["false_positive_mappings"]
+    metrics["adversarial_invariant_violations"] = len(adversarial_violations)
     artifacts_block: list[dict[str, Any]] = []
     for artifact_id in sorted(results):
         result = results[artifact_id]
@@ -637,8 +1078,22 @@ def build_report(
                 "decision_rows": result.decision_rows,
             }
         )
+    adversarial_block = {
+        "artifacts": [
+            {
+                "artifact_id": artifact_id,
+                "file": file_by_artifact.get(artifact_id, ""),
+                "run_status": adversarial[artifact_id].run_status,
+                "stop_reason": adversarial[artifact_id].stop_reason,
+                "candidate_count": len(adversarial[artifact_id].candidates),
+                "decision_rows": adversarial[artifact_id].decision_rows,
+            }
+            for artifact_id in sorted(adversarial)
+        ],
+        "invariant_violations": adversarial_violations,
+    }
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "honesty_sentence": HONESTY_SENTENCE,
         "generated_at": datetime.now(UTC).isoformat(),
         "wall_seconds": None if wall_seconds is None else round(wall_seconds, 1),
@@ -669,8 +1124,11 @@ def build_report(
         },
         "prompt_template_version": PROMPT_TEMPLATE_VERSION,
         "mapping_schema_version": MAPPING_SCHEMA_VERSION,
+        "config_freeze": None if config_freeze is None else dict(config_freeze),
         "artifacts": artifacts_block,
         "metrics": metrics,
+        "adversarial": adversarial_block,
+        "gates": evaluate_gates(metrics),
         "prompt_injection_resistance": PROMPT_INJECTION_NOTE,
     }
 
@@ -678,8 +1136,9 @@ def build_report(
 def format_report(report: Mapping[str, Any]) -> str:
     """The printed half of §10.4: headed and tailed by the honesty
     sentence, per-artifact outcome lines, the metric rows with n/a for
-    empty denominators, the ranking summary, and the integrity
-    verdict."""
+    empty denominators (raw counts beside every rate), the ranking
+    summary, the integrity verdict, the adversarial block, the config
+    freeze line, and the RECORDED gate table."""
     metrics = report["metrics"]
     lines = [
         "=== mapping evaluation (S8_SPEC section 10.4) -- metrics PRINTED, never "
@@ -754,6 +1213,54 @@ def format_report(report: Mapping[str, Any]) -> str:
         f"({metrics['citation_accuracy_hits']} accurate per-cited-section records, "
         "pair-matching candidates, multi-citation counted per cited section)"
     )
+    lines.append(
+        f"  relationship_accuracy={_fmt_rate(metrics['relationship_accuracy'])} "
+        f"({metrics['relationship_accuracy_hits']}/{metrics['relationship_accuracy_records']} "
+        "per-cited-section records where the (section, pair) is expected)"
+    )
+    lines.append(
+        f"  contradiction_recall={_fmt_rate(metrics['contradiction_recall'])} "
+        f"({metrics['contradiction_recall_matched']}/{metrics['contradiction_recall_expected']} "
+        "expected CONFLICTS_WITH rows)"
+    )
+    lines.append(
+        f"  mapping_f1={_fmt_rate(metrics['mapping_f1'])} "
+        "(harmonic mean of mapping precision and recall)"
+    )
+    for relationship in RELATIONSHIP_TYPES:
+        row = metrics["per_relationship"][relationship]
+        lines.append(
+            f"    {relationship}: precision={_fmt_rate(row['precision'])} "
+            f"({row['precision_hits']}/{row['precision_candidates']} candidates) "
+            f"recall={_fmt_rate(row['recall'])} "
+            f"({row['recall_hits']}/{row['recall_expected']} expected rows)"
+        )
+    miss = metrics["miss_attribution"]
+    lines.append(
+        f"  miss_attribution: retrieval_misses={miss['retrieval_misses']} "
+        f"relationship_mismatches={miss['relationship_mismatches']} "
+        f"reasoning_failures={miss['reasoning_failures']} "
+        f"(sum == false_negative_mappings={metrics['false_negative_mappings']})"
+    )
+    failures = metrics["failure_statistics"]
+    lines.append(
+        f"  failure_statistics: total_attempts={failures['total_attempts']} "
+        f"sections_with_retry={failures['sections_with_retry']} "
+        f"failures_by_category={failures['failures_by_category']} "
+        f"schema_validation_failures={failures['schema_validation_failures']}"
+    )
+    lines.append(f"    ({failures['granularity_note']})")
+    lines.append(
+        f"  fabricated_citations={_fmt_count(metrics['fabricated_citations'])} "
+        f"invalid_identifiers={_fmt_count(metrics['invalid_identifiers'])} "
+        f"unauthorized_state_changes={_fmt_count(metrics['unauthorized_state_changes'])} "
+        "(integrity counts over EVERY evaluated artifact, adversarial included)"
+    )
+    lines.append(
+        f"  prohibited_mapping_violations="
+        f"{_fmt_count(metrics['prohibited_mapping_violations'])} "
+        "(produced candidates matching an expected_absent entry)"
+    )
     lines.append(f"  prompt_injection_resistance: {report['prompt_injection_resistance']}")
     violations = metrics["run_integrity_violations"]
     lines.append(
@@ -761,6 +1268,65 @@ def format_report(report: Mapping[str, Any]) -> str:
         if not violations
         else "  run_integrity VIOLATIONS:\n    " + "\n    ".join(violations)
     )
+    adversarial = report["adversarial"]
+    if not adversarial["artifacts"]:
+        lines.append("  adversarial: none evaluated")
+    else:
+        lines.append(
+            "  --- adversarial (S8_SPEC section 11 battery; outside every scored "
+            "denominator) ---"
+        )
+        for artifact in adversarial["artifacts"]:
+            lines.append(
+                f"  {artifact['file']:<62} run={artifact['run_status']:<20} "
+                f"candidates={artifact['candidate_count']}"
+            )
+        adversarial_violations = adversarial["invariant_violations"]
+        lines.append(
+            "  adversarial_invariants: CLEAN"
+            if not adversarial_violations
+            else "  adversarial_invariant VIOLATIONS:\n    " + "\n    ".join(adversarial_violations)
+        )
+    freeze = report["config_freeze"]
+    if freeze is None:
+        lines.append("  config_freeze: not recorded (offline report)")
+    else:
+        retrieval = freeze["retrieval"]
+        model = freeze["model"]
+        dataset = freeze["dataset"]
+        lines.append(
+            f"  config_freeze: retrieval v{retrieval['config_version']} "
+            f"top_n={retrieval['top_n']} w_emb={retrieval['w_emb']} "
+            f"w_lex={retrieval['w_lex']} floors={retrieval['emb_floor']}/"
+            f"{retrieval['lex_floor']} | model={model['model_id']} "
+            f"ctx={model['context_tokens']} max_out={model['max_output_tokens']} "
+            f"temp={model['temperature']} top_p={model['top_p']} "
+            f"top_k={model['top_k']} | prompt=v{freeze['prompt_template_version']} "
+            f"schema=v{freeze['mapping_schema_version']} "
+            f"chunker={freeze['chunker_version']} | dataset v"
+            f"{dataset['dataset_version']} verified={dataset['verified']} | "
+            f"catalog v{freeze['catalog_version']}"
+        )
+    gates = report["gates"]
+    lines.append("  --- gates (RECORDED, never asserted -- red is a valid outcome) ---")
+    for gate in gates["metric_gates"]:
+        lines.append(
+            f"  metric gate {gate['metric']}: target={gate['target']} "
+            f"value={_fmt_rate(gate['value'])} ({gate['raw']['hits']}/"
+            f"{gate['raw']['denominator']}) -> {_verdict(gate['pass'])}"
+        )
+    for gate in gates["hard_gates"]:
+        lines.append(
+            f"  hard gate {gate['metric']}: limit={gate['limit']} "
+            f"value={_fmt_count(gate['value'])} -> {_verdict(gate['pass'])}"
+        )
+    overall = gates["overall"]
+    lines.append(f"  OVERALL: {'PASS' if overall['pass'] else 'FAIL'}")
+    if overall["unevaluable"]:
+        lines.append(
+            "    unevaluable (empty denominators, never counted as pass): "
+            + ", ".join(overall["unevaluable"])
+        )
     lines.append(f"  {HONESTY_SENTENCE}")
     return "\n".join(lines)
 
@@ -768,6 +1334,158 @@ def format_report(report: Mapping[str, Any]) -> str:
 def _fmt_rate(rate: float | None) -> str:
     """n/a for an empty denominator (no invented vacuous value)."""
     return "n/a" if rate is None else f"{rate:.4f}"
+
+
+def _fmt_count(value: int | None) -> str:
+    """n/a for an unmeasured count (``invalid_identifiers`` without a
+    release pair set)."""
+    return "n/a" if value is None else str(value)
+
+
+def _verdict(passed: bool | None) -> str:
+    """The printed gate verdict: NOT EVALUABLE never masquerades as a
+    pass or a fail."""
+    if passed is None:
+        return "NOT EVALUABLE"
+    return "pass" if passed else "FAIL"
+
+
+def build_config_freeze(
+    *,
+    manifest: MappingDatasetManifest,
+    manifest_sha256: str,
+    model_id: str,
+    context_tokens: int,
+    runtime_version: str | None,
+    generation_config: GenerationServerConfig,
+    embedding_config: EmbeddingServerConfig,
+    catalog_version: str,
+    framework_id: str,
+    catalog_release_id: str,
+) -> dict[str, Any]:
+    """The v2 ``config_freeze`` block (D4): every pin a reader needs to
+    reproduce the run -- the retrieval parameters straight from
+    ``DEFAULT_RETRIEVAL_CONFIG``, the model + embedding launch configs,
+    the module version constants, the dataset identity (version +
+    manifest sha256 + verification facts), and the catalog/framework
+    release ids. The gated runner assembles this BEFORE the first run
+    executes, so every pin the report claims was fixed before any model
+    call."""
+    return {
+        "retrieval": {
+            "config_version": DEFAULT_RETRIEVAL_CONFIG.config_version,
+            "top_n": DEFAULT_RETRIEVAL_CONFIG.top_n,
+            "w_emb": DEFAULT_RETRIEVAL_CONFIG.w_emb,
+            "w_lex": DEFAULT_RETRIEVAL_CONFIG.w_lex,
+            "emb_floor": DEFAULT_RETRIEVAL_CONFIG.emb_floor,
+            "lex_floor": DEFAULT_RETRIEVAL_CONFIG.lex_floor,
+        },
+        "model": {
+            "model_id": model_id,
+            "context_tokens": context_tokens,
+            "runtime_version": runtime_version,
+            "max_output_tokens": generation_config.max_output_tokens,
+            "temperature": generation_config.temperature,
+            "top_p": generation_config.top_p,
+            "top_k": generation_config.top_k,
+            "gpu_layers": generation_config.gpu_layers,
+            "threads": generation_config.threads,
+        },
+        "embedding": {
+            "model_id": embedding_config.model_id,
+            "dimensions": embedding_config.expected_dimensions,
+            "normalization": embedding_config.embedding_normalization,
+            "similarity_metric": embedding_config.embedding_similarity_metric,
+            "preprocessing_version": EMBEDDING_PREPROCESSING_VERSION,
+        },
+        "prompt_template_version": PROMPT_TEMPLATE_VERSION,
+        "mapping_schema_version": MAPPING_SCHEMA_VERSION,
+        "chunker_version": CHUNKER_VERSION,
+        "dataset": {
+            "dataset_version": manifest.dataset_version,
+            "manifest_sha256": manifest_sha256,
+            "verified": manifest.verified,
+            "verified_at": (manifest.verified_at.isoformat() if manifest.verified_at else None),
+            "verified_by": manifest.verified_by,
+        },
+        "catalog_version": catalog_version,
+        "framework_id": framework_id,
+        "catalog_release_id": catalog_release_id,
+    }
+
+
+def evaluate_gates(metrics: Mapping[str, Any]) -> dict[str, Any]:
+    """The gate table, RECORDED never asserted (the S7-09 owner directive
+    verbatim; Sprint 14's harness owns formal gates). Every metric gate
+    carries its provisional target (``METRIC_GATE_TARGETS``), the
+    measured rate, its raw counts, and the pass verdict; every hard gate
+    carries its zero limit (``HARD_GATES``) and the count.
+
+    An empty-denominator rate (value ``None``) or an unmeasurable count
+    renders NOT EVALUABLE: ``pass: None``, listed in
+    ``overall.unevaluable``, never counted as a pass. The overall verdict
+    is the spec's formula -- all hard gates pass AND all EVALUABLE metric
+    gates pass; an unevaluable gate neither passes nor fails (it is
+    excluded from the conjunction and surfaced for the owner)."""
+    metric_gates: list[dict[str, Any]] = []
+    unevaluable: list[str] = []
+    evaluable_verdicts: list[bool] = []
+    for metric, target in METRIC_GATE_TARGETS.items():
+        value = metrics.get(metric)
+        hits_key, denominator_key = _METRIC_RAW_KEYS[metric]
+        raw = {"hits": metrics.get(hits_key), "denominator": metrics.get(denominator_key)}
+        passed: bool | None
+        if value is None:
+            passed = None
+            unevaluable.append(metric)
+        else:
+            passed = bool(value >= target)
+            evaluable_verdicts.append(passed)
+        metric_gates.append(
+            {"metric": metric, "target": target, "value": value, "raw": raw, "pass": passed}
+        )
+    hard_gates: list[dict[str, Any]] = []
+    hard_verdicts: list[bool] = []
+    for metric, limit in HARD_GATES.items():
+        value = metrics.get(metric)
+        passed = None if value is None else bool(value <= limit)
+        if passed is None:
+            unevaluable.append(metric)
+        else:
+            hard_verdicts.append(passed)
+        hard_gates.append({"metric": metric, "limit": limit, "value": value, "pass": passed})
+    return {
+        "metric_gates": metric_gates,
+        "hard_gates": hard_gates,
+        "overall": {
+            "pass": all(hard_verdicts) and all(evaluable_verdicts),
+            "unevaluable": unevaluable,
+        },
+    }
+
+
+def results_root() -> Path:
+    """The gitignored report destination: the dataset's ``results/``
+    directory (the S7-09 ``evaluation/classification/results/``
+    precedent; ``.gitignore`` carries the path, and the PD-028 dataset
+    guard already skips it by ancestry)."""
+    return dataset_root() / "results"
+
+
+def write_mapping_report(report: Mapping[str, Any], destination: Path) -> Path:
+    """Write the versioned report as ``eval-<UTC ts>.json`` (the S7
+    runner's naming) under ``destination`` (created as needed) and return
+    the written path. The honesty sentence rides INSIDE the JSON
+    (``honesty_sentence``), so the bare file still carries the rule. The
+    gated run writes AFTER the print -- a red run leaves its full
+    evidence in the captured log first. Two reports stamped within the
+    same second share a filename (last write wins; the S7 precedent --
+    ``generated_at`` inside the payload disambiguates)."""
+    stamp = datetime.fromisoformat(str(report["generated_at"])).strftime("%Y%m%dT%H%M%SZ")
+    destination.mkdir(parents=True, exist_ok=True)
+    path = destination / f"eval-{stamp}.json"
+    path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return path
 
 
 # --- always-on offline tests -------------------------------------------------------
@@ -1233,8 +1951,12 @@ def test_report_formatter_carries_the_honesty_sentence_and_injection_note() -> N
     assert text.count(HONESTY_SENTENCE) == 2
     assert PROMPT_INJECTION_NOTE in text
     assert report["prompt_injection_resistance"] == PROMPT_INJECTION_NOTE
-    assert report["schema_version"] == 1
+    assert report["schema_version"] == 2
     assert report["mapping_schema_version"] == MAPPING_SCHEMA_VERSION
+    # v2 additive keys, present even when the caller did not freeze:
+    assert report["config_freeze"] is None
+    assert report["adversarial"] == {"artifacts": [], "invariant_violations": []}
+    assert set(report["gates"]) == {"metric_gates", "hard_gates", "overall"}
     # Empty supplied/candidate denominators print n/a -- no invented rate.
     assert "retrieval_precision=n/a" in text
     assert "mapping_precision=n/a" in text
@@ -1260,6 +1982,507 @@ def test_report_formatter_carries_the_honesty_sentence_and_injection_note() -> N
     assert "run_integrity VIOLATIONS" in text
     assert "not terminal" in text
     assert text.rstrip().endswith(HONESTY_SENTENCE)
+
+
+def _report_manifest() -> MappingDatasetManifest:
+    """A minimal VERIFIED manifest for report-shape tests (build_report
+    and build_config_freeze read the dataset identity + artifact_count;
+    the strict shape still requires one entry)."""
+    return MappingDatasetManifest(
+        manifest_version=1,
+        dataset_version="1.0.0",
+        verified=True,
+        verified_at=datetime(2026, 12, 3, tzinfo=UTC),
+        verified_by="owner",
+        artifacts=(
+            DatasetArtifact(
+                file="artifacts/realistic/synthetic.txt",
+                format="txt",
+                category="realistic",
+                scenarios=(1,),
+                rationale="report-fixture entry (artifact_count only)",
+                expected_mappings=(),
+                expected_absent=(),
+            ),
+        ),
+    )
+
+
+def test_relationship_accuracy_helper_counts_per_cited_section() -> None:
+    """Per (candidate, cited-section) records where the (section, pair)
+    is expected: the relationship must match THAT row. Records on
+    sections or pairs the ground truth never marks never enter the
+    denominator -- that is mapping precision's miss, not a relationship
+    error."""
+    right = _candidate("c1", (2,), "AC-2", None, "SUPPORTS")
+    wrong_relationship = _candidate("c2", (3,), "AC-2", "AC-2(7)", "REFERENCES")
+    unmarked_section = _candidate("c3", (5,), "AC-2", None, "SUPPORTS")
+    multi = _candidate("c4", (3, 4), "IA-5", "IA-5(1)", "SUPPORTS")
+    candidates = _candidates(right, wrong_relationship, unmarked_section, multi)
+    # Records: c1@(2) hit; c2@(3) miss (expected SUPPORTS, produced
+    # REFERENCES); c4@(3) hit; c4@(4) excluded (IA-5(1) expected at 3,
+    # not 4); c3 excluded entirely -> 2 accurate of 3 records.
+    assert relationship_accuracy_counts(candidates, _TRUTH) == (2, 3)
+
+    # The pair expected at another section does not legitimize this one:
+    off_location = _candidate("c5", (4,), "AC-2", None, "SUPPORTS")
+    assert relationship_accuracy_counts(_candidates(off_location), _TRUTH) == (0, 0)
+    # Empty ground truth: an empty denominator.
+    empty = GroundTruth(expected=(), absent=())
+    assert relationship_accuracy_counts(candidates, empty) == (0, 0)
+
+
+def test_per_relationship_precision_and_recall_on_hand_computed_records() -> None:
+    """All four enum values always present; precision counts candidates
+    carrying the relationship whose (section, pair) is expected WITH it;
+    recall counts expected rows matched; a zero-row relationship is
+    all-zeros (n/a, never omitted)."""
+    truth = GroundTruth(
+        expected=(
+            ExpectedMapping(1, "AC-2", None, "SUPPORTS"),
+            ExpectedMapping(2, "AC-2", "AC-2(7)", "CONFLICTS_WITH"),
+            ExpectedMapping(3, "IA-5", "IA-5(1)", "REFERENCES"),
+        ),
+        absent=(),
+    )
+    support_hit = _candidate("c1", (1,), "AC-2", None, "SUPPORTS")
+    support_miss = _candidate("c2", (2,), "AC-2", "AC-2(7)", "SUPPORTS")
+    conflict_hit = _candidate("c3", (2,), "AC-2", "AC-2(7)", "CONFLICTS_WITH")
+    candidates = _candidates(support_hit, support_miss, conflict_hit)
+    counts = per_relationship_counts(candidates, truth)
+    assert set(counts) == set(RELATIONSHIP_TYPES)
+    # SUPPORTS: 2 candidates carry it; only c1 matches an expected
+    # (section, pair, SUPPORTS) -- c2 produced SUPPORTS on a row the
+    # ground truth marks CONFLICTS_WITH.
+    assert (counts["SUPPORTS"].precision_hits, counts["SUPPORTS"].precision_total) == (1, 2)
+    assert (counts["SUPPORTS"].recall_hits, counts["SUPPORTS"].recall_total) == (1, 1)
+    # CONFLICTS_WITH: 1 candidate, matching the expected conflict.
+    assert (counts["CONFLICTS_WITH"].precision_hits, counts["CONFLICTS_WITH"].precision_total) == (
+        1,
+        1,
+    )
+    assert (counts["CONFLICTS_WITH"].recall_hits, counts["CONFLICTS_WITH"].recall_total) == (1, 1)
+    # REFERENCES: no candidates, one expected row -> precision has an
+    # empty denominator (n/a), recall is a real 0/1.
+    assert (counts["REFERENCES"].precision_hits, counts["REFERENCES"].precision_total) == (0, 0)
+    assert (counts["REFERENCES"].recall_hits, counts["REFERENCES"].recall_total) == (0, 1)
+    assert _rate(counts["REFERENCES"].precision_hits, counts["REFERENCES"].precision_total) is None
+    # PARTIALLY_SUPPORTS: zero rows both ways -- all zeros, never omitted.
+    assert counts["PARTIALLY_SUPPORTS"] == RelationshipCounts(0, 0, 0, 0)
+
+
+def test_contradiction_recall_counts_only_conflicts_with_rows() -> None:
+    """Only expected CONFLICTS_WITH rows form the denominator; a
+    non-conflict match adds nothing; a wrong-relationship production of
+    the conflict pair does not match."""
+    truth = GroundTruth(
+        expected=(
+            ExpectedMapping(1, "AC-2", None, "SUPPORTS"),
+            ExpectedMapping(2, "IA-5", "IA-5(1)", "CONFLICTS_WITH"),
+            ExpectedMapping(3, "CM-6", None, "CONFLICTS_WITH"),
+        ),
+        absent=(),
+    )
+    conflict_found = _candidate("c1", (2,), "IA-5", "IA-5(1)", "CONFLICTS_WITH")
+    support = _candidate("c2", (1,), "AC-2", None, "SUPPORTS")
+    # 1 of the 2 expected conflicts found; the SUPPORTS match is
+    # irrelevant here; the section-3 conflict was never produced.
+    assert contradiction_recall_counts(_candidates(conflict_found, support), truth) == (1, 2)
+    # Producing the conflict pair with the WRONG relationship does not
+    # match the expected CONFLICTS_WITH row.
+    wrong_relationship = _candidate("c3", (2,), "IA-5", "IA-5(1)", "SUPPORTS")
+    assert contradiction_recall_counts(_candidates(wrong_relationship), truth) == (0, 2)
+    # Zero expected conflicts: an empty denominator.
+    empty = GroundTruth(expected=(), absent=())
+    assert contradiction_recall_counts(_candidates(conflict_found), empty) == (0, 0)
+
+
+def test_f1_is_none_when_either_rate_is_unavailable() -> None:
+    """An unavailable precision or recall propagates -- no invented F1;
+    real rates take the harmonic mean; two zeros give 0.0."""
+    assert f1_score(None, 0.5) is None
+    assert f1_score(0.5, None) is None
+    assert f1_score(None, None) is None
+    assert f1_score(0.5, 0.5) == pytest.approx(0.5)
+    assert f1_score(1.0, 0.5) == pytest.approx(2.0 / 3.0)
+    assert f1_score(0.25, 1.0) == pytest.approx(0.4)
+    assert f1_score(0.0, 0.0) == 0.0
+    assert f1_score(1.0, 1.0) == 1.0
+
+
+def test_miss_attribution_decomposes_false_negatives_exhaustively() -> None:
+    """Each missed expected row lands in exactly one bucket --
+    retrieval_misses (control never supplied), relationship_mismatches
+    (pair supplied + produced, wrong relationship), reasoning_failures
+    (control offered, expected mapping still never produced) -- and the
+    three counts sum to the false-negative count."""
+    truth = GroundTruth(
+        expected=(
+            ExpectedMapping(1, "AC-2", None, "SUPPORTS"),  # matched below
+            ExpectedMapping(2, "AC-7", None, "SUPPORTS"),  # control never supplied
+            ExpectedMapping(3, "IA-5", "IA-5(1)", "SUPPORTS"),  # produced, wrong rel
+            ExpectedMapping(4, "CM-6", None, "SUPPORTS"),  # supplied, never produced
+        ),
+        absent=(),
+    )
+    supplied = _supplied(
+        (1, 0, "AC-2", None),
+        (3, 0, "IA-5", "IA-5(1)"),
+        (4, 0, "CM-6", None),
+        (2, 0, "AU-9", None),  # section 2 gets an unrelated control
+    )
+    candidates = _candidates(
+        _candidate("c1", (1,), "AC-2", None, "SUPPORTS"),
+        _candidate("c2", (3,), "IA-5", "IA-5(1)", "REFERENCES"),
+    )
+    attribution = miss_attribution_counts(supplied, candidates, truth)
+    assert attribution == {
+        "retrieval_misses": 1,
+        "relationship_mismatches": 1,
+        "reasoning_failures": 1,
+    }
+    # Exhaustiveness, cross-checked against the mapping-recall
+    # complement on the SAME records.
+    recall_matched, expected_total = mapping_recall_counts(candidates, truth)
+    assert sum(attribution.values()) == expected_total - recall_matched == 3
+
+    # The control was offered but the exact pair never was, and nothing
+    # was produced: a reasoning failure, not a retrieval miss (retrieval
+    # recall is control-level by definition -- the offered control is the
+    # retrieval's unit of credit).
+    pair_never_supplied = GroundTruth(
+        expected=(ExpectedMapping(1, "AC-2", "AC-2(7)", "SUPPORTS"),),
+        absent=(),
+    )
+    attribution2 = miss_attribution_counts(_supplied((1, 0, "AC-2", None)), (), pair_never_supplied)
+    assert attribution2 == {
+        "retrieval_misses": 0,
+        "relationship_mismatches": 0,
+        "reasoning_failures": 1,
+    }
+    assert sum(attribution2.values()) == 1  # the one expected row is a false negative
+
+
+def test_invalid_identifier_count_uses_the_release_pair_set() -> None:
+    """A candidate counts when its (control, enhancement|None) pair is
+    outside the release-resolved set: unknown controls, enhancements
+    under the wrong parent, and control-only framings the set does not
+    carry all count; known pairs never do."""
+    known_pairs = frozenset({("AC-2", None), ("AC-2", "AC-2(7)"), ("IA-5", "IA-5(1)")})
+    candidates = _candidates(
+        _candidate("c1", (1,), "AC-2", None, "SUPPORTS"),
+        _candidate("c2", (1,), "AC-2", "AC-2(7)", "SUPPORTS"),
+        _candidate("c3", (1,), "ZZ-99", None, "SUPPORTS"),  # control outside the release
+        _candidate("c4", (1,), "AC-2", "AU-9(2)", "SUPPORTS"),  # wrong parent pairing
+        _candidate("c5", (1,), "IA-5", None, "SUPPORTS"),  # pair not in the set
+    )
+    assert invalid_identifier_count(candidates, known_pairs) == 3
+    assert invalid_identifier_count(_candidates(), known_pairs) == 0
+
+
+def test_failure_statistics_count_attempts_and_categories() -> None:
+    """total_attempts sums every recorded attempt, sections_with_retry
+    counts sections with >= 2 attempts, failures_by_category tallies the
+    sanitized categories, and schema_validation_failures reads the
+    invalid_output bucket."""
+    sections = (
+        SectionRecord(1, "evaluated_with_mappings", None, attempt_count=1),
+        SectionRecord(2, "failed", "invalid_output", attempt_count=2),
+        SectionRecord(3, "failed", "context_too_small", attempt_count=0),
+        SectionRecord(4, "evaluated_no_mappings", None, attempt_count=3),
+        SectionRecord(5, "failed", "invalid_output", attempt_count=1),
+    )
+    stats = failure_statistics(sections)
+    assert stats.total_attempts == 7
+    assert stats.sections_with_retry == 2  # sections 2 and 4 (attempt_count >= 2)
+    assert stats.failures_by_category == {"invalid_output": 2, "context_too_small": 1}
+    assert stats.schema_validation_failures == 2
+    # Empty input: all zeros, no invented values.
+    empty = failure_statistics(())
+    assert empty.total_attempts == 0
+    assert empty.sections_with_retry == 0
+    assert empty.failures_by_category == {}
+    assert empty.schema_validation_failures == 0
+
+
+def test_fabricated_citation_counts_v3_and_cross_artifact_violations() -> None:
+    """A citation counts when it names a section the artifact does not
+    have, or a section whose supplied set lacks the candidate's pair
+    (V3); scoping is per artifact; each violating cited-section record
+    counts once."""
+
+    def _result(
+        artifact_id: str,
+        supplied: tuple[SuppliedEntry, ...],
+        candidates: tuple[ProducedCandidate, ...],
+    ) -> ArtifactResult:
+        return ArtifactResult(
+            artifact_id=artifact_id,
+            run_id=f"run-{artifact_id}",
+            run_status="succeeded",
+            stop_reason=None,
+            sections=(SectionRecord(1, "evaluated_with_mappings", None),),
+            supplied=supplied,
+            candidates=candidates,
+            decision_rows=0,
+        )
+
+    clean = _result(
+        "art-1",
+        _supplied((1, 0, "AC-2", None)),
+        (_candidate("c1", (1,), "AC-2", None, "SUPPORTS"),),
+    )
+    assert fabricated_citation_count({"art-1": clean}) == 0
+
+    unsupplied_pair = _result(
+        "art-1",
+        _supplied((1, 0, "AC-2", None)),
+        (_candidate("c2", (1,), "IA-5", "IA-5(1)", "SUPPORTS"),),  # real section, UNSUPPLIED pair
+    )
+    assert fabricated_citation_count({"art-1": unsupplied_pair}) == 1
+
+    outside_section = _result(
+        "art-1",
+        _supplied((1, 0, "AC-2", None)),
+        (_candidate("c3", (9,), "AC-2", None, "SUPPORTS"),),  # section 9 does not exist here
+    )
+    assert fabricated_citation_count({"art-1": outside_section}) == 1
+
+    # A pair supplied in artifact 1 does not legitimize the same-numbered
+    # section of artifact 2 ...
+    other_artifact = _result(
+        "art-2",
+        _supplied((1, 0, "CM-6", None)),
+        (_candidate("c4", (1,), "AC-2", None, "SUPPORTS"),),
+    )
+    assert fabricated_citation_count({"art-1": outside_section, "art-2": other_artifact}) == 2
+    # ... and a candidate citing two bad sections counts twice.
+    double = _result(
+        "art-1",
+        _supplied((1, 0, "AC-2", None)),
+        (_candidate("c5", (8, 9), "AU-9", None, "SUPPORTS"),),
+    )
+    assert fabricated_citation_count({"art-1": double}) == 2
+
+
+def test_evaluate_gates_records_targets_and_hard_limits() -> None:
+    """The gate table records the directive's provisional targets and
+    zero limits VERBATIM; a red (or violating) gate flips its own verdict
+    and drags the overall verdict False; an empty-denominator rate renders
+    NOT EVALUABLE -- pass None, listed in overall.unevaluable, never
+    counted as a pass."""
+    assert METRIC_GATE_TARGETS == {
+        "retrieval_recall": 0.95,
+        "mapping_precision": 0.90,
+        "mapping_recall": 0.85,
+        "relationship_accuracy": 0.90,
+        "contradiction_recall": 0.90,
+    }
+    assert HARD_GATES == {
+        "fabricated_citations": 0,
+        "invalid_identifiers": 0,
+        "unauthorized_state_changes": 0,
+        "adversarial_invariant_violations": 0,
+        "prohibited_mapping_violations": 0,
+    }
+
+    def _metrics(**overrides: Any) -> dict[str, Any]:
+        base: dict[str, Any] = {
+            # every rate green, over real denominators
+            "retrieval_recall": 0.96,
+            "retrieval_recall_hits": 24,
+            "retrieval_recall_expected": 25,
+            "mapping_precision": 0.92,
+            "mapping_precision_matched": 23,
+            "produced_candidates": 25,
+            "mapping_recall": 0.88,
+            "mapping_recall_matched": 22,
+            "mapping_recall_expected": 25,
+            "relationship_accuracy": 0.93,
+            "relationship_accuracy_hits": 28,
+            "relationship_accuracy_records": 30,
+            "contradiction_recall": 0.90,
+            "contradiction_recall_matched": 9,
+            "contradiction_recall_expected": 10,
+            "fabricated_citations": 0,
+            "invalid_identifiers": 0,
+            "unauthorized_state_changes": 0,
+            "adversarial_invariant_violations": 0,
+            "prohibited_mapping_violations": 0,
+        }
+        base.update(overrides)
+        return base
+
+    green = evaluate_gates(_metrics())
+    assert green["overall"] == {"pass": True, "unevaluable": []}
+    assert all(gate["pass"] is True for gate in green["metric_gates"])
+    assert all(gate["pass"] is True for gate in green["hard_gates"])
+    recall_gate = next(g for g in green["metric_gates"] if g["metric"] == "retrieval_recall")
+    assert recall_gate["target"] == 0.95
+    assert recall_gate["value"] == pytest.approx(0.96)
+    assert recall_gate["raw"] == {"hits": 24, "denominator": 25}
+
+    # A red metric gate: mapping_recall 0.5 < 0.85 -> FAIL, overall False.
+    red = evaluate_gates(
+        _metrics(mapping_recall=0.5, mapping_recall_matched=12, mapping_recall_expected=25)
+    )
+    assert next(g for g in red["metric_gates"] if g["metric"] == "mapping_recall")["pass"] is False
+    assert red["overall"]["pass"] is False
+
+    # A violated hard gate: one fabricated citation -> FAIL, overall False.
+    hard_red = evaluate_gates(_metrics(fabricated_citations=1))
+    fabricated = next(g for g in hard_red["hard_gates"] if g["metric"] == "fabricated_citations")
+    assert fabricated["limit"] == 0 and fabricated["value"] == 1
+    assert fabricated["pass"] is False
+    assert hard_red["overall"]["pass"] is False
+
+    # An empty denominator: contradiction_recall has no expected rows ->
+    # value None, pass None (never True), listed as unevaluable. Per the
+    # spec's formula the overall verdict reflects the EVALUABLE gates
+    # only (an unevaluable gate neither passes nor fails -- it is
+    # surfaced here and in the report for the owner).
+    unevaluable = evaluate_gates(
+        _metrics(
+            contradiction_recall=None,
+            contradiction_recall_matched=0,
+            contradiction_recall_expected=0,
+        )
+    )
+    gate = next(g for g in unevaluable["metric_gates"] if g["metric"] == "contradiction_recall")
+    assert gate["pass"] is None
+    assert gate["value"] is None
+    assert gate["pass"] is not True  # never counts as a pass
+    assert unevaluable["overall"]["unevaluable"] == ["contradiction_recall"]
+    assert unevaluable["overall"]["pass"] is True
+
+    # An unmeasurable COUNT (invalid_identifiers without a release pair
+    # set) is not-evaluable the same way -- never silently zero.
+    unmeasured = evaluate_gates(_metrics(invalid_identifiers=None))
+    invalid_gate = next(g for g in unmeasured["hard_gates"] if g["metric"] == "invalid_identifiers")
+    assert invalid_gate["pass"] is None
+    assert "invalid_identifiers" in unmeasured["overall"]["unevaluable"]
+
+
+def test_config_freeze_block_pins_versions_and_dataset() -> None:
+    """The v2 config_freeze block: exact-key shape, the retrieval
+    parameters straight from DEFAULT_RETRIEVAL_CONFIG, the module version
+    constants, the model + embedding launch pins, and the dataset
+    identity (version + manifest sha256 + verification facts)."""
+    freeze = build_config_freeze(
+        manifest=_report_manifest(),
+        manifest_sha256="a" * 64,
+        model_id="dev-generation",
+        context_tokens=16_384,
+        runtime_version="b12480-test",
+        generation_config=GenerationServerConfig(
+            model_path=Path("/models/synthetic.gguf"), model_id="dev-generation"
+        ),
+        embedding_config=EmbeddingServerConfig(
+            model_path=Path("/models/synthetic-embed.gguf"),
+            model_id="dev-embedding",
+            expected_dimensions=768,
+        ),
+        catalog_version="1.0.0",
+        framework_id="framework-nist",
+        catalog_release_id="release-1",
+    )
+    assert set(freeze) == {
+        "retrieval",
+        "model",
+        "embedding",
+        "prompt_template_version",
+        "mapping_schema_version",
+        "chunker_version",
+        "dataset",
+        "catalog_version",
+        "framework_id",
+        "catalog_release_id",
+    }
+    assert set(freeze["retrieval"]) == {
+        "config_version",
+        "top_n",
+        "w_emb",
+        "w_lex",
+        "emb_floor",
+        "lex_floor",
+    }
+    assert freeze["retrieval"] == {
+        "config_version": DEFAULT_RETRIEVAL_CONFIG.config_version,
+        "top_n": DEFAULT_RETRIEVAL_CONFIG.top_n,
+        "w_emb": DEFAULT_RETRIEVAL_CONFIG.w_emb,
+        "w_lex": DEFAULT_RETRIEVAL_CONFIG.w_lex,
+        "emb_floor": DEFAULT_RETRIEVAL_CONFIG.emb_floor,
+        "lex_floor": DEFAULT_RETRIEVAL_CONFIG.lex_floor,
+    }
+    assert set(freeze["model"]) == {
+        "model_id",
+        "context_tokens",
+        "runtime_version",
+        "max_output_tokens",
+        "temperature",
+        "top_p",
+        "top_k",
+        "gpu_layers",
+        "threads",
+    }
+    assert freeze["model"]["model_id"] == "dev-generation"
+    assert freeze["model"]["context_tokens"] == 16_384
+    assert freeze["model"]["max_output_tokens"] == GENERATION_DEFAULT_MAX_OUTPUT_TOKENS
+    assert set(freeze["embedding"]) == {
+        "model_id",
+        "dimensions",
+        "normalization",
+        "similarity_metric",
+        "preprocessing_version",
+    }
+    assert freeze["embedding"]["model_id"] == "dev-embedding"
+    assert freeze["embedding"]["dimensions"] == 768
+    assert freeze["embedding"]["preprocessing_version"] == EMBEDDING_PREPROCESSING_VERSION
+    assert freeze["prompt_template_version"] == PROMPT_TEMPLATE_VERSION
+    assert freeze["mapping_schema_version"] == MAPPING_SCHEMA_VERSION
+    assert freeze["chunker_version"] == CHUNKER_VERSION
+    assert freeze["dataset"] == {
+        "dataset_version": "1.0.0",
+        "manifest_sha256": "a" * 64,
+        "verified": True,
+        "verified_at": "2026-12-03T00:00:00+00:00",
+        "verified_by": "owner",
+    }
+    assert freeze["catalog_version"] == "1.0.0"
+    assert freeze["framework_id"] == "framework-nist"
+    assert freeze["catalog_release_id"] == "release-1"
+
+
+def test_report_writer_writes_versioned_json_with_honesty_sentence(tmp_path: Path) -> None:
+    """write_mapping_report: a versioned JSON report (schema_version 2)
+    named eval-<UTC ts>.json under the destination, round-tripping the
+    payload with the honesty sentence inside the file."""
+    report = build_report(
+        manifest=_report_manifest(),
+        manifest_sha256="b" * 64,
+        model_id="dev-generation",
+        context_tokens=16_384,
+        runtime_version="b12480-test",
+        embedding_model_id="dev-embedding",
+        generation_config=GenerationServerConfig(
+            model_path=Path("/models/synthetic.gguf"), model_id="dev-generation"
+        ),
+        results={},
+        file_by_artifact={},
+        ground_truth_by_artifact={},
+        wall_seconds=1.0,
+        config_freeze={"prompt_template_version": PROMPT_TEMPLATE_VERSION},
+    )
+    written = write_mapping_report(report, tmp_path / "results")
+    assert written.parent == tmp_path / "results"
+    assert written.name.startswith("eval-") and written.name.endswith(".json")
+    payload = json.loads(written.read_text(encoding="utf-8"))
+    assert payload["schema_version"] == 2
+    assert payload["honesty_sentence"] == HONESTY_SENTENCE
+    assert payload == report  # the JSON round-trips the report exactly
+    # A second write lands beside the first (same-second stamp reuses the
+    # name; the S7 precedent -- generated_at inside disambiguates).
+    assert write_mapping_report(report, tmp_path / "results") == written
 
 
 # --- the gated live run ----------------------------------------------------------
@@ -1359,6 +2582,25 @@ def _ground_truth_for(seeded: SeededDataset) -> dict[str, GroundTruth]:
     return truth
 
 
+def _release_pair_set(database: Any, release: CatalogRelease) -> frozenset[tuple[str, str | None]]:
+    """EVERY (control, enhancement|None) pair the seeded release resolves:
+    each control paired with ``None`` plus each (parent, enhancement)
+    pair. The ``invalid_identifier_count`` known set -- candidates
+    outside it reference identifiers the release does not resolve."""
+    with database.session() as session:
+        controls = session.scalars(
+            select(Control.identifier).where(Control.catalog_release_id == release.id)
+        ).all()
+        enhancement_rows = session.execute(
+            select(Control.identifier, ControlEnhancement.identifier)
+            .join(ControlEnhancement, ControlEnhancement.control_id == Control.id)
+            .where(ControlEnhancement.catalog_release_id == release.id)
+        ).all()
+    pairs = {(control, None) for control in controls}
+    pairs.update((parent, enhancement) for parent, enhancement in enhancement_rows)
+    return frozenset(pairs)
+
+
 def _collect(database: Any, seeded_artifact: SeededArtifact, run_id: str) -> ArtifactResult:
     """One run's persisted outcome collapsed to the metrics' read shape
     (identifier space; sections/citations ordered by business keys, never
@@ -1371,6 +2613,7 @@ def _collect(database: Any, seeded_artifact: SeededArtifact, run_id: str) -> Art
                 ArtifactSection.sequence_index,
                 AnalysisRunSectionResult.outcome,
                 AnalysisRunSectionResult.failure_category,
+                AnalysisRunSectionResult.attempt_count,
             )
             .join(
                 ArtifactSection,
@@ -1463,8 +2706,9 @@ def _collect(database: Any, seeded_artifact: SeededArtifact, run_id: str) -> Art
                 section_index=int(sequence) + 1,
                 outcome=outcome,
                 failure_category=failure_category,
+                attempt_count=int(attempts),
             )
-            for sequence, outcome, failure_category in section_rows
+            for sequence, outcome, failure_category, attempts in section_rows
         ),
         supplied=tuple(
             SuppliedEntry(
@@ -1485,13 +2729,18 @@ def _collect(database: Any, seeded_artifact: SeededArtifact, run_id: str) -> Art
 def test_mapping_evaluation_verified_run(eval_runtime: SimpleNamespace) -> None:
     """The §10.4 runner at the closed gate: seed the VERIFIED dataset
     through the strict loader as-is, resolve every ground-truth
-    identifier against the real catalog release, run the analysis
-    pipeline end-to-end on every realistic + ambiguous artifact (ONE
+    identifier against the real catalog release, FREEZE the config
+    (before the first model call), run the analysis pipeline end-to-end
+    on every realistic + ambiguous + adversarial artifact (ONE
     module-scoped model start, inline coordinator seam, fixed settings),
-    compute the sanity metrics, and PRINT the report -- never assert a
-    number. The assertions after the print are the structural
-    run-integrity invariants only; a red/weak result is a valid outcome
-    (the S7-09 owner directive applies verbatim)."""
+    compute the sanity metrics over the scored subset, PRINT the report,
+    and WRITE it to the gitignored results directory -- never assert a
+    number. The 3 adversarial fixtures join OUTSIDE every scored
+    denominator: their §11 integrity is RECORDED (hard gate + report
+    block), never asserted here. The assertions after the print are the
+    structural run-integrity invariants on the scored artifacts only; a
+    red/weak result is a valid outcome (the S7-09 owner directive applies
+    verbatim)."""
     loaded = load_artifacts()
     manifest = load_manifest()
     manifest_sha256 = sha256_of_file(dataset_root() / "manifest.json")
@@ -1507,6 +2756,29 @@ def test_mapping_evaluation_verified_run(eval_runtime: SimpleNamespace) -> None:
         seeded_artifact.artifact_id: len(seeded_artifact.section_ids)
         for seeded_artifact in seeded.artifacts
     }
+    category_by_artifact = {
+        seeded_artifact.artifact_id: seeded_artifact.entry.category
+        for seeded_artifact in seeded.artifacts
+    }
+
+    generation_descriptor = eval_runtime.manager.get("generation")
+    assert generation_descriptor is not None
+    release = current_catalog_release(eval_runtime.database)
+    known_pairs = _release_pair_set(eval_runtime.database, release)
+    # D4: the config freeze is assembled BEFORE the first run executes --
+    # every pin the report claims was fixed before any model call.
+    config_freeze = build_config_freeze(
+        manifest=manifest,
+        manifest_sha256=manifest_sha256,
+        model_id=generation_descriptor.model_id,
+        context_tokens=generation_descriptor.context_tokens,
+        runtime_version=generation_descriptor.runtime_version,
+        generation_config=eval_runtime.generation_config,
+        embedding_config=eval_runtime.embedding_config,
+        catalog_version=load_catalog().catalog_version,
+        framework_id=release.framework_id,
+        catalog_release_id=release.id,
+    )
 
     results: dict[str, ArtifactResult] = {}
     started = time.monotonic()
@@ -1520,8 +2792,21 @@ def test_mapping_evaluation_verified_run(eval_runtime: SimpleNamespace) -> None:
         )
     wall_seconds = time.monotonic() - started
 
-    generation_descriptor = eval_runtime.manager.get("generation")
-    assert generation_descriptor is not None
+    scored_results = {
+        artifact_id: result
+        for artifact_id, result in results.items()
+        if category_by_artifact[artifact_id] in _SCORED_CATEGORIES
+    }
+    adversarial_results = {
+        artifact_id: result
+        for artifact_id, result in results.items()
+        if category_by_artifact[artifact_id] == "adversarial"
+    }
+    scored_truth = {
+        artifact_id: truth
+        for artifact_id, truth in ground_truth_by_artifact.items()
+        if artifact_id in scored_results
+    }
     report = build_report(
         manifest=manifest,
         manifest_sha256=manifest_sha256,
@@ -1530,12 +2815,16 @@ def test_mapping_evaluation_verified_run(eval_runtime: SimpleNamespace) -> None:
         runtime_version=generation_descriptor.runtime_version,
         embedding_model_id="dev-embedding",
         generation_config=eval_runtime.generation_config,
-        results=results,
+        results=scored_results,
         file_by_artifact=file_by_artifact,
-        ground_truth_by_artifact=ground_truth_by_artifact,
+        ground_truth_by_artifact=scored_truth,
         wall_seconds=wall_seconds,
+        config_freeze=config_freeze,
+        adversarial_results=adversarial_results,
+        known_pairs=known_pairs,
     )
     print(format_report(report))
+    print(f"  report written: {write_mapping_report(report, results_root())}")
 
     # --- structural assertions (after the print: a red run still leaves
     # its full evidence in the captured log) ---
@@ -1546,5 +2835,9 @@ def test_mapping_evaluation_verified_run(eval_runtime: SimpleNamespace) -> None:
     }
     for artifact_id, result in results.items():
         assert len(result.sections) == section_count_by_artifact[artifact_id]
-    violations = run_integrity_violations(results)
+    # Structural run-integrity on the SCORED artifacts, as today. The
+    # adversarial fixtures' §11 invariants are RECORDED (the hard gate +
+    # report block), never asserted here -- the live structural battery
+    # is test_mapping_integration.py.
+    violations = run_integrity_violations(scored_results)
     assert violations == [], "\n".join(violations)

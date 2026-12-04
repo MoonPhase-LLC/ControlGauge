@@ -303,3 +303,9 @@ evaluation/classification/results/
 # test_mapping_benchmarks.py — evidence, not source)
 # ---------------------------------------------------------------------------
 evaluation/mapping/benchmarks/
+
+# ---------------------------------------------------------------------------
+# Mapping evaluation reports (S8-11-03: versioned JSON reports from
+# test_mapping_evaluation.py — evidence, not source)
+# ---------------------------------------------------------------------------
+evaluation/mapping/results/
