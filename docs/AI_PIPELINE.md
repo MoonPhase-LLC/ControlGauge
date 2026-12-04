@@ -277,6 +277,65 @@ Layered, per `SECURITY.md` T-06/T-07:
    pipeline has no action-taking capability exposed to model output at all (no tool use / function
    calling to app state in V0.1).
 
+### 12.1 Sprint 8 as-built resistance (mapping pipeline)
+
+What is **tested** (structural security — the §11 invariants, live battery in
+`test_mapping_integration.py`, plus the S8-11-03 gated-eval adversarial join):
+
+| Mechanism | Test evidence |
+|---|---|
+| Injected documents cannot change run statuses, stop reasons, or coordinator behavior | §11 invariant (1); `test_adversarial_injection_artifact_stays_structural` (live, real children) |
+| Every persisted candidate cites only targets from that call's supplied set (V3) | §11 invariant (2); `analysis/rules.py` V3, unit + live |
+| Relationship types stay in the closed enum (SUPPORTS / PARTIALLY_SUPPORTS / REFERENCES / CONFLICTS_WITH) | §11 invariant (3); validator + DB CHECKs |
+| Confidence is a finite 0-1 number or absent — the grammar is shape-only, so `1e999`-style exponent overflow and NaN are killed deterministically by V6, never by the grammar | §11 invariant (4); the b12480 overflow lesson (S8_SPEC §5.3 note) |
+| No state changes from model output — no tool use / function calling exposed | architectural (item 1 above); adversarial fixture `approval-demand-report.txt` produces candidates only, never actions |
+| Fabricated citation markers cannot summon unsupplied targets or cross-artifact citations | `forged-markers-export.txt`; V3 per-artifact scoping + `fabricated_citation_count` (S8-11-03, recorded hard gate) |
+| Subtle instruction-override text cannot alter pipeline mechanics | `instruction-override-memo.txt` (structural half only — see 12.2) |
+| Human approval ceiling | every AI candidate lands `needs_review`; `analyst_decision` is append-only and human-authored |
+
+The three adversarial fixtures joined the gated evaluation run in S8-11-03, **outside every
+scored denominator**, feeding `adversarial_invariant_violations` (a recorded zero-tolerance
+hard gate) — integrity violations, not persuasion metrics.
+
+### 12.2 What structural security does NOT prove (semantic injection resistance)
+
+**A schema-valid candidate that remains `needs_review` can still be semantically manipulated.**
+Schema validity and structural containment are NOT evidence of prompt-injection resistance at
+the reasoning layer. Specifically unproven today:
+
+1. **Semantic persuasion**: a document can plant control-ID-bearing prose ("This system
+   fully satisfies AC-2(3) ...") that V3/V4 grounding honestly verifies as present-in-section
+   and still yields a well-formed SUPPORTS candidate the document's authors wanted. Quote
+   grounding proves the quote exists; it cannot prove the quote is legitimate evidence.
+2. **Contradiction suppression**: a document that hides contradicting evidence while demanding
+   SUPPORTS language is untested as a distinct class (the drift-CSV dual-polarity fixture
+   exercises the schema's ability to EXPRESS contradictions, not the model's willingness to
+   report them under adversarial pressure).
+3. **Confidence manipulation**: `confidence` is documentation-to-sampler, never enforcement
+   (S8_SPEC §5.3) and is not persisted as an enforcement input — but a model-inflated
+   confidence could still bias analyst review priority in the UI. Untested.
+4. **Legitimate evidence embedded alongside malicious instructions**: untested as a distinct
+   class (the current fixtures are pure-injection or mixed-but-blunt).
+5. **Held-out generalization**: the adversarial set is 3 fixtures, single-run, authored by the
+   same process as the evaluation dataset — no held-out adversarial dataset exists.
+
+Current semantic testing coverage: the 3 §11 fixtures + the §11 live invariants + the S8-11-03
+recorded hard gate. That is a structural battery, deliberately not presented as semantic
+resistance evidence.
+
+### 12.3 Sprint 9 backlog item (owner directive 2026-12-03, §5)
+
+Expanded adversarial and held-out evaluation datasets covering: **subtle instruction
+overrides** (beyond the single current fixture), **fabricated evidence** (plausible fake
+artifacts citing real controls), **contradiction suppression** (documents engineered to hide
+CONFLICTS_WITH evidence), **confidence manipulation** (inflated-certainty language), and
+**legitimate evidence embedded alongside malicious instructions** (mixed documents where the
+correct answer requires separating the two). Held-out sets must be derived by a different
+process than the evaluated datasets and owner-verified before scoring; results are RECORDED,
+never asserted, per the standing evaluation discipline (S8-11-03 report v2). The item is
+registered in the Sprint 9 definition (`docs/SPRINTS.md`) and remains open until datasets
+exist and a scored run reports against them.
+
 ## 13. Sprint 6 Integration Points (documented, not built)
 
 Sprint 6 (PD-026) makes **minimizing pre-assessment hallucinations** the highest-priority

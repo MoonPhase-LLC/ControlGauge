@@ -304,6 +304,13 @@ evaluate whether policy-specific handling (vs. generic artifact handling) is act
 **Deliverables:** Either confirmation that policy artifacts are adequately served by the generic
 Sprint 8 pipeline (likely, per `DECISIONS.md` D-004), or a scoped extension if gaps are found.
 
+**Backlog item (added by the S8-11 owner directive 2026-12-03, §5 — AI_PIPELINE §12.3):**
+expanded adversarial and held-out evaluation datasets for the mapping/classification pipelines,
+covering subtle instruction overrides, fabricated evidence, contradiction suppression,
+confidence manipulation, and legitimate evidence embedded alongside malicious instructions.
+Held-out sets derive from a different authoring process than the evaluated datasets and require
+owner verification before any scored run; results are recorded, never asserted.
+
 **Claude Code responsibilities:** UI differentiation for policy-classified evidence in review
 screens, if needed.
 
