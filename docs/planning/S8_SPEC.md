@@ -792,7 +792,13 @@ RETAINED — no silent degradation of retrieval quality (§4.4 stands unchanged)
 - ≤2 attempts per section (initial + ONE retry on the §6 retry matrix). `attempt_count` records
   the generate() calls actually made.
 
-### 5.2 Prompt template (`prompt.py`, `PROMPT_TEMPLATE_VERSION = "1"`)
+### 5.2 Prompt template (`prompt.py`, `PROMPT_TEMPLATE_VERSION = "2"`)
+
+Template v2 (S8-11-08): rule 3 now carries the four relationship
+definitions condensed verbatim from the Sprint-8 final owner directive §2
+(2026-12-04, D§2) — owner-ratified semantics, not tuned against results.
+v1 defined only CONFLICTS_WITH (a subset of the ratified semantics);
+`MAPPING_SCHEMA_VERSION` stays "1" and `rules.py` is untouched.
 
 System prompt (verbatim):
 
@@ -818,8 +824,27 @@ Rules:
    Never use remembered or invented requirement text. The supplied texts govern.
 2. relationship_type must be exactly one of: SUPPORTS, PARTIALLY_SUPPORTS, REFERENCES,
    CONFLICTS_WITH.
-3. CONFLICTS_WITH means the evidence passage itself contradicts what the supplied target
-   requires. It is never a comparison between documents.
+3. Relationship definitions:
+   SUPPORTS means direct evidence that a relevant control requirement or an
+   identifiable requirement element is being addressed. Unaddressed control
+   elements and unknown organization-defined parameters do not automatically
+   require PARTIALLY_SUPPORTS, and SUPPORTS never establishes overall control
+   satisfaction.
+   PARTIALLY_SUPPORTS means direct evidence of implementation or capability with
+   an identifiable limitation, incomplete implementation, incomplete coverage, or
+   another material qualification. An unsupported assumption about implementation
+   is not sufficient to establish this relationship.
+   CONFLICTS_WITH means direct evidence contradicting an applicable control
+   requirement or an established applicable organizational requirement. Never
+   infer a contradiction merely because a configuration appears insecure,
+   outdated, unusual, or undesirable; where applicability or organizational
+   requirements are unknown, preserve that uncertainty. CONFLICTS_WITH is never
+   a comparison between documents.
+   REFERENCES means a meaningful reference to a control, requirement, or relevant
+   document without sufficient evidence to support or contradict implementation.
+   Explicit references must remain distinguishable from irrelevant semantic
+   similarity, and REFERENCES never contributes positive implementation coverage
+   or control satisfaction.
 4. Every relationship object must cite the evidence by repeating the supplied section id in
    artifact_section_ids. Never cite any other section.
 5. enhancement_id must be null for a control-only target, or exactly the enhancement identifier of

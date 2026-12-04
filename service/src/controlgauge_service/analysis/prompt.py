@@ -1,4 +1,12 @@
-"""The mapping-evaluation prompt, template version 1 (S8_SPEC §5.2, §5.5).
+"""The mapping-evaluation prompt, template version 2 (S8_SPEC §5.2, §5.5).
+
+Template v2 (S8-11-08): rule 3 now carries the four relationship
+definitions condensed verbatim from the Sprint-8 final owner directive
+§2 (2026-12-04, D§2) — the owner-ratified semantics for SUPPORTS,
+PARTIALLY_SUPPORTS, CONFLICTS_WITH and REFERENCES. v1 defined only
+CONFLICTS_WITH. The definitions are owner-authored content (not tuned,
+not result-derived); nothing else in the template, retrieval config,
+thresholds or inference parameters changed.
 
 The system and user texts are the spec's verbatim template. Substitution
 is a SINGLE regex pass over the trusted template — inserted content
@@ -49,8 +57,9 @@ __all__ = [
     "render_user_prompt",
 ]
 
-#: Bumped on any change to the template (D-013).
-PROMPT_TEMPLATE_VERSION = "1"
+#: Bumped on any change to the template (D-013). v2 = the D§2-ratified
+#: relationship definitions in rule 3 (S8-11-08).
+PROMPT_TEMPLATE_VERSION = "2"
 
 # --- §5.5 budgeting constants (module-level, test-pinned) --------------------
 
@@ -98,8 +107,27 @@ Rules:
    Never use remembered or invented requirement text. The supplied texts govern.
 2. relationship_type must be exactly one of: SUPPORTS, PARTIALLY_SUPPORTS, REFERENCES,
    CONFLICTS_WITH.
-3. CONFLICTS_WITH means the evidence passage itself contradicts what the supplied target
-   requires. It is never a comparison between documents.
+3. Relationship definitions:
+   SUPPORTS means direct evidence that a relevant control requirement or an
+   identifiable requirement element is being addressed. Unaddressed control
+   elements and unknown organization-defined parameters do not automatically
+   require PARTIALLY_SUPPORTS, and SUPPORTS never establishes overall control
+   satisfaction.
+   PARTIALLY_SUPPORTS means direct evidence of implementation or capability with
+   an identifiable limitation, incomplete implementation, incomplete coverage, or
+   another material qualification. An unsupported assumption about implementation
+   is not sufficient to establish this relationship.
+   CONFLICTS_WITH means direct evidence contradicting an applicable control
+   requirement or an established applicable organizational requirement. Never
+   infer a contradiction merely because a configuration appears insecure,
+   outdated, unusual, or undesirable; where applicability or organizational
+   requirements are unknown, preserve that uncertainty. CONFLICTS_WITH is never
+   a comparison between documents.
+   REFERENCES means a meaningful reference to a control, requirement, or relevant
+   document without sufficient evidence to support or contradict implementation.
+   Explicit references must remain distinguishable from irrelevant semantic
+   similarity, and REFERENCES never contributes positive implementation coverage
+   or control satisfaction.
 4. Every relationship object must cite the evidence by repeating the supplied section id in
    artifact_section_ids. Never cite any other section.
 5. enhancement_id must be null for a control-only target, or exactly the enhancement identifier of
@@ -214,7 +242,7 @@ def render_user_prompt(
     targets: Sequence[SuppliedTarget],
 ) -> str:
     """Render the user prompt for one assembled section call (template
-    v1). Texts are head-capped here (§5.5); the caller owns the
+    v2). Texts are head-capped here (§5.5); the caller owns the
     post-assembly budget check (`effective_char_budget`)."""
     targets_text = "\n".join(_target_block(target) for target in targets)
     return _substitute(

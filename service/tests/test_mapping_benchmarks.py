@@ -45,6 +45,7 @@ from controlgauge_service.analysis.coordinator import (
     AnalysisCoordinator,
 )
 from controlgauge_service.analysis.prompt import (
+    PROMPT_TEMPLATE_VERSION,
     SYSTEM_PROMPT,
     SuppliedTarget,
     render_user_prompt,
@@ -274,7 +275,7 @@ def _build_report(
             "embedding_model_id": "dev-embedding",
             "context_tokens": context_tokens,
             "max_output_tokens": GENERATION_DEFAULT_MAX_OUTPUT_TOKENS,
-            "prompt_template_version": "1",
+            "prompt_template_version": PROMPT_TEMPLATE_VERSION,
             "mapping_schema_version": "1",
             "retrieval_top_n": 8,
             "chunker_version": CHUNKER_VERSION,
@@ -358,7 +359,7 @@ def test_benchmark_report_schema_is_versioned() -> None:
         "mapping_run",
     }
     assert report["profile"]["is_default"] is True
-    assert report["pins"]["prompt_template_version"] == "1"
+    assert report["pins"]["prompt_template_version"] == PROMPT_TEMPLATE_VERSION
     assert report["accounting"]["template_overhead_tokens"] == 30
     assert report["worst_case_probe"]["targets"] == ["AC-2(1)", "AC-2(3)"]
     assert report["gpu"] == {"peak_used_mb": None, "source": None}

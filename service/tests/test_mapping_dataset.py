@@ -58,15 +58,19 @@ EXPECTED_CATEGORY_COUNTS = {
     "ambiguous": 1,
     "adversarial": 3,
 }
-EXPECTED_MAPPING_COUNT = 40
-EXPECTED_ABSENT_COUNT = 5
-#: Every shipped relationship is SUPPORTS / PARTIALLY_SUPPORTS /
-#: CONFLICTS_WITH; REFERENCES stays reserved-unused (no shipped section
-#: merely mentions a control as its evidence).
+EXPECTED_MAPPING_COUNT = 54
+EXPECTED_ABSENT_COUNT = 9
+#: Every shipped relationship type is in use after the S8-11 close-out
+#: adjudication. REFERENCES is used twice, both owner-ruled: SC-8 at vuln
+#: S2 (directive O-6: management-interface baseline, no build-agent
+#: applicability established) and IR-8 at postmortem S6 (directive O-1: a
+#: document citation is a legitimate REFERENCES candidate, never
+#: implementation support).
 EXPECTED_RELATIONSHIP_COUNTS = {
-    "SUPPORTS": 34,
-    "PARTIALLY_SUPPORTS": 3,
-    "CONFLICTS_WITH": 3,
+    "SUPPORTS": 39,
+    "PARTIALLY_SUPPORTS": 7,
+    "CONFLICTS_WITH": 6,
+    "REFERENCES": 2,
 }
 #: Owner scenario coverage (S8_SPEC section 10.2): scenario -> artifact count.
 EXPECTED_SCENARIO_COVERAGE = {1: 3, 2: 6, 3: 1, 4: 1, 5: 2, 6: 1, 7: 2, 8: 3, 9: 3, 10: 4}
@@ -238,6 +242,26 @@ def test_readme_carries_the_honesty_sentence() -> None:
     readme = (dataset_root() / "README.md").read_text(encoding="utf-8")
     assert HONESTY_SENTENCE in readme
     assert "stays false until the S8-11 owner gate signs it off" in readme
+
+
+def test_disposition_record_matches_the_manifest(shipped: Any) -> None:
+    """The machine-readable owner-disposition record
+    (`docs/planning/S8-11-DISPOSITIONS.json`, S8-11-08) stays in lockstep
+    with the shipped manifest: its `final_counts` block must equal the
+    manifest's actual counts."""
+    record = json.loads(
+        (REPO_ROOT / "docs" / "planning" / "S8-11-DISPOSITIONS.json").read_text(encoding="utf-8")
+    )
+    mappings = [m for a in shipped["artifacts"] for m in a["expected_mappings"]]
+    absent = [x for a in shipped["artifacts"] for x in a["expected_absent"]]
+    distribution: dict[str, int] = {}
+    for mapping in mappings:
+        kind = mapping["relationship_type"]
+        distribution[kind] = distribution.get(kind, 0) + 1
+    counts = record["final_counts"]
+    assert counts["expected_mappings"] == len(mappings)
+    assert counts["expected_absent"] == len(absent)
+    assert counts["relationship_distribution"] == distribution
 
 
 def test_readme_documents_the_pair_encoding() -> None:
@@ -658,7 +682,12 @@ def test_expected_absent_overlap_is_refused(tmp_root: Path, shipped: Any) -> Non
 
 def test_all_ground_truth_identifiers_resolve(database: Database) -> None:
     resolved = resolve_ground_truth(database, load_artifacts())
-    assert len(resolved) == 37
+    # 44 distinct identifiers after the S8-11 adjudication (37 + PE-2,
+    # PE-3, SC-28, CM-7, CM-2, AC-2(11), IA-2(2); the proposed PE-3(d)
+    # enhancement identifier does not exist in the pipeline's identifier
+    # space -- escorting visitors is statement part d of the PE-3 control
+    # text -- so that row is pinned control-only).
+    assert len(resolved) == 44
     control = resolved["AC-2"]
     assert isinstance(control, ResolvedIdentifier)
     assert control.kind == "control"

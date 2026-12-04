@@ -5,6 +5,17 @@ section 3, ground-truth audit). The manifest at `evaluation/mapping/manifest.jso
 `verified:false` (verified_at/by null); nothing in this package has been applied. Setting
 `verified:true` requires explicit owner approval of this package.
 
+> **Update (2026-12-04, close-out batch S8-11-08):** this package is superseded by the
+> Sprint-8 final owner directive of 2026-12-04 (section 8), which authorized delegated
+> adjudication and freeze without a further owner review round. The dispositions were applied
+> exactly as recorded in `docs/planning/S8-11-DISPOSITIONS.json` (14 mapping additions, 3
+> relationship flips, the IR-8 absence withdrawn and 5 absences added for 9 total, 7
+> rationales rewritten), every row re-verified against the artifact bytes before the edit.
+> The ground truth was then frozen (`verified: true`, `dataset_version: 1.1.0`) in the
+> S8-11-09 freeze commit that follows this correction in the same close-out train. Sections
+> 1-8 below remain the verbatim Phase 2 adjudication record; this batch's corrections are
+> appended in place and dated, never spliced into the historical text.
+
 ## 0. Method and attestation
 
 Two-phase independent audit, evidence-first:
@@ -35,6 +46,19 @@ Two-phase independent audit, evidence-first:
   findings (independently re-verified against the catalog bytes before this package was
   committed). Appendix B is the machine-readable PROPOSED manifest diff - a proposal for owner
   review, not applied.
+
+> **Corrections and clarifications (2026-12-04, S8-11-08):**
+>
+> - **Independence, stated precisely:** both audit phases ran as delegated subagent sessions
+>   of the coordinating agent, not as independent human reviewers. "Blind" in Phase 1 means
+>   isolation from ground-truth files only, with the README compromise below disclosed to the
+>   auditor up front. No claim of human-level independence is made anywhere in this package.
+> - **README leakage (fix note for finding 1 below and Appendix A):** the leaking sentence at
+>   `evaluation/mapping/README.md` L60-61 (CM-7 drift rows "deliberately left unpinned") was
+>   removed at the S8-11-09 freeze as factually superseded - CM-7 is now pinned in the
+>   manifest - and a standing warning was added telling future blind auditors to treat that
+>   README as compromised ground-truth-shape material. The scenario-to-artifact table at
+>   L83-94 was retained, covered by the same warning.
 
 ## 0.1 Directive conformance map
 
@@ -158,6 +182,15 @@ the manifest (AC-2(2) SUPPORTS - see row 6), 1 divergent target
 resolved to the manifest (IA-5(6) CONFLICTS_WITH - see row 24), plus
 the 4 expected-but-unsupported rows accepted on fresh evidence (rows
 23, 26, 30, 32).
+
+> **Correction (2026-12-04, S8-11-08, reviewer finding N1):** the histogram above accounts
+> for 35 of the 40 expected rows; the 5 rows missing from it are the contested-but-resolved
+> rows, each resolved to the manifest value on quoted evidence and therefore also ACCEPT:
+> row 3 (IA-5(1) SUPPORTS), row 6 (AC-2(2) SUPPORTS), row 11 (AU-9(3) SUPPORTS), row 40
+> (PE-8 SUPPORTS), and row 24 (IA-5(6) CONFLICTS_WITH at postmortem S4, via quote L57-59
+> inside S4, lines 46-60). Reconciliation: 35 + 5 = 40; no expected row was corrected,
+> removed, added, or left for owner review. The 4 expected-but-unsupported rows (23, 26,
+> 30, 32), accepted on fresh evidence, are counted within the 35.
 
 PROPOSED DIFF (proposed-manifest-diff.json): corrections 0, removals
 0, additions 18 mapping proposals (2 strong ADDs, 10 OWNER_REVIEW
@@ -1188,6 +1221,84 @@ needs a scripted browser (Playwright) or the SP 800-53A Rev 5 PDF
 needs a correct URL; both are out of scope for this read-only audit.
 
 ====================================================================
+7.1 FOLLOW-UP (2026-12-04, S8-11-08): EMBEDDED `_obj` OBJECTIVE INSPECTION
+====================================================================
+
+The `_obj` follow-up deferred in section 0 was performed during the close-out, before the
+freeze. Assessment-objective parts embedded in the pinned min.json were extracted for the
+disputed identifiers (AC-2(2), AC-2(3), AC-2(7), AC-2(11), IA-5, IA-5(6), AU-6(4), AU-9(2),
+AU-11, AC-7, CM-6, CM-7, IR-8, PE-2, PE-3, PE-8, SC-8, SC-28). Result: NO disposition
+changes. In every dispute the objective text corroborates the statement-based reading the
+applied dispositions rest on (ruling references are the directive's O-numbers, recorded in
+DISPOSITIONS.json):
+
+- AC-2(2) (O-2): the objective is "temporary and emergency accounts are automatically
+  {{ remove | disable }} after {{ period }}". The procedure's blanket emergency-account
+  exemption (S4) contradicts exactly that automation requirement, so the CONFLICTS_WITH add
+  stands; the S5 row's bounded emergency-account lifecycle (72-hour expiry, dual-approval
+  renewal) does not demonstrate automatic enforcement, so PARTIALLY_SUPPORTS stands.
+- AC-2(3) (O-9): objective part c is "accounts are disabled within {{ period }} when the
+  accounts are in violation of organizational policy" - an applicable-trigger requirement.
+  The landed postmortem S4 row rests on both the disablement action (L49-50) and the
+  plaintext-credential trigger (L57-59), both inside S4 (lines 46-60); SUPPORTS stands.
+- AU-6(4) (O-5): the objective is two-pronged - "the capability to centrally review and
+  analyze audit records from multiple components within the system is provided" AND "... is
+  implemented" (au-6.4_obj-1/-2). Forwarding/storage evidence shows the capability provided,
+  not centrally reviewed: the baseline S4 flip to PARTIALLY_SUPPORTS and the drift S3
+  PARTIALLY_SUPPORTS add stand; postmortem S3 (centralized review directly demonstrated)
+  retains SUPPORTS.
+- AU-9(2) (O-4): the objective requires storage "in a repository that is part of a physically
+  different system or system component than the system or component being audited". A
+  repository NAME does not establish physical separation; the drift S2 flip to
+  PARTIALLY_SUPPORTS stands.
+- IA-5 (ADD-2): objective part e is "system authenticators are managed through the change of
+  default authenticators prior to first use". The vulnerability export's default-credential
+  finding contradicts that management requirement; the CONFLICTS_WITH add stands.
+- IA-5(6): the objective is "authenticators are protected commensurate with the security
+  category of the information to which use of the authenticator permits access" - consistent
+  with Appendix A finding 2 (lockout evidence belongs to AC-7, not IA-5(6)); no change.
+- AC-7: the objectives are the invalid-logon limit plus an automatic {{ lock | ... }} action
+  when the maximum is exceeded - the 15-minute inactivity logout evidence maps onto the
+  automatic-lock objective; no change.
+- CM-6: the objectives are settings established/documented, implemented, and deviations
+  identified/approved - matches the drift rows; no change.
+- CM-7: the objectives are "provide only {{ essential capability }}" plus
+  prohibited/restricted use of specified services - matches the unauthorized-service
+  CONFLICTS_WITH row; no change.
+- IR-8 (O-1): the objectives require the plan be developed, distributed, and updated - the
+  postmortem citation references the plan without evidencing development or exercise, so
+  REFERENCES (never coverage) stands and the formerly expected absence stays withdrawn.
+- PE-2: objective part d is "individuals are removed from the facility access list when
+  access is no longer required" - matches the landed offboarding row; no change.
+- PE-3 (DEV-1): objective part d is "visitors are escorted" (pe-3_obj.d-1). PE-3(d) does NOT
+  exist as an enhancement identifier in the imported release (PE-3 enhancements are
+  PE-3(1)..PE-3(8); the release contains zero lettered enhancement identifiers) - the
+  escorting requirement lives inside the PE-3 control text as statement part d. The proposed
+  pair form PE-3/PE-3(d) was therefore landed control-only (PE-3, null) SUPPORTS, recorded as
+  deviation DEV-1 in DISPOSITIONS.json.
+- PE-8 (O-3): the objectives are visitor access records maintained, reviewed, and anomalies
+  reported - the offboarding visitor-log evidence supports the record-maintenance element
+  with its scope limitation documented; retained SUPPORTS stands.
+- AC-2(7): the objectives are privileged accounts established/administered per a defined
+  scheme, privileged role or attribute assignments monitored, and access revoked when
+  assignments are no longer appropriate - matches the landed auth-log rows and the ABS-1
+  absence (annual vs quarterly review); no change.
+- AC-2(11): the objective is that {{ usage conditions }} for {{ users or sessions }} are
+  enforced (parametrized) - matches the landed session-monitoring row; no change.
+- AU-11: the objective is audit records retained for {{ period }} for after-the-fact
+  investigations and retention requirements - matches the landed rows and the two AU-11
+  absences (retention asserted, no retention evidence); no change.
+- SC-8 / SC-28 (O-6/O-10 context): the objectives are generic protection of transmitted
+  information and of {{ system information }} at rest - they establish no protocol-version or
+  storage-location specifics, consistent with the REFERENCES (never CONFLICTS_WITH)
+  dispositions and the unadjudicated SC-28 candidate; no change.
+
+The two documented limitations stand unchanged and are not restated in full: SP 800-53A
+itself remained unreachable (section 7 above), and several OSCAL selection parameters render
+with empty labels in the pinned min.json (Appendix A, finding 3). Embedded `_obj` parts are
+a partial in-repo substitute for the assessment guide, not a replacement for it.
+
+====================================================================
 8. LOCATOR-FEASIBILITY CHECK (every proposed CORRECT/ADD)
 ====================================================================
 
@@ -1247,6 +1358,13 @@ section.
   (drift S2, IA-2(1), SUPPORTS) are INFEASIBLE under the current
   loader (duplicate triple with the pinned CONFLICTS_WITH rows) -
   expressible only after the proposed duplicate-relaxation.
+
+> **Re-verification note (2026-12-04, S8-11-08):** every locator landed by the close-out was
+> re-checked against the artifact bytes. postmortem S4 = lines 46-60 and contains both quoted
+> passages (L49-50 and L57-59); postmortem S6 = lines 76-86 and contains L79-80; SOP-014
+> S4 = lines 46-60 and contains L59-60. One Phase 2 side-note was slightly off and is moot:
+> the F7/ADD-10 remark placing L60-62 "in S5" of the postmortem - L60 is the last line of
+> S4 - but that candidate was not applied, so no landed row is affected.
 
 End of Phase 2 report.
 

@@ -22,6 +22,7 @@ from sqlalchemy import select
 
 from controlgauge_service.analysis import AnalysisCoordinator, AnalysisRunService
 from controlgauge_service.analysis.errors import AnalysisGuardError
+from controlgauge_service.analysis.prompt import PROMPT_TEMPLATE_VERSION
 from controlgauge_service.db import Database, initialize_database
 from controlgauge_service.db.models import (
     LOCAL_ANALYST_ID,
@@ -448,7 +449,7 @@ def test_create_run_creates_the_queued_run_with_pending_section_rows(
     assert run.chunker_version == "sprint4-structural-v1"
     assert run.retrieval_top_n == 8
     assert run.retrieval_config_version == "1"
-    assert run.prompt_template_version == "1"
+    assert run.prompt_template_version == PROMPT_TEMPLATE_VERSION
     assert run.inference_settings is None
     # The model identity columns stay NULL until the claim writes them
     # once (migration 0010's one-time claim).

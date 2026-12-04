@@ -84,7 +84,7 @@ SECTION_LINES = 15
 #: Deterministic seeded row ids (stable across reseeds so the runner and
 #: its reports can reference them).
 ASSESSMENT_ID = "s8map-assessment"
-ASSESSMENT_NAME = "S8-09 mapping evaluation dataset (draft)"
+ASSESSMENT_NAME = "S8-11 mapping evaluation dataset (verified)"
 
 _VERSION = r"^[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.-]+)?$"
 
@@ -511,8 +511,8 @@ def seed_dataset(
                 name=ASSESSMENT_NAME,
                 description=(
                     "Synthetic-only evaluation -- not demonstrated real-world "
-                    "accuracy. Seeded from evaluation/mapping (draft, "
-                    "verified=false until the S8-11 owner gate)."
+                    "accuracy. Seeded from evaluation/mapping (owner-verified "
+                    "ground truth, frozen for the Sprint 8 close-out)."
                 ),
             )
         )
