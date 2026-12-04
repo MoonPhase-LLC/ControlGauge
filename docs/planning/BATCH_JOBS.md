@@ -2495,6 +2495,99 @@ Playwright 4/4):
   both call-site caps grep-verified; `_EVAL_FLAG` + refusal reason +
   honesty sentence present; 10+3 tests counted.
 
+### S8-11 — Owner verification gate + close-out (IN FLIGHT, kicked off 2026-12-03)
+
+- **Owner directive received 2026-12-03** ("S8-11 OWNER DIRECTIVE", 8 sections): engineering
+  implementation conditionally accepted; final ground-truth verification, reviewer approval, and
+  merge authorization remain pending. The directive is NOT certification of the current manifest.
+  Binding stops: no `verified:true` without owner approval of the audit package; no merge until
+  applicable owner gates are satisfied; stop at genuine owner decisions, credential-dependent
+  actions, destructive operations, and final release authorization.
+- **PD-030 recorded** (context-window disposition ratified: `top_n=8` stands, curated default
+  context 16,384 subject to measured validation, 32,768 profile added, fusion weights/floors
+  unchanged for baseline; tokenizer accounting + explicit-failure + benchmark requirements).
+- **Batch plan** (sub-batches, conventional commits, validate fast green at each close):
+  - S8-11-01 Ground-truth audit (directive §3): Phase A blind evidence-first derivation
+    (independent auditor, manifest sealed) → Phase B diff + full 40/5 adjudication table with
+    directive fields + dispositions → consolidated owner package + proposed manifest diff.
+    NO manifest flip in this batch.
+  - S8-11-02 Context-window implementation (directive §2/PD-030): architect spec → developer;
+    tokenizer accounting, output reservation, explicit overflow failure, regression tests,
+    memory/latency benchmarks for 16,384 + 32,768 profiles.
+  - S8-11-03 Evaluation-integrity metrics (directive §4): runner extension (recall@8, mapping
+    P/R/F1, relationship accuracy + per-relationship P/R, absence violations, citation validity,
+    invalid identifiers, schema failures, retry stats, adversarial violations; raw counts +
+    percentages; retrieval-miss vs reasoning-failure distinction); config freeze manifest.
+  - S8-11-04 Adversarial security documentation (directive §5): structural vs semantic
+    injection resistance documented, coverage + gaps, Sprint 9 backlog item for expanded
+    adversarial/held-out datasets.
+  - S8-11-05 Deployment validation profiles (directive §6): reproducible 32 GB / 288 GB tier
+    profiles + benchmark harness; demonstrated-on-hardware only where actually demonstrated.
+  - S8-11-06 Backlog items (directive §7): PD-029 ratification package, S5+S6 manual UI
+    acceptance checklist, cargo-8f pre-existing demonstration, FIX-A regression-coverage
+    verification, PAT rotation surfaced (owner action only).
+  - S8-11-07 Scored evaluation — ONLY after owner approves the audit package (manifest flip +
+    frozen baseline config); red metrics reported honestly, never tuned post-hoc.
+  - S8-11-08 Reviewer gate + consolidated owner package (directive §8, 7 components).
+- **Reconciliation (directive §7 item 4, partial):** branch `claude/sprint-8-evidence-to-control-mapping`
+  @ `4ba9353` already contains `origin/main` @ `31532c0` (merge-base = main tip; 18 ahead,
+  0 behind — PR #25 close-out docs absorbed). `scripts/validate` fast re-run 2026-12-03:
+  **exit 0, 10/10 ok** (pytest 1585p/46sk offline, mypy strict clean linux+win32 191 files,
+  ruff + format clean, lint + typecheck clean, vitest 116/116). Live-gated integration
+  re-runs ride S8-11-07's frozen-config run.
+- **S8-11-01 Phase A (blind derivation) DONE 2026-12-03** (independent auditor subagent,
+  manifest sealed until attestation): 74 firm records + 23 flagged candidates across 38
+  sections (the Phase 1 headline "79+16" was a summary miscount — Phase 2's section-by-section
+  enumeration is canonical; enumerate before diffing); all 57 requested
+  catalog ids resolved against the pinned
+  `frameworks/nist-800-53-rev5/oscal/NIST_SP-800-53_rev5_catalog-min.json`; enum confirmed
+  SUPPORTS / PARTIALLY_SUPPORTS / REFERENCES / CONFLICTS_WITH. Full report:
+  `/tmp/opencode/s811-audit/phase1-derivations.md` (1577 ln, ephemeral — folded into the
+  committed audit package at S8-11-01 close).
+  - **Phase A findings to carry:** (1) README ground-truth leaks (CM-7 rows "deliberately
+    unpinned" + scenario-to-artifact table) — disclosed, derivations kept evidence-first;
+    (2) owner-gloss vs pinned-catalog mismatches on SI-4(12) ("Automated Organization-generated
+    Alerts", not "network monitoring"), IA-5(6) ("Protection of Authenticators", not
+    "guesswork" — lockout evidence belongs to AC-7), SI-7(1) ("Integrity Checks", not
+    "tamper"); catalog governs per directive; (3) **catalog-rendering quirk (pipeline
+    finding, recorded not fixed)**: AC-7.1 / RA-5.1 / AC-2.10 carry no statement text in the
+    pinned min.json and ~8 selection parameters render empty labels (choices exist only in
+    raw OSCAL select blocks) — the model may see degraded target text; (4) dual-polarity
+    sections (drift CSV: SUPPORTS + CONFLICTS_WITH in one section) exercise ground-truth
+    representation of contradictions; (5) notable contest calls for Phase B: AC-2(2)
+    CONFLICTS_WITH (emergency accounts), IR-8 REFERENCES-vs-SUPPORTS, AU-9(2)/AU-9(3),
+    PE-family surface, 4 vuln-scan CONFLICTS_WITH findings (departed staff→AC-2(3),
+    default creds→IA-5, TLS 1.0→SC-8, stale firmware→CM-6).
+- **S8-11-01 Phase B (adjudication) DONE 2026-12-03** (separate auditor session; manifest
+  unsealed; adjudicate-only, nothing applied): **40/40 expected rows ACCEPT (35 clean + 5
+  contested resolved to manifest on fresh evidence), 0 CORRECT / 0 REMOVE** — the ground truth
+  held under independent audit. Blind-vs-expected diff: 31 exact matches; 4 relationship
+  mismatches resolved in the manifest's favor via the O-3 distinctness rule (PARTIALLY reserved
+  for shown-incomplete evidence); 1 divergent target (IA-5(6)@S4 wins — quote L57-59 inside
+  S4); 4 expected-but-unsupported (AC-2(3)@postmortem, AU-12 ×2, AC-7@drift) all resolved to
+  manifest on re-read; 38 missing-from-expected candidates → 34 rejected (coherent owner design
+  line: one target per sentence, CM-7 deliberately unpinned per README) + 4 OWNER_REVIEW adds.
+  Absences: 4 agree, 1 disagreement (IR-8 → O-1). **Proposed diff (NOT applied): 18 additions
+  (strongest: vuln S2 AC-2(3) CONFLICTS_WITH F-0092 departed staff — boundary-split evidence;
+  vuln S2 IA-5 CONFLICTS_WITH F-0090 default creds), 7 absence changes (3 expected absences are
+  structurally inexpressible today — base-control collision rule: auth-log S4 AC-2(2), vuln S1
+  RA-5(1), offboarding S1 IA-5/AC-2(7)(d)), 1 schema-change proposal SC-1 (relax loader
+  `ground_truth_duplicate` to same-triple + same-relationship so same-section dual polarity
+  becomes expressible; schema-v2 per-row relationships alternative REJECTED as a larger diff
+  for the same gain), 7 unresolved owner reviews (O-1 IR-8 REFERENCES-vs-absence, O-6
+  SC-8/TLS-1.0 polarity, O-7 CM-6 firmware-as-setting, O-8 AC-3-vs-CM-7 anonymous read, O-9
+  AC-2(3)-from-containment confirm-or-flip, O-10 SC-28 plaintext credential, O-11 design line
+  confirm).** 800-53A: 4 failed fetches (JS-locked 200 + 3×404) → scope limitation; catalog
+  text governs; follow-up note: the pinned min.json embeds `_obj` assessment-objective parts
+  (ac-2.7_obj.*, ra-5_obj.*) — unused by this audit, deferred. Locator feasibility verified for
+  every proposed row incl. the L57-62 boundary span.
+- **S8-11-01 close:** committed package `docs/planning/S8-11-GROUND-TRUTH-AUDIT.md` (method +
+  attestation + directive conformance map + Phase 2 adjudication verbatim + Appendix A blind
+  summary with byte-verified catalog findings + Appendix B proposed-diff JSON). Ephemeral
+  sources /tmp/opencode/s811-audit/{phase1-derivations.md, phase2-adjudication.md,
+  proposed-manifest-diff.json}. **OWNER GATE STANDING: verified:true requires explicit owner
+  approval of this package; nothing applied; no merge authorization implied.**
+
 ## Later sprints (milestone level only)
 
 Detailed batches are created at the start of each sprint (PD-002). Do not pre-plan beyond this.
