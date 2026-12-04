@@ -776,3 +776,51 @@ profiles; the deadline is not the binding constraint at 16,384 or
 896 MiB KV + model weights) is NOT validated by this batch — tier
 validation is a separate owner-gated item; nothing here changes a tier
 contract.
+
+### 12.1 Deployment tier validation profiles (S8-11-05, owner directive §6)
+
+Reproducible profiles — configuration only; **no hardware-compatibility
+claim is made** (the directive: "Do not claim hardware compatibility
+until independently demonstrated"). Reproduce any profile with the §7
+recipe + `CONTROLGAUGE_TEST_ALLOW_MAPPING_BENCH=1` on a machine with the
+dev models.
+
+| Profile | Target tier | Generation model (catalog pin) | Embedding | Context | Expected KV (fp16, 56 KiB/token) | Launch deltas |
+| --- | --- | --- | --- | --- | --- | --- |
+| `default` (16,384) | 32 GB VRAM pro / 288 GB enterprise | Qwen2.5-7B-Instruct q4 (7B pin) or 14B on 288 GB | nomic-embed (2048 ctx) | 16,384 | ~896 MiB | `GENERATION_DEFAULT_CONTEXT_TOKENS` (D-025 default; no override) |
+| `extended` (32,768) | 288 GB enterprise (headroom) | 14B pin or sharded multi-GPU | nomic-embed (2048 ctx) | 32,768 | ~1.75 GiB | `StartOptions(context_tokens=GENERATION_PROFILE_CONTEXT_TOKENS)` |
+
+Measured on this dev box (3× RTX PRO 6000 96 GB, all boards occupied by
+the box's own GLM runtime; single-child mapping benchmark, table above):
+prefill 372-382 tok/s, generation ~39 tok/s, TTFT est ~28 s at the
+10,451-token worst case, child VmHWM ~10.7-11.5 GiB, e2e mapping
+155-199 s.
+
+Directive §6 metric coverage — measured vs gaps (honest):
+
+| Directive metric | Status |
+| --- | --- |
+| Peak system memory | MEASURED (child VmHWM via /proc; ~10.7/11.5 GiB) |
+| Prompt processing throughput | MEASURED (381.7 / 372.2 tok/s) |
+| Generation throughput | MEASURED (~38.8 / 39.0 tok/s) |
+| Time to first token | MEASURED AS LABELED ESTIMATE (prompt_ms + 1000/predicted_per_second; 27.4/28.1 s) |
+| Context utilization | MEASURED (10,451 tok of 15,872/32,256 budgets = 66%/32%) |
+| End-to-end mapping latency | MEASURED (165.6/155.3 s run wall; 198.2/188.9 s incl. fixture setup) |
+| Peak GPU memory (child-attributed) | GAP — sampler records board totals (~70-76 GB) already occupied by the box's GLM runtime; per-child attribution not isolated on this box |
+| Retrieval latency | GAP — not isolated from the e2e run (SQLite + in-process fusion; sub-second scale) |
+| Mapping throughput (artifacts/time) | GAP — derivable from e2e wall but not separately benchmarked |
+| Supported concurrency | BY-ARCHITECTURE, not measured — `--parallel 1` is pinned; concurrent analysis runs queue FIFO by design (S8_SPEC §2.1) |
+| Accuracy and failure rates | RIDES S8-11-07 — the scored evaluation executes only after the owner verifies the ground truth |
+
+Tier blockers (recorded, per directive "explicitly documented blockers"):
+
+- **32 GB tier NOT demonstrated**: this box has no such GPU (3× 96 GB,
+  all occupied by the GLM agent runtime — displacing it is an
+  owner-gated disruptive operation). The profile above is the
+  reproducible configuration; the harness measures wherever it runs.
+- **288 GB aggregate tier NOT demonstrated as a tier**: the three boards
+  are individually occupied; a tier demonstration would require
+  scheduling the mapping workload against the owner's GPUs (owner go
+  required) and per-child GPU attribution (see gap above).
+- Local-first / offline-capable architecture preserved: every profile
+  runs loopback-only with local weights; no network egress.
