@@ -16,7 +16,7 @@ State legend: **Done** (merged, evidence in repo) · **Pending** (next, detailed
 | A. Foundation | 0, 1 | Docs set approved; Tauri + FastAPI shape proven incl. packaged build | Sprint 0 **Done**; Sprint 1 built, S1-08 sign-off **Pending** |
 | B. Data & framework | 2, 3 | Persistent assessments; real NIST 800-53 Rev. 5 catalog browsable | Sprint 2 **Done**, Sprint 3 **In review** |
 | C. Evidence & AI substrate | 4, 5, 6, 7 | Safe ingestion with parser containment; local model runtime; classification | **Done** (Sprint 7 PR #24) |
-| D. Core analysis | 8, 9, 10 | Evidence→control mapping with provenance; human review workflow | Sprint 8 **Done** (PR #26); Sprint 9 **In progress** |
+| D. Core analysis | 8, 9, 10 | Evidence→control mapping with provenance; human review workflow | Sprint 8 **Done** (PR #26); Sprint 9 **Engineering done** (S9-08 owner-gated) |
 | E. Insight | 11, 12 | Knowledge graph; coverage signals and gap analysis | **Future** |
 | F. Assurance & release | 13, 14, 15, 16 | Security hardening; evaluation harness; reporting; V0.1 release | **Future** |
 
@@ -37,7 +37,7 @@ information lives.
 | 6.1 | Cross-platform validation + dev-infra hardening | 6 | Done (merged 2026-11-30, PR #21, §7 via protected PR path, PD-027) | Owner-issued scope; `BATCH_JOBS.md` S6.1-*, `docs/CI.md`, branch protection Config A |
 | 7 | Artifact classification | 4, 5 | Done (PR #24, merged 2026-12-01) | `AI_PIPELINE.md` §4, AI-2 resolved (PD-028) |
 | 8 | Evidence-to-control mapping | 3, 4, 5, 7 | Done (PR #26, merged 2026-12-08; baseline DEV_MODELS §11) | `AI_PIPELINE.md`, D-012..D-014, D-019..D-025 |
-| 9 | Policy-to-control mapping | 8 | In progress (2026-12-08) | `S9_SPEC.md`, D-004, OQ C-1, C-5 |
+| 9 | Policy-to-control mapping | 8 | Engineering done 2026-12-08; scored policy eval owner-gated (G1/G2) | `S9_SPEC.md`, D-004, OQ C-1, C-5 |
 | 10 | Analyst review system | 8 | Future | `USER_FLOWS.md` §8, D-005, D-024, OQ U-3, U-4 |
 | 11 | Compliance knowledge graph | 10 | Future | `ARCHITECTURE.md` §10, D-002, OQ U-5 |
 | 12 | Gap analysis | 3, 10 | Future | `COMPLIANCE_MODEL.md`, D-006, D-019, D-021, OQ P-1, C-2 |

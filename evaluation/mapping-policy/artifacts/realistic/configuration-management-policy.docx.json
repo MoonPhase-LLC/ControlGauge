@@ -1,0 +1,16 @@
+{
+  "description": "S9-03 checked-in source for configuration-management-policy.docx (no binary in git): the loader builds the DOCX deterministically from these paragraphs with the stdlib zipfile and parses it with the REAL parse_docx. heading_level maps to the DOCX Heading style; null is a body paragraph.",
+  "paragraphs": [
+    {"text": "Example Org Configuration Management Policy", "heading_level": 1},
+    {"text": "This policy establishes how Example Org manages the configuration of its systems across their lifetime, from the first build to retirement.", "heading_level": null},
+    {"text": "Baseline Configuration", "heading_level": 2},
+    {"text": "Every Example Org system is built from an approved baseline configuration that is documented before deployment.", "heading_level": null},
+    {"text": "The baseline is recorded in the configuration register and updated only through the change process in this document.", "heading_level": null},
+    {"text": "Least Functionality", "heading_level": 2},
+    {"text": "Systems run only the services required for their assigned function, and unapproved software is not installed.", "heading_level": null},
+    {"text": "Software use that falls outside the approved set is removed, and violations are logged by the platform team.", "heading_level": null},
+    {"text": "Change Control", "heading_level": 2},
+    {"text": "Changes to production systems follow the change process and are approved by the system owner before implementation.", "heading_level": null},
+    {"text": "All approved changes are recorded in the change register together with their approval records.", "heading_level": null}
+  ]
+}

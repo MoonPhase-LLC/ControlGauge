@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { CLASSIFICATION_LABELS } from "@/components/evidence/evidenceText";
 import type { Artifact, DecisionStatus, MappingCandidateOut, RelationshipType } from "@/service/types";
-import { CandidateDetail } from "./CandidateDetail";
+import { CandidateDetail, ClassificationBadge } from "./CandidateDetail";
 import {
   ANALYSIS_STATUS_LABELS,
   CAPTION_AUTHORITY,
@@ -10,8 +11,10 @@ import {
   DECISION_STATUS_LABELS,
   RELATIONSHIP_LABELS,
   TONE_CLASSES,
+  UNCLASSIFIED_FILTER_VALUE,
   confidenceText,
   decisionTone,
+  evidenceTypeLabel,
   relationshipTone,
   runIdPrefix,
 } from "./mappingText";
@@ -46,15 +49,51 @@ export function CandidateSection({
 }) {
   const [artifactFilter, setArtifactFilter] = useState("");
   const [decisionFilter, setDecisionFilter] = useState("");
+  const [evidenceTypeFilter, setEvidenceTypeFilter] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
 
-  const sorted = useMemo(() => sortCandidates(candidates), [candidates]);
-  const filtered = sorted.filter(
-    (c) =>
-      (artifactFilter === "" || c.artifact_id === artifactFilter) &&
-      (decisionFilter === "" ||
-        (c.current_decision?.status ?? "needs_review") === (decisionFilter as DecisionStatus)),
+  /** Candidate id -> source artifact's stored classification (S9-07). */
+  const classificationById = useMemo(
+    () => new Map(artifacts.map((artifact) => [artifact.id, artifact.classification])),
+    [artifacts],
   );
+
+  const sorted = useMemo(() => sortCandidates(candidates), [candidates]);
+  const filtered = sorted.filter((c) => {
+    if (artifactFilter !== "" && c.artifact_id !== artifactFilter) return false;
+    if (
+      decisionFilter !== "" &&
+      (c.current_decision?.status ?? "needs_review") !== (decisionFilter as DecisionStatus)
+    )
+      return false;
+    if (evidenceTypeFilter !== "") {
+      const classification = classificationById.get(c.artifact_id) ?? null;
+      if (evidenceTypeFilter === UNCLASSIFIED_FILTER_VALUE) return classification === null;
+      return classification === evidenceTypeFilter;
+    }
+    return true;
+  });
+
+  /** The evidence types actually present among the listed candidates'
+   * artifacts, in taxonomy order, with "Unclassified" last (S9-07). */
+  const evidenceTypeOptions = useMemo(() => {
+    const present = new Set<string>();
+    for (const candidate of candidates) {
+      const classification = classificationById.get(candidate.artifact_id) ?? null;
+      present.add(classification ?? UNCLASSIFIED_FILTER_VALUE);
+    }
+    const ordered = Object.keys(CLASSIFICATION_LABELS).filter((value) => present.has(value));
+    if (present.has(UNCLASSIFIED_FILTER_VALUE)) ordered.push(UNCLASSIFIED_FILTER_VALUE);
+    return ordered;
+  }, [candidates, classificationById]);
+
+  /** The empty-state subject: the active evidence type's display name. */
+  const evidenceTypeEmptyLabel =
+    evidenceTypeFilter === ""
+      ? null
+      : evidenceTypeLabel(
+          evidenceTypeFilter === UNCLASSIFIED_FILTER_VALUE ? null : evidenceTypeFilter,
+        );
 
   return (
     <section aria-labelledby="mapping-candidates" className="flex flex-col gap-3">
@@ -92,6 +131,18 @@ export function CandidateSection({
               ),
             )}
           </NativeSelect>
+          <NativeSelect
+            aria-label="Filter by evidence type"
+            value={evidenceTypeFilter}
+            onChange={(e) => setEvidenceTypeFilter(e.target.value)}
+          >
+            <NativeSelectOption value="">All</NativeSelectOption>
+            {evidenceTypeOptions.map((value) => (
+              <NativeSelectOption key={value} value={value}>
+                {evidenceTypeLabel(value === UNCLASSIFIED_FILTER_VALUE ? null : value)}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
         </div>
       ) : null}
 
@@ -100,7 +151,11 @@ export function CandidateSection({
           No mappings have been suggested yet. Run an analysis above, then review what it finds.
         </p>
       ) : filtered.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No mappings match the current filters.</p>
+        <p className="text-sm text-muted-foreground">
+          {evidenceTypeEmptyLabel !== null
+            ? `No candidates from ${evidenceTypeEmptyLabel} evidence.`
+            : "No mappings match the current filters."}
+        </p>
       ) : (
         <ul className="flex flex-col divide-y rounded-lg border">
           {filtered.map((candidate) => (
@@ -122,6 +177,9 @@ export function CandidateSection({
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  <ClassificationBadge
+                    classification={classificationById.get(candidate.artifact_id) ?? null}
+                  />
                   <RelationshipBadge relationship={candidate.relationship_type} />
                   <DecisionBadge decision={candidate.current_decision} />
                   <Button
@@ -136,7 +194,11 @@ export function CandidateSection({
                 </div>
               </div>
               {openId === candidate.id ? (
-                <CandidateDetail candidate={candidate} onChanged={onChanged} />
+                <CandidateDetail
+                  candidate={candidate}
+                  onChanged={onChanged}
+                  classification={classificationById.get(candidate.artifact_id) ?? null}
+                />
               ) : null}
             </li>
           ))}

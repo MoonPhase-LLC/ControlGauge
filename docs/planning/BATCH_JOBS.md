@@ -2920,7 +2920,19 @@ labelling rule); CURRENT_STATUS / MASTER_PLAN post-merge reconciliation. Docs on
   test (no new binary fixtures), 1.1.0 manifest unchanged.
 - **Non-goals:** no change to production parsers (that is S9-06, conditional).
 
-### S9-03 — Policy DRAFT dataset `evaluation/mapping-policy/` — Ready after S9-02
+### S9-03 — Policy DRAFT dataset `evaluation/mapping-policy/` — Done on branch (DRAFT; owner gates G1/G2 open)
+- **Result (2026-12-08):** Jerry drafted 7 artifacts (5 TXT policies, 1 adversarial, 1 DOCX built in memory from a
+  checked-in JSON source — no binary in git), `0.1.0-draft`, `sectioning: production`, anchor-only ground truth:
+  33 mappings / 3 absences / 4 unadjudicated, every row with a rationale, 29 tagged `semantics: PD-033`.
+- **Director audit (S9-03b/c):** A1 an artificial 14-char boundary-straddling anchor on AC-1 → re-anchored on a
+  real statement + dataset-wide word-boundary/≥3-word anchor test; A2 IR-4/IR-6 PARTIALLY_SUPPORTS on a DRAFT
+  policy → REFERENCES (draft prose is intent, not capability evidence) + IR-1 `unadjudicated` (OQ C-5);
+  A3 IA-5(6) weak fit → `unadjudicated`, which required ruling S9-03c (Jerry correctly stopped): unadjudicated
+  vs mapped collides only for identical targets or base-vs-own-enhancement; sibling enhancements coexist.
+- **Finding for S9-05/06:** under production sectioning a 73–109-line policy cuts into only 1–2 ≈4 kB sections,
+  so distinct policy statements share one section (statement-level labels collapse to section granularity).
+- **Evidence:** director re-ran policy/mapping dataset, anchors, semantics, evaluation, benchmarks →
+  **156 passed, 4 skipped** (env-gated); mypy strict 198 files + ruff + format clean; frozen manifest unchanged.
 - **Objective:** first policy-specific evaluation fixtures (F2), DRAFT (`verified:false`).
 - **Allowed files:** new `evaluation/mapping-policy/**`, a loader hook in
   `service/tests/mapping_fixtures.py` to point at a dataset root, structural tests in
@@ -2939,7 +2951,20 @@ labelling rule); CURRENT_STATUS / MASTER_PLAN post-merge reconciliation. Docs on
   beyond control identifiers; every target id must exist in the pinned catalog (test).
 - **Then:** director blind audit (S8-11 protocol) → owner gate G1/G2.
 
-### S9-04 — OSCAL parameter rendering in framework text (PD-032) — Ready (file-disjoint from S9-01..03)
+### S9-04 — OSCAL parameter rendering in framework text (PD-032) — Done on branch
+- **Result (2026-12-08, Jerry; director-reviewed production diff):** `_ParamRenderer` in `framework_text.py` renders
+  insert markers from `ControlParameter.label`/`choices` only (never values or guidelines — swept over 1,311
+  guidelines), single-choice form marked PROVISIONAL in code, depth bound 4, unresolved markers verbatim + counted.
+  Catalog-wide: 1,196 targets, 0 raw markers left, 0 unresolved, 0 depth-exceeded. AC-2(3) now reads "Disable
+  accounts within [Assignment: organization-defined time period] when the accounts: …". Model and embedding
+  index see the same rendered text. `PROMPT_TEMPLATE_VERSION` 2→3, `EMBEDDING_PREPROCESSING_VERSION` 2→3 (D-023
+  rebuild path via config digest). Golden digest pins recomputed — director confirmed version "2" reproduces the
+  old digest `2d22029e…` and "3" the new `a52937c8…` (the bump is the only input change). Capacity test green
+  unchanged. Consequence: the Sprint-8 baseline (prompt v2) is not reproducible on this code — it stays
+  attributable through its recorded identity.
+- **Evidence:** Jerry full offline suite 1728 passed / 49 skipped; director re-ran rendering + capacity +
+  embedindex + prompt + framework-text + evaluation + policy dataset → **131 passed, 2 skipped**; mypy strict
+  201 files, ruff, format clean.
 - **Objective:** replace raw `{{ insert: param, <id> }}` markers in prompt/embedding framework
   text with the official presentation built from stored parameter fields (F4).
 - **Allowed files:** `service/src/controlgauge_service/analysis/framework_text.py`,
@@ -2968,25 +2993,59 @@ labelling rule); CURRENT_STATUS / MASTER_PLAN post-merge reconciliation. Docs on
   depth bound); catalog-wide test over the pinned release: zero raw markers remain except
   counted unresolved ones; capacity test (`test_mapping_prompt_capacity.py`) still green.
 
-### S9-05 — Policy sectioning characterisation — after S9-02 + S9-03
+### S9-05 — Policy sectioning characterisation — Done on branch
+- **Result (2026-12-08, Jerry, deterministic, no model):** `test_policy_sectioning_characterisation.py` asserts
+  invariants only (non-empty sections, every heading covered once, ≤ SECTION_TARGET_CHARS) and prints the
+  measurement. Production view: 13 policy sections, **7 (53.8 %) span ≥3 top-level headings**, 0 split anchors,
+  3.08 distinct expected targets per section (IR draft: 1 section spanning all 9 headings). Fixed 15-line view
+  (comparison only): 34 sections, 2.9 %, 0.97 targets/section.
+- **Director decision:** threshold met (53.8 % ≥ 25 %) → **S9-06 proceeds**.
 Deterministic, no model: for each policy fixture under `"production"` sectioning report sections,
 statements per section, top-level headings per section, split anchors. Threshold (S9_SPEC §5):
 ≥1 split anchor OR ≥25 % of policy sections spanning ≥3 top-level headings → S9-06 proceeds.
 Printed, recorded in this entry; not a quality metric.
 
-### S9-06 — Conditional: heading-aware TXT sectioning — after S9-05 (only if threshold met)
+### S9-06 — Heading-aware TXT sectioning — Done on branch (threshold met in S9-05)
+- **Result (2026-12-08, Jerry; director-reviewed production diff):** `parse_txt` dispatches to heading-aware mode only
+  with ≥3 top-level heading lines (`^\s*\d{1,3}\.\s+\S.{0,118}$` or markdown `#`/`##`; sub-headings and ALL-CAPS
+  never boundaries); otherwise the pre-S9-06 paragraph mode runs, moved verbatim (byte-identical, tested on the
+  Sprint 4 fixtures + a log sample). Heading blocks merge forward while ≤600 chars; >4,000-char blocks split via
+  the unchanged `split_text`; every chunk goes through the same `_Budget` (5,000-heading adversarial test →
+  `partial/text_limit` as before). Regexes linear; DOCX/CSV/PDF and containment untouched.
+  `PARSER_VERSION` cg-parsers/2, `CHUNKER_VERSION` sprint9-heading-aware-v1 (3 current-value test pins updated;
+  historical-data pins left). Existing artifacts keep recorded versions (no migration/re-parse). Classification
+  evaluation seeds its own sections (unaffected); frozen mapping dataset uses fixed_lines_15 (unaffected).
+- **Effect on the policy DRAFT:** 13 → 46 sections; sections spanning ≥3 top-level headings 53.8 % → 0 %;
+  distinct expected targets per section 3.08 → 0.87; 0 split anchors.
+- **Evidence:** `scripts/validate` (fast) EXIT 0 on the Linux dev box with the change: pytest **1713 passed,
+  49 skipped**; mypy strict (linux + simulated win32), ruff, Vitest green. Native Windows = PR CI.
 Prefer a boundary at a heading-shaped line (numbered `N.`/`N.N`, ALL-CAPS line, markdown `#`)
 before the 4,000-char cap, without exceeding existing limits; Sprint 4 parser-containment tests
 must stay green; versioned (section boundaries change evidence locators for new uploads only).
 
-### S9-07 — Review UI: artifact classification on mapping candidates + filter — Ready (file-disjoint)
+### S9-07 — Review UI: artifact classification on mapping candidates + filter — Done on branch
+- **Result (2026-12-08, Jerry; director-reviewed):** candidate rows and the review-detail header show a factual
+  classification badge reusing the evidence UI's `classificationDisplay`/`classificationTone` (null or unknown →
+  "Unclassified", never a raw value); an "Evidence type" filter (accessible name "Filter by evidence type",
+  native select) lists "All" + only the types present among the listed candidates' artifacts (+ "Unclassified"),
+  client-side, combined with the artifact/decision filters; filtered-empty state "No candidates from <Type>
+  evidence.". No copy about what a policy proves (OQ C-5). No API/Rust/Python/types change (the panel already
+  had `Artifact.classification`); ordering, decisions, polling and coverage untouched.
+- **Evidence:** 5 additive Vitest tests (existing unchanged) → 120 passed; lint, typecheck, build green;
+  `scripts/validate` fast EXIT 0 on the full Sprint 9 tree (pytest 1728 passed / 49 skipped, Vitest 120/120).
 Factual label (the artifact's current classification) on candidate rows/detail and a filter;
 no product-authored claim about what a policy proves. Vitest; Playwright smoke if the shell
 supports it. Shape-sync rule (S8-07) if any route field is added.
 
 ### S9-08 — Scored policy evaluation (director) — Blocked on G1/G2 (owner)
-### S9-09 — Close-out (director) — after all
+- **Status at close-out (2026-12-08):** still blocked — the DRAFT ships `verified:false` and the runner refuses
+  it (`dataset_not_verified`) until the owner decides C-5 (G1) and verifies the dataset (G2). Not run for
+  scores, not run diagnostically. Carried forward as an owner-gated item; it does not block Sprint 10.
+### S9-09 — Close-out (director) — Done on branch (merge via PR)
 Policy-specific deficiencies; OQ C-1 recommendation with evidence; Sprint 9 report; PR; merge.
+- **Result:** report = `S9_SPEC.md` §8 (what landed, deficiencies D1–D6, exit-criterion status, owner gates);
+  OQ C-1 recommendation recorded in `OPEN_QUESTIONS.md` (keep D-004's deferral; owner decides).
+- **PR:** #28 opened 2026-12-08; merge pending CI Gate (session paused by the owner before CI finished).
 
 ## Later sprints (milestone level only)
 

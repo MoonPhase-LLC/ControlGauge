@@ -1,4 +1,5 @@
 import type { AnalysisStatus, DecisionStatus, RelationshipType, SectionOutcome } from "@/service/types";
+import { classificationDisplay } from "@/components/evidence/evidenceText";
 
 // Plain-language wording for the mapping-review UI (S8_SPEC §9), mirroring
 // `evidenceText.ts`. Every code below is a fixed service category — sanitized
@@ -248,4 +249,22 @@ export function providerKind(provider: string | null): string | null {
 export function confidenceText(confidence: number | null): string | null {
   if (confidence === null) return null;
   return `confidence ${confidence} (model-reported)`;
+}
+
+// --- S9-07: factual evidence-type labels on mapping candidates -----------------
+
+/** The filter/badge sentinel for an artifact with no stored
+ * classification. Not a member of the classification vocabulary (DB
+ * CHECK), so it can never collide with a real value. */
+export const UNCLASSIFIED_FILTER_VALUE = "unclassified";
+
+/**
+ * The factual evidence-type label for an artifact's stored classification:
+ * the evidence UI's display name (`evidenceText.classificationDisplay`),
+ * or "Unclassified" when the artifact carries none. Factual only — it says
+ * what the document was classified AS, never what that type proves (OQ C-5
+ * stays with the owner).
+ */
+export function evidenceTypeLabel(classification: string | null | undefined): string {
+  return classificationDisplay(classification ?? null) ?? "Unclassified";
 }

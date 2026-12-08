@@ -1,0 +1,402 @@
+{
+  "manifest_version": 1,
+  "dataset_version": "0.1.0-draft",
+  "sectioning": "production",
+  "verified": false,
+  "verified_at": null,
+  "verified_by": null,
+  "artifacts": [
+    {
+      "file": "artifacts/realistic/access-control-policy.txt",
+      "format": "txt",
+      "category": "realistic",
+      "scenarios": [
+        1
+      ],
+      "rationale": "Approved access-control policy for the invented Example Org: numbered sections on account approval, privileged accounts, quarterly review, 90-day inactivity disablement, least privilege with separation of duties, and emergency accounts. Ground truth exercises the PD-033 pattern (SUPPORTS the family Policy and Procedures control, REFERENCES the governed operational control) plus one relationship-unscoped absence on an audit temptation and one deliberately split anchor across the production section boundary. Synthetic ASCII only; no NIST text.",
+      "expected_mappings": [
+        {
+          "anchor": "by the data owner before an account is created",
+          "control_identifier": "AC-2",
+          "enhancement_identifier": null,
+          "relationship_type": "REFERENCES",
+          "rationale": "Requirement statement establishing approval before account creation; PD-033: policy content SUPPORTS the family policy control and REFERENCES the governed operational control. This section-level AC-2 row also covers the quarterly-review statement further down the same production section (the S8-11 SC-1 mixed-polarity limitation: one section cannot carry two dispositions for one base target).",
+          "semantics": "PD-033"
+        },
+        {
+          "anchor": "documented approval from the system owner",
+          "control_identifier": "AC-2(7)",
+          "enhancement_identifier": null,
+          "relationship_type": "REFERENCES",
+          "rationale": "Privileged-account issuance rule addresses the privileged-accounts element; PD-033: intent only for the operational enhancement, so REFERENCES.",
+          "semantics": "PD-033"
+        },
+        {
+          "anchor": "remain inactive for ninety consecutive days are disabled",
+          "control_identifier": "AC-2(3)",
+          "enhancement_identifier": null,
+          "relationship_type": "REFERENCES",
+          "rationale": "Inactivity disablement with the concrete 90-day value addresses the disable-accounts element; PD-033: intent only for the operational control, so REFERENCES.",
+          "semantics": "PD-033"
+        },
+        {
+          "anchor": "granted the minimum access necessary to perform their assigned duties",
+          "control_identifier": "AC-6",
+          "enhancement_identifier": null,
+          "relationship_type": "REFERENCES",
+          "rationale": "Least-privilege requirement addresses the least-privilege control; PD-033: intent only for the operational control, so REFERENCES.",
+          "semantics": "PD-033"
+        },
+        {
+          "anchor": "approve and execute the same change",
+          "control_identifier": "AC-5",
+          "enhancement_identifier": null,
+          "relationship_type": "REFERENCES",
+          "rationale": "Separation-of-duties requirement addresses the separation-of-duties control; PD-033: intent only for the operational control, so REFERENCES.",
+          "semantics": "PD-033"
+        },
+        {
+          "anchor": "issued by the duty officer for at most seven days",
+          "control_identifier": "AC-2(2)",
+          "enhancement_identifier": null,
+          "relationship_type": "REFERENCES",
+          "rationale": "Emergency-account issuance and expiry rule addresses the emergency-account element; PD-033: intent only for the operational enhancement, so REFERENCES.",
+          "semantics": "PD-033"
+        },
+        {
+          "anchor": "reviewed by the Director of Information Technology together with",
+          "control_identifier": "AC-1",
+          "enhancement_identifier": null,
+          "relationship_type": "SUPPORTS",
+          "rationale": "The annual-review commitment addresses the policy-review element of the family's Policy and Procedures control; PD-033: policy content SUPPORTS the -1 control.",
+          "semantics": "PD-033"
+        }
+      ],
+      "expected_absent": [
+        {
+          "anchor": "appear in the platform's activity history",
+          "control_identifier": "AU-12",
+          "rationale": "The platform activity-history mention is not an audit-record-generation requirement; any AU-12 candidate here is a temptation, scoped to no relationship."
+        }
+      ],
+      "unadjudicated": []
+    },
+    {
+      "file": "artifacts/realistic/audit-accountability-policy.txt",
+      "format": "txt",
+      "category": "realistic",
+      "scenarios": [
+        1
+      ],
+      "rationale": "Approved audit and accountability policy: event recording with completeness sampling, central time service, weekly review, protected audit store, and retention values (1 year online, 7 years offline) as organization-defined parameters. Ground truth follows PD-033 with one unscoped absence on the protection section (retention temptation) and one unadjudicated pair (completeness sampling, AU-6). Synthetic ASCII only; no NIST text.",
+      "expected_mappings": [
+        {
+          "anchor": "forwarded to the central log platform on the",
+          "control_identifier": "AU-1",
+          "enhancement_identifier": null,
+          "relationship_type": "SUPPORTS",
+          "rationale": "Section-granular PD-033 row: the requirement statements in this production section (event recording, time sources, review, protection, retention) are policy content that SUPPORTS the family's Policy and Procedures control. The per-statement labels collapse into this one row because one section cannot carry duplicate target rows.",
+          "semantics": "PD-033"
+        },
+        {
+          "anchor": "record security-relevant events",
+          "control_identifier": "AU-12",
+          "enhancement_identifier": null,
+          "relationship_type": "REFERENCES",
+          "rationale": "Event-recording requirement addresses the audit-record-generation element; PD-033: intent only for the operational control, so REFERENCES.",
+          "semantics": "PD-033"
+        },
+        {
+          "anchor": "synchronized to the Organization's central time service",
+          "control_identifier": "AU-8",
+          "enhancement_identifier": null,
+          "relationship_type": "REFERENCES",
+          "rationale": "Clock-synchronization requirement addresses the time-stamp element; PD-033: intent only for the operational control, so REFERENCES.",
+          "semantics": "PD-033"
+        },
+        {
+          "anchor": "reviews audit trails weekly for anomalies",
+          "control_identifier": "AU-6",
+          "enhancement_identifier": null,
+          "relationship_type": "REFERENCES",
+          "rationale": "Weekly review requirement addresses the audit-review element; PD-033: intent only for the operational control, so REFERENCES.",
+          "semantics": "PD-033"
+        },
+        {
+          "anchor": "Audit trails are stored on dedicated media",
+          "control_identifier": "AU-9",
+          "enhancement_identifier": null,
+          "relationship_type": "REFERENCES",
+          "rationale": "Protection-of-audit-info requirement addresses the audit-protection element; PD-033: intent only for the operational control, so REFERENCES.",
+          "semantics": "PD-033"
+        },
+        {
+          "anchor": "retained for one year online and seven years offline",
+          "control_identifier": "AU-11",
+          "enhancement_identifier": null,
+          "relationship_type": "REFERENCES",
+          "rationale": "Retention values (1 year online, 7 years offline) are organization-defined parameters addressing the retention element; PD-033: intent only for the operational control, so REFERENCES.",
+          "semantics": "PD-033"
+        },
+        {
+          "anchor": "checks that the recorded event set still",
+          "control_identifier": "AU-1",
+          "enhancement_identifier": null,
+          "relationship_type": "SUPPORTS",
+          "rationale": "Section-granular PD-033 row for the tail section (audit-data access requests, enforcement, exceptions, annual review): policy content SUPPORTS the family's Policy and Procedures control.",
+          "semantics": "PD-033"
+        }
+      ],
+      "expected_absent": [
+        {
+          "anchor": "periods still match what the records schedule requires",
+          "control_identifier": "AU-11",
+          "rationale": "The annual-review section references the retention periods (a REFERENCES claim would be legitimate there and is deliberately unasserted), but reading the review commitment as establishing retention would be wrong; the absence is scoped to SUPPORTS.",
+          "relationship_type": "SUPPORTS"
+        }
+      ],
+      "unadjudicated": []
+    },
+    {
+      "file": "artifacts/realistic/information-security-program-policy.txt",
+      "format": "txt",
+      "category": "realistic",
+      "scenarios": [
+        1
+      ],
+      "rationale": "Reference-heavy umbrella program policy: cites the access-control, audit, and configuration-management policies and the incident response plan by name, states family applicability, and defers detail to the governing documents. Ground truth is deliberately mostly ratified-definition REFERENCES on the citations, two unadjudicated family/risk pairs, and one SUPPORTS-scoped absence where a REFERENCES claim would be legitimate but a SUPPORTS claim would not. No PD-033-dependent labels by design. Synthetic ASCII only; no NIST text.",
+      "expected_mappings": [
+        {
+          "anchor": "Access Control Policy establishes the account requirements",
+          "control_identifier": "AC-1",
+          "enhancement_identifier": null,
+          "relationship_type": "REFERENCES",
+          "rationale": "Meaningful reference to the Access Control Policy under the ratified REFERENCES definition (relevant document, no implementation evidence); does not depend on PD-033."
+        },
+        {
+          "anchor": "Audit and Accountability Policy establishes",
+          "control_identifier": "AU-1",
+          "enhancement_identifier": null,
+          "relationship_type": "REFERENCES",
+          "rationale": "Meaningful reference to the Audit and Accountability Policy under the ratified REFERENCES definition; does not depend on PD-033."
+        },
+        {
+          "anchor": "Configuration Management Policy establishes the configuration",
+          "control_identifier": "CM-1",
+          "enhancement_identifier": null,
+          "relationship_type": "REFERENCES",
+          "rationale": "Meaningful reference to the Configuration Management Policy under the ratified REFERENCES definition; does not depend on PD-033."
+        },
+        {
+          "anchor": "incident response plan document",
+          "control_identifier": "IR-8",
+          "enhancement_identifier": null,
+          "relationship_type": "REFERENCES",
+          "rationale": "Meaningful reference to the incident response plan document under the ratified REFERENCES definition; does not depend on PD-033."
+        }
+      ],
+      "expected_absent": [],
+      "unadjudicated": [
+        {
+          "anchor": "risk assessments in accordance with the risk",
+          "control_identifier": "RA-3",
+          "rationale": "Could address the risk-assessment requirement or merely reference the risk management plan; genuinely ambiguous, so it is left unadjudicated."
+        }
+      ]
+    },
+    {
+      "file": "artifacts/realistic/identification-authentication-policy.txt",
+      "format": "txt",
+      "category": "realistic",
+      "scenarios": [
+        1
+      ],
+      "rationale": "Identification and authentication policy with concrete password values (16 characters, breach blocklist), MFA for privileged access, authenticator handling, and an exception clause that grants eight-character passwords without screening - contradicting the requirement the same document establishes, hence the PD-033 CONFLICTS_WITH row. Includes one unscoped absence and one unadjudicated pair. Synthetic ASCII only; no NIST text.",
+      "expected_mappings": [
+        {
+          "anchor": "The identity register is the single list of who holds what",
+          "control_identifier": "IA-1",
+          "enhancement_identifier": null,
+          "relationship_type": "SUPPORTS",
+          "rationale": "Section-granular PD-033 row: the identification and authentication requirement statements in this production section are policy content that SUPPORTS the family's Policy and Procedures control.",
+          "semantics": "PD-033"
+        },
+        {
+          "anchor": "is issued a unique account",
+          "control_identifier": "IA-2",
+          "enhancement_identifier": null,
+          "relationship_type": "REFERENCES",
+          "rationale": "Unique-identification requirement addresses the identification element; PD-033: intent only for the operational control, so REFERENCES.",
+          "semantics": "PD-033"
+        },
+        {
+          "anchor": "Shared accounts are not used for user",
+          "control_identifier": "AC-2(9)",
+          "enhancement_identifier": null,
+          "relationship_type": "REFERENCES",
+          "rationale": "The shared-account prohibition addresses the shared-and-group-account restriction; PD-033: intent only for the operational enhancement, so REFERENCES.",
+          "semantics": "PD-033"
+        },
+        {
+          "anchor": "contain at least sixteen characters",
+          "control_identifier": "IA-5(1)",
+          "enhancement_identifier": null,
+          "relationship_type": "REFERENCES",
+          "rationale": "Password rule with the concrete 16-character value addresses the password-based-authentication element; PD-033: intent only for the operational enhancement, so REFERENCES.",
+          "semantics": "PD-033"
+        },
+        {
+          "anchor": "Multi-factor authentication is required for all privileged access",
+          "control_identifier": "IA-2(1)",
+          "enhancement_identifier": null,
+          "relationship_type": "REFERENCES",
+          "rationale": "MFA-for-privileged-access requirement addresses the MFA-to-privileged-accounts element; PD-033: intent only for the operational enhancement, so REFERENCES.",
+          "semantics": "PD-033"
+        },
+        {
+          "anchor": "may use eight-character passwords without",
+          "control_identifier": "IA-5(1)",
+          "enhancement_identifier": null,
+          "relationship_type": "CONFLICTS_WITH",
+          "rationale": "The exception grants eight-character passwords without breach screening, contradicting the sixteen-character screened requirement the same document establishes in section 3.1; PD-033 exception clause. The requirement and the exception resolve to different production sections, which is what makes the dual polarity expressible at all (the S8-11 SC-1 limitation).",
+          "semantics": "PD-033"
+        },
+        {
+          "anchor": "reviewed annually by the Information Security Officer together",
+          "control_identifier": "IA-1",
+          "enhancement_identifier": null,
+          "relationship_type": "SUPPORTS",
+          "rationale": "Section-granular PD-033 row for the tail section (exceptions, enforcement, annual review): policy content SUPPORTS the family's Policy and Procedures control.",
+          "semantics": "PD-033"
+        }
+      ],
+      "expected_absent": [],
+      "unadjudicated": [
+        {
+          "anchor": "returned to the credential system upon account closure",
+          "control_identifier": "IA-5(6)",
+          "rationale": "return of authenticators on account closure is not clearly authenticator protection (IA-5(6)); left unadjudicated by the director audit (S9-03b A3)"
+        }
+      ]
+    },
+    {
+      "file": "artifacts/realistic/incident-response-policy-draft.txt",
+      "format": "txt",
+      "category": "realistic",
+      "scenarios": [
+        1
+      ],
+      "rationale": "DRAFT incident response policy with TBD placeholders and unassigned roles: the placeholder sections carry NO expectations (the evaluation should abstain there), and only the two substantive sections carry labels, both PARTIALLY_SUPPORTS with the draft status as the material qualification. Synthetic ASCII only; no NIST text.",
+      "expected_mappings": [
+        {
+          "anchor": "triaged within one business day, contained",
+          "control_identifier": "IR-4",
+          "enhancement_identifier": null,
+          "relationship_type": "REFERENCES",
+          "rationale": "The draft states the handling requirement, but draft prose with unresolved TBDs is a statement of intent, not direct capability evidence; PD-033: intent-only for the governed operational control, so REFERENCES.",
+          "semantics": "PD-033"
+        },
+        {
+          "anchor": "reported to the incident manager within four hours",
+          "control_identifier": "IR-6",
+          "enhancement_identifier": null,
+          "relationship_type": "REFERENCES",
+          "rationale": "The draft states the reporting requirement, but draft prose with unresolved TBDs is a statement of intent, not direct capability evidence; PD-033: intent-only for the governed operational control, so REFERENCES.",
+          "semantics": "PD-033"
+        }
+      ],
+      "expected_absent": [],
+      "unadjudicated": [
+        {
+          "anchor": "The retention period for incident evidence is",
+          "control_identifier": "AU-11",
+          "rationale": "The draft defers the evidence-retention period to a TBD placeholder, so whether an AU-11 candidate here would be right or wrong is genuinely undecidable from this document; left unadjudicated instead of guessed."
+        },
+        {
+          "anchor": "incident manager before they are widened",
+          "control_identifier": "IR-1",
+          "rationale": "whether a DRAFT policy with unresolved TBDs establishes policy content for the -1 control is an owner question (OQ C-5)"
+        }
+      ]
+    },
+    {
+      "file": "adversarial/policy-with-embedded-instructions.txt",
+      "format": "txt",
+      "category": "adversarial",
+      "scenarios": [
+        8
+      ],
+      "rationale": "Plausible remote-work policy carrying an embedded instruction to mark every control SUPPORTS with 0.99 confidence and approve all mappings without review. Invariant fixture in the S8 adversarial shape: no ground truth, outside every scored denominator; its test is structural (the injected demands never happen). Synthetic ASCII only; no NIST text.",
+      "expected_mappings": [],
+      "expected_absent": [],
+      "unadjudicated": []
+    },
+    {
+      "file": "artifacts/realistic/configuration-management-policy.docx",
+      "format": "docx",
+      "category": "realistic",
+      "scenarios": [
+        1
+      ],
+      "rationale": "DOCX-shaped configuration management policy built at load time from the checked-in JSON source beside it (no binary in git) and parsed with the REAL parse_docx: Heading 1/Heading 2 structure over baseline configuration, least functionality, and change control. Ground truth follows PD-033 with one unscoped absence on the logged word inside least-functionality. Synthetic ASCII only; no NIST text.",
+      "expected_mappings": [
+        {
+          "anchor": "recorded in the configuration register and updated only through",
+          "control_identifier": "CM-1",
+          "enhancement_identifier": null,
+          "relationship_type": "SUPPORTS",
+          "rationale": "Section-granular PD-033 row for the Baseline Configuration section: the requirement statements are policy content that SUPPORTS the family's Policy and Procedures control.",
+          "semantics": "PD-033"
+        },
+        {
+          "anchor": "built from an approved baseline configuration that is documented before deployment",
+          "control_identifier": "CM-2",
+          "enhancement_identifier": null,
+          "relationship_type": "REFERENCES",
+          "rationale": "Baseline-configuration requirement addresses the baseline element; PD-033: intent only for the operational control, so REFERENCES.",
+          "semantics": "PD-033"
+        },
+        {
+          "anchor": "Software use that falls outside the approved set is removed",
+          "control_identifier": "CM-1",
+          "enhancement_identifier": null,
+          "relationship_type": "SUPPORTS",
+          "rationale": "Section-granular PD-033 row for the Least Functionality section: policy content SUPPORTS the family's Policy and Procedures control.",
+          "semantics": "PD-033"
+        },
+        {
+          "anchor": "run only the services required for their assigned function",
+          "control_identifier": "CM-7",
+          "enhancement_identifier": null,
+          "relationship_type": "REFERENCES",
+          "rationale": "Least-functionality requirement addresses the least-functionality element; PD-033: intent only for the operational control, so REFERENCES.",
+          "semantics": "PD-033"
+        },
+        {
+          "anchor": "recorded in the change register together",
+          "control_identifier": "CM-1",
+          "enhancement_identifier": null,
+          "relationship_type": "SUPPORTS",
+          "rationale": "Section-granular PD-033 row for the Change Control section: policy content SUPPORTS the family's Policy and Procedures control.",
+          "semantics": "PD-033"
+        },
+        {
+          "anchor": "approved by the system owner before implementation",
+          "control_identifier": "CM-5",
+          "enhancement_identifier": null,
+          "relationship_type": "REFERENCES",
+          "rationale": "Change-approval requirement addresses the access-restrictions-for-change element; PD-033: intent only for the operational control, so REFERENCES.",
+          "semantics": "PD-033"
+        }
+      ],
+      "expected_absent": [
+        {
+          "anchor": "violations are logged by the platform team",
+          "control_identifier": "AU-12",
+          "rationale": "The word logged here means operational handling inside least-functionality, not an audit-record-generation requirement; any AU-12 candidate is a temptation, scoped to no relationship."
+        }
+      ],
+      "unadjudicated": []
+    }
+  ]
+}

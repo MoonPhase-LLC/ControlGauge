@@ -850,7 +850,7 @@ EMBEDDING_SUBJECT_KINDS: tuple[str, ...] = ("control", "enhancement", "section")
 #: Sprint 8 consumes `artifact_section` rows exactly as Sprint 4 created
 #: them (spec §2.6); re-sectioning is out of scope, so the run pins the
 #: Sprint 4 structural chunker as its chunking identity (D-013).
-CHUNKER_VERSION = "sprint4-structural-v1"
+CHUNKER_VERSION = "sprint9-heading-aware-v1"
 
 
 class AnalysisRun(Base):

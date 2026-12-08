@@ -3,6 +3,13 @@
 Append-only, newest first, one entry per pipeline event. Maintained by the scribe subagent.
 `CURRENT_STATUS.md` remains the single state tracker; this file is narrative history.
 
+## 2026-12-08 — Sprint 9 engineering closed; session paused — director (Claude) + Jerry
+
+- Jerry (opencode + local GLM, one Sprint 9 session) delivered S9-01..07; the director reviewed every diff and committed. Review caught a pre-existing S8-10 metric-pooling defect, so the Sprint-8 baseline was re-measured (PD-034). S9-06 changed a production parser behind an activation gate with byte-identical fallback; S9-04 moved prompt/embedding versions to v3.
+- Evidence: commits a6704d4, fb50469, f603e6b, 2b4eafe, 60bcf4b, ce91727, 7591857, 1e05918; checkpoint PR #27 merged (8a7300f, post-merge CI 48170786472 green); scripts/validate fast EXIT 0 (pytest 1728p/49sk, Vitest 120/120); close-out PR #28 opened.
+- Blockers/open questions: S9-08 owner-gated (G1 C-5/PD-033, G2 dataset verification); exit criterion not claimed; OQ C-1 recommendation awaits the owner.
+- Next: merge PR #28 on green CI Gate; Sprint 10 kickoff in a new Jerry session (CURRENT_STATUS "Next action").
+
 ## 2026-11-30 — Sprint 7 architect spec — coordinator
 
 - Architect produced the Sprint 7 spec (persisted as docs/planning/S7_SPEC.md @ 645ec1d): classification does NOT ride AnalysisRun (dedicated append-only artifact_classification table + the Sprint 4 artifact.classification columns); model-agnostic via the GenerationCapable protocol — the active generation provider is the classifier, no auto-start/download; unknown = SUCCEEDED outcome distinct from failure; LLM json_schema has NO numeric fields (eliminates the b12480 grammar-overflow class) with deterministic validator V1–V5 owning vocabulary + quote-grounding, retry-once, fail closed; migration 0007 folds the DATABASE.md §11 deferred items N2 (external_endpoint base_url UNIQUE index) + N4 (catalog_model_id GLOB CHECK); batches S7-01..S7-09 recorded in BATCH_JOBS.md (DB first, UI last; S7-09 = owner label-verification gate); evaluation dataset design = repo-root evaluation/classification/, 24 synthetic artifacts, strict manifest, env-gated runner.

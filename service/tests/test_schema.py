@@ -748,7 +748,7 @@ def test_analysis_vocabularies_are_the_closed_sets() -> None:
         "embedding_failed",
     )
     assert EMBEDDING_SUBJECT_KINDS == ("control", "enhancement", "section")
-    assert CHUNKER_VERSION == "sprint4-structural-v1"
+    assert CHUNKER_VERSION == "sprint9-heading-aware-v1"
 
 
 def _add_analysis_parents(db: Database) -> None:

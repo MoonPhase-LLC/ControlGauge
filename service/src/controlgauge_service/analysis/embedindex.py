@@ -90,7 +90,7 @@ __all__ = [
 #: context. Version 1 shipped the `max_input_chars` seam uncapped
 #: (both call sites passed None), which the S8-10 live integration
 #: battery caught failing against the real child.
-EMBEDDING_PREPROCESSING_VERSION = "2"
+EMBEDDING_PREPROCESSING_VERSION = "3"
 
 #: The §4.2 char-budget estimate: chars per token for the head-cap
 #: derivation. 4 is the repo's established estimate (`EVAL_CHARS_PER_TOKEN`,

@@ -16,9 +16,19 @@ Assembly rules pinned here (S8_SPEC §4.1, owner ruling Q9):
   `position`) — joined with `"\n"`. Enhancement text is assembled the
   same way from the enhancement's own parts. `title` and `identifier`
   always ride separately (they are fields of `TargetText`, never mixed
-  into the assembled text). Parameter-insertion markers stay verbatim in
-  the prose; `control_parameter` rows are never resolved into the text
-  (framework text is data; V0.1 invents no parameter values).
+  into the assembled text). OSCAL parameter-insertion markers
+  (`{{ insert: param, <id> }}`) are RENDERED from the stored official
+  `control_parameter` fields per PD-032 (S9-04): a label becomes
+  `[Assignment: organization-defined <label>]` (no doubled prefix when
+  the label already carries one), a select becomes
+  `[Selection (one or more): c1; c2]` / `[Selection: c1; c2]`
+  (single-choice form PROVISIONAL per PD-032), choices render
+  recursively with a depth bound, and a marker whose parameter row is
+  missing — or whose parameter has neither label nor choices — stays
+  verbatim and is counted. No parameter VALUES are ever invented:
+  guidelines text is never substituted (Q9's data rule stands; the
+  presentation of official fields is what changed). The snapshot's
+  `param_counters` exposes the unresolved / depth-exceeded counts.
 - `EMBEDDING_PREPROCESSING_VERSION` (embedindex) covers the §4.2 input
   rule on top of the assembled text: a control's embedding input is its
   assembled official text; an enhancement's embedding input prepends the
@@ -41,7 +51,8 @@ category — never assembled text.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -53,14 +64,17 @@ from controlgauge_service.db.models import (
     CatalogRelease,
     Control,
     ControlEnhancement,
+    ControlParameter,
     ControlPart,
 )
+from controlgauge_service.oscal import INSERT_PARAM
 
 from .lexical import tokenize
 
 __all__ = [
     "FrameworkTextError",
     "FrameworkTextSnapshot",
+    "ParamRenderCounters",
     "TargetText",
     "snapshot_framework_text",
 ]
@@ -134,6 +148,21 @@ class TargetText:
 
 
 @dataclass(frozen=True)
+class ParamRenderCounters:
+    """PD-032 rendering counters over one assembled snapshot (S9-04).
+
+    `unresolved_params`: markers whose parameter row is missing, or whose
+    parameter has neither `label` nor `choices` — left verbatim.
+    `depth_exceeded_params`: markers nested deeper than the render depth
+    bound — left verbatim. Both are expected to be 0 over the shipped
+    Rev5 catalog; the counters exist so that assertion is checkable, not
+    assumed."""
+
+    unresolved_params: int = 0
+    depth_exceeded_params: int = 0
+
+
+@dataclass(frozen=True)
 class FrameworkTextSnapshot:
     """The run's framework-text identity: the pinned release plus every
     target of it, assembled once. Immutable for the run."""
@@ -146,6 +175,9 @@ class FrameworkTextSnapshot:
     #: by its enhancements by `(position, id)`) — retrieval re-sorts by
     #: score, but the snapshot order itself is pinned and tested.
     targets: tuple[TargetText, ...]
+    #: PD-032 (S9-04) parameter-rendering counters over the whole
+    #: snapshot (unresolved + depth-exceeded markers left verbatim).
+    param_counters: ParamRenderCounters = ParamRenderCounters()
 
 
 def snapshot_framework_text(session: Session, catalog_release_id: str) -> FrameworkTextSnapshot:
@@ -173,6 +205,12 @@ def snapshot_framework_text(session: Session, catalog_release_id: str) -> Framew
     parts: Sequence[ControlPart] = session.scalars(
         select(ControlPart).where(ControlPart.catalog_release_id == catalog_release_id)
     ).all()
+    # PD-032 (S9-04): the release's official parameters, keyed by the
+    # identifier the prose markers reference (the source-side param id).
+    parameters: Sequence[ControlParameter] = session.scalars(
+        select(ControlParameter).where(ControlParameter.catalog_release_id == catalog_release_id)
+    ).all()
+    renderer = _ParamRenderer({param.source_id: param for param in parameters})
 
     parts_by_control: dict[str, list[ControlPart]] = {}
     parts_by_enhancement: dict[str, list[ControlPart]] = {}
@@ -193,7 +231,9 @@ def snapshot_framework_text(session: Session, catalog_release_id: str) -> Framew
 
     targets: list[TargetText] = []
     for control in controls:
-        control_text = _assemble_official_text(parts_by_control.get(control.id, []))
+        control_text = renderer.render(
+            _assemble_official_text(parts_by_control.get(control.id, []))
+        )
         targets.append(
             TargetText(
                 control_id=control.id,
@@ -210,7 +250,9 @@ def snapshot_framework_text(session: Session, catalog_release_id: str) -> Framew
         for enhancement in enhancements_by_control.get(control.id, []):
             # The grouping guarantees enhancement.control_id == control.id;
             # the parent control IS `control` (FK-RESTRICT backs this).
-            text = _assemble_official_text(parts_by_enhancement.get(enhancement.id, []))
+            text = renderer.render(
+                _assemble_official_text(parts_by_enhancement.get(enhancement.id, []))
+            )
             targets.append(
                 TargetText(
                     control_id=control.id,
@@ -230,6 +272,10 @@ def snapshot_framework_text(session: Session, catalog_release_id: str) -> Framew
         framework_id=release.framework_id,
         framework_version=release.version,
         targets=tuple(targets),
+        param_counters=ParamRenderCounters(
+            unresolved_params=renderer.unresolved,
+            depth_exceeded_params=renderer.depth_exceeded,
+        ),
     )
 
 
@@ -261,3 +307,79 @@ def _assemble_official_text(parts: Sequence[ControlPart]) -> str:
 
     walk(by_parent.get(None, []))
     return "\n".join(prose)
+
+
+#: S9-04 (PD-032): maximum nesting depth at which an insert marker is
+#: still rendered. The initial text is depth 0; each select's choices
+#: render one level deeper. A marker encountered at the bound stays
+#: verbatim and is counted (never silently dropped).
+_MAX_RENDER_DEPTH = 4
+
+#: The Assignment prefix. A stored label that already starts with it is
+#: rendered without the doubled prefix (the comparison is case-insensitive
+#: so a source-side capitalisation cannot produce
+#: "[Assignment: Organization-defined ...]").
+_ASSIGNMENT_PREFIX = "organization-defined"
+
+
+class _ParamRenderer:
+    """PD-032 (S9-04) rendering of OSCAL parameter-insertion markers from
+    the stored official `control_parameter` fields.
+
+    Rules (verified against the pinned Rev5 catalog: 2,945 markers in
+    1,527 distinct ids, all resolving; params are label-only or
+    select-only, never both):
+
+    - a parameter with `label` renders
+      ``[Assignment: organization-defined <label>]`` — without the doubled
+      prefix when the label already starts with ``organization-defined``;
+    - a parameter with `choices` renders
+      ``[Selection (one or more): c1; c2]`` when
+      ``select_how_many == "one-or-more"``, else ``[Selection: c1; c2]``
+      — the single-choice form is PROVISIONAL per PD-032 (not
+      verbatim-confirmed against an official NIST page);
+    - choices render exactly as stored (no re-capitalisation, no
+      trimming); a nested insert marker inside a choice renders
+      recursively up to `_MAX_RENDER_DEPTH`, deeper markers stay verbatim
+      and are counted;
+    - a marker whose parameter row is missing, or whose parameter has
+      neither `label` nor `choices`, stays verbatim and is counted;
+    - NEVER substituted: parameter values, `guidelines`, or anything not
+      in `label`/`choices`.
+    """
+
+    def __init__(self, params_by_source_id: Mapping[str, ControlParameter]) -> None:
+        self._params = params_by_source_id
+        self.unresolved = 0
+        self.depth_exceeded = 0
+
+    def render(self, text: str, *, depth: int = 0) -> str:
+        def replace(match: re.Match[str]) -> str:
+            if depth >= _MAX_RENDER_DEPTH:
+                self.depth_exceeded += 1
+                return match.group(0)
+            param = self._params.get(match.group(1))
+            if param is None:
+                self.unresolved += 1
+                return match.group(0)
+            if param.label:
+                if param.label.lower().startswith(_ASSIGNMENT_PREFIX):
+                    return f"[Assignment: {param.label}]"
+                return f"[Assignment: organization-defined {param.label}]"
+            if param.choices:
+                # PROVISIONAL per PD-032: the single-choice "[Selection:
+                # ...]" form could not be verbatim-confirmed against an
+                # official NIST page (the one-or-more form is verified).
+                head = (
+                    "[Selection (one or more): "
+                    if param.select_how_many == "one-or-more"
+                    else "[Selection: "
+                )
+                rendered = "; ".join(
+                    self.render(choice, depth=depth + 1) for choice in param.choices
+                )
+                return head + rendered + "]"
+            self.unresolved += 1
+            return match.group(0)
+
+        return INSERT_PARAM.sub(replace, text)

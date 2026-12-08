@@ -464,7 +464,7 @@ class TestGetRunRoute:
         assert body["embedding_model_provider"] is None
         assert body["embedding_dimensions"] is None
         assert body["framework_id"] == "fw-routes" and body["framework_version"] == "rev5"
-        assert body["chunker_version"] == "sprint4-structural-v1"
+        assert body["chunker_version"] == "sprint9-heading-aware-v1"
         assert body["retrieval_top_n"] == 8
         assert body["started_at"] is None and body["completed_at"] is None
         assert len(body["section_results"]) == 1

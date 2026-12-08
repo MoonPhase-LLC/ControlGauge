@@ -632,6 +632,91 @@ describe("candidate review list", () => {
     expect(identifiers()).toEqual(["AC-2"]);
   });
 
+  it("shows the evidence-type badge with the evidence UI's display name", async () => {
+    mockWorld({
+      artifacts: [artifact(1, { classification: "policy" })],
+      runs: { [ARTIFACT_1]: [run(RUN_A, "succeeded")] },
+      candidates: [candidate(1)],
+    });
+    render(<MappingsPanel assessmentId={ASSESSMENT} />);
+    const rows = await screen.findAllByTestId("candidate-row");
+    expect(within(rows[0]).getByTestId("candidate-classification")).toHaveTextContent("Policy");
+  });
+
+  it("shows Unclassified for an artifact with no stored classification", async () => {
+    mockWorld({
+      artifacts: [artifact(1, { classification: null })],
+      runs: { [ARTIFACT_1]: [run(RUN_A, "succeeded")] },
+      candidates: [candidate(1)],
+    });
+    render(<MappingsPanel assessmentId={ASSESSMENT} />);
+    const rows = await screen.findAllByTestId("candidate-row");
+    expect(within(rows[0]).getByTestId("candidate-classification")).toHaveTextContent(
+      "Unclassified",
+    );
+  });
+
+  it("repeats the evidence-type badge in the review detail header", async () => {
+    const user = userEvent.setup();
+    mockWorld({
+      artifacts: [artifact(1, { classification: "policy" })],
+      runs: { [ARTIFACT_1]: [run(RUN_A, "succeeded")] },
+      candidates: [candidate(1)],
+    });
+    render(<MappingsPanel assessmentId={ASSESSMENT} />);
+    await screen.findAllByTestId("candidate-row");
+    await user.click(screen.getByRole("button", { name: "Review" }));
+    expect(screen.getByTestId("candidate-detail-header")).toHaveTextContent("Policy");
+  });
+
+  it("filters candidates by evidence type and lists only present types", async () => {
+    const user = userEvent.setup();
+    const unclassified = artifact(3, { filename: "unclassified.txt", classification: null });
+    mockWorld({
+      artifacts: [
+        artifact(1, { classification: "policy" }),
+        artifact(2, { filename: "scan.csv", classification: "log" }),
+        unclassified,
+      ],
+      runs: { [ARTIFACT_1]: [run(RUN_A, "succeeded")] },
+      candidates: [
+        candidate(1, { control_identifier: "AC-2" }),
+        candidate(2, { control_identifier: "AC-6", artifact_id: ARTIFACT_2 }),
+        candidate(3, { control_identifier: "AC-8", artifact_id: unclassified.id }),
+      ],
+    });
+    render(<MappingsPanel assessmentId={ASSESSMENT} />);
+    const identifiers = () =>
+      screen
+        .getAllByTestId("candidate-row")
+        .map((row) => within(row).getByTestId("candidate-identifier").textContent);
+    await screen.findAllByTestId("candidate-row");
+
+    const typeSelect = screen.getByRole(
+      "combobox",
+      { name: "Filter by evidence type" },
+    ) as HTMLSelectElement;
+    const optionLabels = [...typeSelect.options].map((option) => option.textContent);
+    // Only the types present among the listed candidates' artifacts.
+    expect(optionLabels).toEqual(["All", "Policy", "Log", "Unclassified"]);
+
+    await user.selectOptions(typeSelect, "policy");
+    expect(identifiers()).toEqual(["AC-2"]);
+
+    await user.selectOptions(typeSelect, "unclassified");
+    expect(identifiers()).toEqual(["AC-8"]);
+
+    // Back to All restores the full list.
+    await user.selectOptions(typeSelect, "");
+    expect(identifiers()).toEqual(["AC-2", "AC-6", "AC-8"]);
+
+    // A filter combination that yields nothing says so plainly, naming
+    // the evidence type.
+    await user.selectOptions(screen.getByRole("combobox", { name: "Filter by artifact" }), ARTIFACT_1);
+    await user.selectOptions(typeSelect, "log");
+    expect(screen.getByText("No candidates from Log evidence.")).toBeInTheDocument();
+  });
+
   it("renders reasoning and cited sections as inert text", async () => {
     const user = userEvent.setup();
     const world = mockWorld(

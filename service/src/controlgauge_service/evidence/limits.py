@@ -34,6 +34,16 @@ MAX_EXTRACTED_CHARS = 10 * MIB
 #: Target size of one artifact section (chunk).
 SECTION_TARGET_CHARS = 4000
 MAX_SECTIONS = 5000
+# S9-06 heading-aware TXT sectioning: parse_txt only starts cutting
+# sections at top-level heading lines when the document carries at least
+# this many of them; below it, output is byte-identical to the
+# paragraph-mode behaviour so logs and exports never re-section.
+HEADING_AWARE_MIN_HEADINGS = 3
+# S9-06 heading-aware TXT sectioning: after cutting at top-level
+# headings, a section is merged into the following one while the merged
+# text stays at or below this size, so a lone title (or a short preamble)
+# does not become a micro-section.
+HEADING_MERGE_MAX_CHARS = 600
 
 # --- worker process (the sandbox's Job Object + service-side bounds) --------
 WORKER_LIMITS = SandboxLimits(

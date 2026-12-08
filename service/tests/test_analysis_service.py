@@ -446,7 +446,7 @@ def test_create_run_creates_the_queued_run_with_pending_section_rows(
     assert run.catalog_release_id == "rel-1"
     assert run.framework_version == "rev5"
     assert run.parser_version == "sprint4-structural-v1"
-    assert run.chunker_version == "sprint4-structural-v1"
+    assert run.chunker_version == "sprint9-heading-aware-v1"
     assert run.retrieval_top_n == 8
     assert run.retrieval_config_version == "1"
     assert run.prompt_template_version == PROMPT_TEMPLATE_VERSION

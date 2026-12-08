@@ -64,7 +64,7 @@ def _render(targets: list[SuppliedTarget], section_text: str = "evidence passage
 
 
 def test_budget_constants_are_pinned() -> None:
-    assert PROMPT_TEMPLATE_VERSION == "2"
+    assert PROMPT_TEMPLATE_VERSION == "3"
     assert EVAL_TARGET_CHAR_CAP == 2000
     assert EVAL_SECTION_CHAR_CAP == 4000
     assert EVAL_RESERVED_TOKENS == 1024
