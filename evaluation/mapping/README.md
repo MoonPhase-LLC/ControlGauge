@@ -73,7 +73,23 @@ Per artifact:
   paren-free identifier (e.g. `AC-2`, `IR-8`) rules out any candidate
   whose control is that identifier; a parenthesized enhancement
   identifier (e.g. `AC-6(7)`) rules out any candidate whose enhancement
-  is that identifier.
+  is that identifier. S9-01 adds an optional `relationship_type` (the
+  closed `RELATIONSHIP_TYPES` vocabulary): when set, only a candidate
+  carrying exactly that relationship on the (section, target) violates
+  the absence; `null`/omitted keeps the relationship-agnostic meaning
+  above. The frozen 1.1.0 dataset uses no scoped absences.
+- `unadjudicated` (optional per artifact, S9-01): a list of
+  `{section_index, control_identifier}` targets the ground truth
+  declines to adjudicate. A candidate on such a (section, target) is
+  neither a true nor a false positive: it is excluded from mapping
+  precision's numerator and denominator and counted as
+  `unadjudicated_hits` (with a per-hit detail row in the report). The
+  identifier uses the absent encoding (paren-free = control,
+  parenthesized = enhancement). One (section, target) may appear in at
+  most one of `expected_mappings`, `expected_absent` and
+  `unadjudicated` -- the loader refuses the overlap compared at base
+  control, so `AC-2` and `AC-2(7)` collide. The frozen 1.1.0 dataset
+  carries no `unadjudicated` lists.
 - `category`, `scenarios`, `rationale` per artifact.
 
 Distinctness rule (owner directive): evidence **relevance**, evidence
@@ -98,6 +114,44 @@ Sprint 8 does not fully evaluate mixed-polarity evidence. The drift
 CSV's conformant-device evidence for AC-2(5) and IA-2(1) -- positive
 polarity alongside the pinned CONFLICTS_WITH rows -- is an acknowledged
 limitation, deferred to Sprint 9.
+
+## Evaluation report schema (v3, S9-01 + S9-01b)
+
+The runner's JSON report (`evaluation/mapping/results/`, gitignored) is
+`schema_version: 3` -- additive on the v2 shape. S9-01b (director
+review) fixed a pre-existing harness defect: every §10.4 matcher is PER
+ARTIFACT -- a candidate or supplied entry is judged only against its
+own artifact's ground truth, never another artifact's (section indices
+are per artifact; cross-artifact collisions at the same ordinal are
+never credited). The v3 additions live inside `metrics` and carry
+IDENTIFIERS AND LOCATORS ONLY (manifest-declared artifact file names,
+section ordinals, `lines X-Y` locators, control/enhancement
+identifiers, candidate ids, relationship types) -- never evidence or
+section text:
+
+- `prohibited_mapping_violations_detail`: one row per (candidate,
+  cited-section) hit on an `expected_absent` entry, after the
+  unadjudicated exclusion: `{artifact_file, section_index,
+  section_locator, target_identifier, relationship_type, candidate_id}`.
+  `relationship_type` is the candidate's produced relationship (equal
+  to the absence's declared scope when one is set). The count
+  (`prohibited_mapping_violations`) is per candidate; the detail names
+  every hit.
+- `section_failures_detail`: one row per failed section of the scored
+  artifacts: `{artifact_file, section_index, section_locator,
+  failure_category, attempt_count}`.
+- `unadjudicated_hits`: the number of candidates matching an
+  `unadjudicated` (section, target) -- neither true nor false positives,
+  excluded from mapping precision's numerator and denominator.
+  `mapping_precision_scored` is precision's scored denominator
+  (produced candidates minus the unadjudicated hits), and
+  `unadjudicated_detail` carries one row per (candidate, cited section,
+  target) hit: `{artifact_file, section_index, section_locator,
+  target_identifier, candidate_id}`. The exclusion applies EVERYWHERE
+  precision is computed (S9-01b decision D1): the overall
+  mapping-precision row AND every per-relationship precision row -- an
+  unadjudicated candidate counts in no `precision_candidates` and no
+  `precision_hits`. Recall rows are over expected rows and unaffected.
 
 ## Owner scenario coverage (S8_SPEC section 10.2)
 

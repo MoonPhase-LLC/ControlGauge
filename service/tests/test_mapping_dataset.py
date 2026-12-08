@@ -175,6 +175,26 @@ def test_ground_truth_counts(manifest: MappingDatasetManifest) -> None:
     assert absent == EXPECTED_ABSENT_COUNT
 
 
+def test_frozen_manifest_carries_no_s9_semantics(
+    manifest: MappingDatasetManifest,
+) -> None:
+    """S9-01 additive guard: the frozen 1.1.0 dataset predates the new
+    evaluation semantics -- no unadjudicated lists, no relationship-
+    scoped absences. (The loader accepts them; this dataset does not
+    use them, so every S8 metric number is unchanged.)"""
+    for entry in manifest.artifacts:
+        assert entry.unadjudicated == (), entry.file
+        for absent in entry.expected_absent:
+            assert absent.relationship_type is None, entry.file
+
+
+def test_frozen_manifest_sha256_unchanged() -> None:
+    """The S9-01 hard rule, mechanically pinned: the manifest bytes are
+    frozen (the S8-11 verification gate signed exactly these bytes)."""
+    digest = hashlib.sha256((dataset_root() / MANIFEST_FILENAME).read_bytes()).hexdigest()
+    assert digest == "7121861ad76320af6cf96dc9af640f1bc4622b0de10e1d277dc62fa22abc0894"
+
+
 def test_relationship_type_distribution(manifest: MappingDatasetManifest) -> None:
     counts: dict[str, int] = {}
     for entry in manifest.artifacts:

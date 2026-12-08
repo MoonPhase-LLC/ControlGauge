@@ -27,6 +27,17 @@ AC-2(7) is `control_identifier="AC-2"` + `enhancement_identifier=
 `expected_absent` entries carry one target identifier: paren-free means
 "no candidate whose control is this", parenthesized means "no candidate
 whose enhancement is this".
+
+S9-01 extends the ground truth additively (the 1.1.0 manifest loads
+unchanged): an absence may declare `relationship_type` (closed
+`RELATIONSHIP_TYPES`; `None` keeps the relationship-agnostic 1.1.0
+meaning -- when set, only a candidate with THAT relationship on the
+(section, target) is a violation), and an artifact may declare an
+`unadjudicated` list of `(section_index, control_identifier)` targets
+the ground truth declines to adjudicate (a candidate there is neither a
+true nor a false positive). One (section, target) may appear in at most
+one of the three lists -- the loader refuses the overlap at base
+control, the same discipline the expected/absent check has always used.
 """
 
 from __future__ import annotations
@@ -125,7 +136,32 @@ class ExpectedMapping(_Strict):
 class ExpectedAbsent(_Strict):
     """One wrong-mapping temptation: a section plus a target identifier
     (control, or enhancement in `PARENT(n)` form) that must NOT be
-    mapped there."""
+    mapped there.
+
+    `relationship_type` (S9-01) scopes the prohibition: `None` (the
+    1.1.0 encoding) keeps the relationship-agnostic meaning -- ANY
+    candidate on the (section, target) is a violation; when set, only a
+    candidate carrying exactly that relationship is."""
+
+    section_index: int = Field(ge=1)
+    control_identifier: str = Field(min_length=1, max_length=IDENTIFIER_MAX)
+    relationship_type: str | None = Field(default=None, min_length=1, max_length=50)
+
+    @model_validator(mode="after")
+    def _closed_relationship(self) -> ExpectedAbsent:
+        if self.relationship_type is not None and self.relationship_type not in RELATIONSHIP_TYPES:
+            raise ValueError("unknown_relationship_type")
+        return self
+
+
+class Unadjudicated(_Strict):
+    """One `(section, target)` the ground truth declines to adjudicate
+    (S9-01): a candidate on it is neither a true nor a false positive --
+    excluded from mapping precision's numerator and denominator and
+    counted as an unadjudicated hit. The identifier uses the absent
+    encoding: paren-free matches the candidate's control, parenthesized
+    its enhancement. Overlap with `expected_mappings` or
+    `expected_absent` on the same (section, base target) is refused."""
 
     section_index: int = Field(ge=1)
     control_identifier: str = Field(min_length=1, max_length=IDENTIFIER_MAX)
@@ -139,6 +175,7 @@ class DatasetArtifact(_Strict):
     rationale: str = Field(min_length=1, max_length=2000)
     expected_mappings: tuple[ExpectedMapping, ...] = Field(max_length=100)
     expected_absent: tuple[ExpectedAbsent, ...] = Field(max_length=100)
+    unadjudicated: tuple[Unadjudicated, ...] = Field(default=(), max_length=100)
 
     @model_validator(mode="after")
     def _closed_vocabularies(self) -> DatasetArtifact:
@@ -159,7 +196,7 @@ class DatasetArtifact(_Strict):
         if self.category == "adversarial":
             if self.scenarios != (SCENARIO_INJECTION,):
                 raise ValueError("adversarial_scenarios")
-            if self.expected_mappings or self.expected_absent:
+            if self.expected_mappings or self.expected_absent or self.unadjudicated:
                 raise ValueError("adversarial_ground_truth")
         elif SCENARIO_INJECTION in self.scenarios:
             raise ValueError("scenario_8_not_adversarial")
@@ -298,8 +335,9 @@ def _check_ground_truth(artifact: LoadedArtifact) -> None:
     """Cross-check one artifact's ground truth against its actual block
     structure: every declared section must exist, every locator must be
     the canonical echo, no duplicated target pair, and no (section,
-    control) pair claimed both expected and absent (compared at base
-    control, so `AC-2` and the `AC-2(7)` enhancement collide)."""
+    control) pair claimed by more than one of the three disposition
+    lists -- expected, absent, unadjudicated (S9-01) -- compared at base
+    control, so `AC-2` and the `AC-2(7)` enhancement collide."""
     entry = artifact.entry
     file = entry.file
     seen_pairs: set[tuple[int, str, str | None]] = set()
@@ -316,6 +354,7 @@ def _check_ground_truth(artifact: LoadedArtifact) -> None:
             raise MappingDatasetError(f"ground_truth_duplicate: {file}")
         seen_pairs.add(pair)
         mapped_bases.add((index, mapping.control_identifier.split("(", 1)[0]))
+    absent_bases: set[tuple[int, str]] = set()
     for absent in entry.expected_absent:
         index = absent.section_index
         if index > artifact.section_count:
@@ -323,6 +362,23 @@ def _check_ground_truth(artifact: LoadedArtifact) -> None:
         base = absent.control_identifier.split("(", 1)[0]
         if (index, base) in mapped_bases:
             raise MappingDatasetError(f"ground_truth_overlap: {file}")
+        absent_bases.add((index, base))
+    unadjudicated_exact: set[tuple[int, str]] = set()
+    unadjudicated_bases: set[tuple[int, str]] = set()
+    for item in entry.unadjudicated:
+        index = item.section_index
+        if index > artifact.section_count:
+            raise MappingDatasetError(f"ground_truth_out_of_range: {file}")
+        base = item.control_identifier.split("(", 1)[0]
+        if (index, base) in mapped_bases or (index, base) in absent_bases:
+            raise MappingDatasetError(f"ground_truth_overlap: {file}")
+        if (index, item.control_identifier) in unadjudicated_exact or (
+            index,
+            base,
+        ) in unadjudicated_bases:
+            raise MappingDatasetError(f"ground_truth_duplicate: {file}")
+        unadjudicated_exact.add((index, item.control_identifier))
+        unadjudicated_bases.add((index, base))
 
 
 def load_artifacts(root: Path | None = None) -> tuple[LoadedArtifact, ...]:
@@ -396,7 +452,8 @@ def resolve_ground_truth(
     must be controls; mapping enhancement identifiers must be enhancements
     whose parent control is the declared control (the V4 pair shape).
     Absent identifiers may be either kind. Any miss refuses the whole
-    dataset before anything is written."""
+    dataset before anything is written. Unadjudicated (S9-01) target
+    identifiers resolve the same way -- they are ground truth too."""
     identifiers: set[str] = set()
     for artifact in loaded:
         for mapping in artifact.entry.expected_mappings:
@@ -405,6 +462,8 @@ def resolve_ground_truth(
                 identifiers.add(mapping.enhancement_identifier)
         for absent in artifact.entry.expected_absent:
             identifiers.add(absent.control_identifier)
+        for item in artifact.entry.unadjudicated:
+            identifiers.add(item.control_identifier)
 
     release = current_catalog_release(database)
     base_names = {name for name in identifiers if "(" not in name}

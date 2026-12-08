@@ -38,6 +38,26 @@ asserted); and the report is schema_version 2 -- a ``config_freeze``
 block assembled BEFORE the first run executes, plus a JSON writer to the
 gitignored ``evaluation/mapping/results/`` (written after the print).
 
+S9-01 extends the semantics additively (the frozen 1.1.0 manifest and
+every legacy metric number are unchanged): an expected absence may be
+scoped to one relationship type (``None`` keeps the relationship-
+agnostic 1.1.0 meaning); a per-artifact ``unadjudicated`` list marks
+(section, target) pairs the ground truth declines to adjudicate -- a
+matching candidate is neither a true nor a false positive, excluded
+from mapping precision's numerator and denominator and counted as
+``unadjudicated_hits``; and the report is schema_version 3, carrying
+additive per-violation / per-failure / unadjudicated detail rows
+(identifiers and locators only -- never evidence or section text).
+
+S9-01b (director review) fixes a pre-existing harness defect and lands
+the D1 ruling: the §10.4 matchers are PER ARTIFACT -- section indices
+are per artifact, so the previous pooled matching credited
+cross-artifact collisions (artifact B's section-2 candidate satisfying
+artifact A's section-2 expectation); each count is computed per
+artifact and the raw numerators/denominators summed. And an
+unadjudicated-matching candidate is in NO precision denominator --
+overall and per-relationship alike.
+
 Hard honesty rule (§10.4): every report of these numbers carries
 "Synthetic-only evaluation -- not demonstrated real-world accuracy."
 """
@@ -177,10 +197,13 @@ HARD_GATES: Mapping[str, int] = {
 }
 
 #: Where each metric gate's raw counts live in the metrics dict (hits
-#: key, denominator key) -- raw counts print beside every rate.
+#: key, denominator key) -- raw counts print beside every rate. S9-01:
+#: mapping precision's denominator is the SCORED candidate count
+#: (``mapping_precision_scored`` -- unadjudicated-matching candidates
+#: are in no precision denominator), not the raw produced count.
 _METRIC_RAW_KEYS: Mapping[str, tuple[str, str]] = {
     "retrieval_recall": ("retrieval_recall_hits", "retrieval_recall_expected"),
-    "mapping_precision": ("mapping_precision_matched", "produced_candidates"),
+    "mapping_precision": ("mapping_precision_matched", "mapping_precision_scored"),
     "mapping_recall": ("mapping_recall_matched", "mapping_recall_expected"),
     "relationship_accuracy": ("relationship_accuracy_hits", "relationship_accuracy_records"),
     "contradiction_recall": ("contradiction_recall_matched", "contradiction_recall_expected"),
@@ -242,12 +265,16 @@ class SectionRecord:
     it. ``attempt_count`` is the section's recorded number of generate()
     calls (additive, default 0 -- S8-11-03): mapping persists a
     per-section count, not per-attempt rows, so retry statistics are
-    section-granular (``RETRY_GRANULARITY_NOTE``)."""
+    section-granular (``RETRY_GRANULARITY_NOTE``). ``locator`` (S9-01,
+    default "" when the caller does not know it) is the section's
+    persisted locator echo -- report detail carries locators, never
+    section text."""
 
     section_index: int  # 1-based
     outcome: str
     failure_category: str | None
     attempt_count: int = 0
+    locator: str = ""
 
 
 @dataclass(frozen=True)
@@ -282,7 +309,21 @@ class ExpectedAbsent:
     """One wrong-mapping temptation (the loader's encoding): a
     paren-free identifier means "no candidate whose CONTROL is this"
     (any enhancement); a parenthesized identifier means "no candidate
-    whose ENHANCEMENT is this"."""
+    whose ENHANCEMENT is this". ``relationship_type`` (S9-01, default
+    None = the relationship-agnostic 1.1.0 meaning) scopes the
+    prohibition: when set, only a candidate carrying exactly that
+    relationship on the (section, target) is a violation."""
+
+    section_index: int
+    identifier: str
+    relationship_type: str | None = None
+
+
+@dataclass(frozen=True)
+class Unadjudicated:
+    """One (section, target) the ground truth declines to adjudicate
+    (S9-01, the loader's absent encoding): a matching candidate is
+    neither a true nor a false positive."""
 
     section_index: int
     identifier: str
@@ -290,10 +331,13 @@ class ExpectedAbsent:
 
 @dataclass(frozen=True)
 class GroundTruth:
-    """One artifact's expected/absent ground truth (identifier space)."""
+    """One artifact's expected/absent ground truth (identifier space).
+    ``unadjudicated`` (S9-01) defaults to empty -- every pre-S9 shape
+    and metric number is unchanged."""
 
     expected: tuple[ExpectedMapping, ...]
     absent: tuple[ExpectedAbsent, ...]
+    unadjudicated: tuple[Unadjudicated, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -395,21 +439,28 @@ def mapping_precision_counts(
     candidates: Sequence[ProducedCandidate], ground_truth: GroundTruth
 ) -> tuple[int, int]:
     """§10.4 mapping precision: produced candidates matching an expected
-    (target, relationship) on SOME cited section / produced candidates."""
+    (target, relationship) on SOME cited section / produced candidates.
+    S9-01: a candidate matching an ``unadjudicated`` (section, target) on
+    any cited section is neither a true nor a false positive -- excluded
+    from BOTH the numerator and the denominator (the returned total is
+    the scored count; ``unadjudicated_hit_count`` reports how many were
+    excluded). With no unadjudicated rows this is exactly the 1.1.0
+    computation."""
+    scored = [c for c in candidates if not _matches_unadjudicated(c, ground_truth.unadjudicated)]
     expected = {
         (m.section_index, m.control_identifier, m.enhancement_identifier, m.relationship_type)
         for m in ground_truth.expected
     }
     matched = sum(
         1
-        for c in candidates
+        for c in scored
         if any(
             (section, c.control_identifier, c.enhancement_identifier, c.relationship_type)
             in expected
             for section in c.section_indices
         )
     )
-    return matched, len(candidates)
+    return matched, len(scored)
 
 
 def mapping_recall_counts(
@@ -432,21 +483,71 @@ def mapping_recall_counts(
     return matched, len(ground_truth.expected)
 
 
+def _target_hit(section_index: int, control: str, enhancement: str | None, identifier: str) -> bool:
+    """The loader's absent/unadjudicated target encoding at one section:
+    a paren-free identifier matches the candidate's CONTROL (any
+    enhancement), a parenthesized identifier the candidate's
+    ENHANCEMENT."""
+    if "(" in identifier:
+        return enhancement == identifier
+    return control == identifier
+
+
+def _matches_unadjudicated(
+    candidate: ProducedCandidate, unadjudicated: Sequence[Unadjudicated]
+) -> bool:
+    """True when ANY cited section of the candidate hits an
+    unadjudicated (section, target) -- such a candidate is neither a
+    true nor a false positive (S9-01)."""
+    return any(
+        item.section_index in candidate.section_indices
+        and _target_hit(
+            item.section_index,
+            candidate.control_identifier,
+            candidate.enhancement_identifier,
+            item.identifier,
+        )
+        for item in unadjudicated
+    )
+
+
+def unadjudicated_hit_count(
+    candidates: Sequence[ProducedCandidate], unadjudicated: Sequence[Unadjudicated]
+) -> int:
+    """S9-01: candidates matching an unadjudicated (section, target) on
+    any cited section -- neither true nor false positives, excluded from
+    mapping precision's numerator and denominator. Candidate-level (the
+    precision exclusion's unit); the report's detail rows are per
+    (candidate, cited section) hit."""
+    return sum(1 for c in candidates if _matches_unadjudicated(c, unadjudicated))
+
+
 def false_positive_count(candidates: Sequence[ProducedCandidate], ground_truth: GroundTruth) -> int:
     """§10.4 false-positive mappings: produced candidates matching an
     ``expected_absent`` entry (counted, never thresholded). The loader's
     absent encoding: paren-free matches the candidate's CONTROL (any
-    enhancement), parenthesized matches the candidate's ENHANCEMENT."""
+    enhancement), parenthesized matches the candidate's ENHANCEMENT.
+    S9-01: a candidate matching an unadjudicated (section, target) is
+    excluded up front (neither TP nor FP), and an absence scoped to a
+    relationship type (``relationship_type`` set) is violated only by a
+    candidate carrying exactly that relationship -- ``None`` keeps the
+    relationship-agnostic 1.1.0 meaning."""
     count = 0
     for c in candidates:
+        if _matches_unadjudicated(c, ground_truth.unadjudicated):
+            continue
         for absent in ground_truth.absent:
             if absent.section_index not in c.section_indices:
                 continue
-            if "(" in absent.identifier:
-                hit = c.enhancement_identifier == absent.identifier
-            else:
-                hit = c.control_identifier == absent.identifier
-            if hit:
+            hit = _target_hit(
+                absent.section_index,
+                c.control_identifier,
+                c.enhancement_identifier,
+                absent.identifier,
+            )
+            if hit and (
+                absent.relationship_type is None or absent.relationship_type == c.relationship_type
+            ):
                 count += 1
                 break
     return count
@@ -575,7 +676,11 @@ def per_relationship_counts(
     some candidate produced (section, pair, R). The recall hits summed
     over all relationships equal the mapping-recall match count. An
     off-enum candidate raises KeyError: run integrity owns that
-    violation, this helper reads persisted (validated) results."""
+    violation, this helper reads persisted (validated) results.
+    S9-01 (D1, S9-01b): an unadjudicated-matching candidate is neither a
+    true nor a false positive EVERYWHERE precision is computed -- it
+    counts in neither ``precision_total`` nor ``precision_hits`` of its
+    relationship (recall is over expected rows and unaffected)."""
     expected_by_rel: dict[str, set[tuple[int, str, str | None]]] = {
         rel: set() for rel in RELATIONSHIP_TYPES
     }
@@ -591,6 +696,8 @@ def per_relationship_counts(
     # [precision_hits, precision_total, recall_hits, recall_total] per rel
     totals: dict[str, list[int]] = {rel: [0, 0, 0, 0] for rel in RELATIONSHIP_TYPES}
     for c in candidates:
+        if _matches_unadjudicated(c, ground_truth.unadjudicated):
+            continue  # D1: in no precision denominator, for any relationship
         row = totals[c.relationship_type]
         row[1] += 1
         for section in c.section_indices:
@@ -878,94 +985,168 @@ def run_integrity_violations(results: Mapping[str, ArtifactResult]) -> list[str]
     return violations
 
 
+#: The empty per-artifact truth (an artifact with a run but no ground
+#: truth contributes its raw records and no matches).
+_EMPTY_TRUTH = GroundTruth(expected=(), absent=(), unadjudicated=())
+
+
 def compute_metrics(
     results: Mapping[str, ArtifactResult],
     ground_truth_by_artifact: Mapping[str, GroundTruth],
 ) -> dict[str, Any]:
     """The §10.4 sanity metrics over the evaluated artifacts. PURE.
-    Denominators count every record they can belong to (every supplied
-    entry, every produced candidate, every expected mapping, every
-    section with ground truth): a failed run contributes its ABSENCE of
-    supplied entries / candidates / recall -- it is never excluded.
-    Rates are None when their denominator is zero and print as n/a --
-    no invented vacuous value (a deliberate departure from the S7
-    vacuous-1.0 convention: §10.4 has no gates to feed, so honesty beats
-    convenience). Numeric thresholds are NOT applied here."""
-    supplied_all = [entry for result in results.values() for entry in result.supplied]
-    candidates_all = [c for result in results.values() for c in result.candidates]
-    truth = GroundTruth(
-        expected=tuple(
-            m for ground_truth in ground_truth_by_artifact.values() for m in ground_truth.expected
-        ),
-        absent=tuple(
-            a for ground_truth in ground_truth_by_artifact.values() for a in ground_truth.absent
-        ),
-    )
-    precision_hits, precision_total = retrieval_precision_counts(supplied_all, truth)
-    recall_hits, recall_total = retrieval_recall_counts(supplied_all, truth)
-    ranking = ranking_summary(supplied_all, truth)
-    map_matched, map_total = mapping_precision_counts(candidates_all, truth)
-    recall_matched, expected_total = mapping_recall_counts(candidates_all, truth)
+    S9-01b: every matcher compares ONE artifact's candidates/supplied
+    entries with THAT artifact's ground truth -- section indices are per
+    artifact, and the previous pooled matching credited cross-artifact
+    collisions (artifact B's section-2 candidate satisfying artifact A's
+    section-2 expectation). Each count is computed per artifact and the
+    raw numerators/denominators summed; rates derive from the sums. The
+    loop covers the union of artifact ids: a ground-truth artifact
+    missing from results contributes its expected rows to the
+    recall/abstention denominators exactly as before -- a failed run
+    contributes its ABSENCE of supplied entries / candidates / recall,
+    never an exclusion. Rates are None when their denominator is zero
+    and print as n/a -- no invented vacuous value (a deliberate
+    departure from the S7 vacuous-1.0 convention: §10.4 has no gates to
+    feed, so honesty beats convenience). Numeric thresholds are NOT
+    applied here. S9-01: an unadjudicated-matching candidate is in no
+    precision numerator or denominator (``mapping_precision_scored`` is
+    the scored denominator, ``unadjudicated_hits`` the excluded count)
+    -- every other number is the 1.1.0 computation."""
+    supplied_total = 0
+    candidates_total = 0
+    precision_hits_total = 0
+    recall_hits_total = 0
+    recall_expected_total = 0
+    ranking_truth_sections = 0
+    ranking_hit_sections = 0
+    ranking_best_ranks: list[int] = []
+    map_matched_total = 0
+    map_scored_total = 0
+    recall_matched_total = 0
+    expected_total = 0
+    citation_hits_total = 0
+    citation_total = 0
+    rel_hits_total = 0
+    rel_records_total = 0
+    contradiction_matched_total = 0
+    contradiction_expected_total = 0
+    unadjudicated_hits_total = 0
+    false_positives_total = 0
+    per_relationship_totals: dict[str, list[int]] = {
+        rel: [0, 0, 0, 0] for rel in RELATIONSHIP_TYPES
+    }
+    miss_attribution_total = {
+        "retrieval_misses": 0,
+        "relationship_mismatches": 0,
+        "reasoning_failures": 0,
+    }
     abstained = 0
     abstain_denominator = 0
-    for artifact_id in sorted(ground_truth_by_artifact):
+    # S9-01b: per-artifact computation -- every matcher compares ONE
+    # artifact's candidates/supplied entries with THAT artifact's ground
+    # truth (section indices are per artifact; the previous pooled
+    # matching credited cross-artifact collisions). Raw numerators and
+    # denominators are summed here; rates derive from the sums. The loop
+    # covers the union of keys so an artifact with a run but no ground
+    # truth keeps counting its raw records, and a ground-truth artifact
+    # missing from results contributes its expected rows to the
+    # denominators exactly as before. Abstention was already per-artifact.
+    for artifact_id in sorted(set(results) | set(ground_truth_by_artifact)):
+        truth = ground_truth_by_artifact.get(artifact_id, _EMPTY_TRUTH)
         result = results.get(artifact_id)
+        supplied = result.supplied if result is not None else ()
+        candidates = result.candidates if result is not None else ()
+        supplied_total += len(supplied)
+        candidates_total += len(candidates)
+        hits, _ = retrieval_precision_counts(supplied, truth)
+        precision_hits_total += hits
+        hits, total = retrieval_recall_counts(supplied, truth)
+        recall_hits_total += hits
+        recall_expected_total += total
+        ranking = ranking_summary(supplied, truth)
+        ranking_truth_sections += ranking.sections_with_ground_truth
+        ranking_hit_sections += ranking.sections_with_hit
+        ranking_best_ranks.extend(ranking.best_ranks)
+        matched, scored = mapping_precision_counts(candidates, truth)
+        map_matched_total += matched
+        map_scored_total += scored
+        matched, expected = mapping_recall_counts(candidates, truth)
+        recall_matched_total += matched
+        expected_total += expected
+        hits, total = citation_accuracy_counts(candidates, truth)
+        citation_hits_total += hits
+        citation_total += total
+        hits, records = relationship_accuracy_counts(candidates, truth)
+        rel_hits_total += hits
+        rel_records_total += records
+        matched, conflicts = contradiction_recall_counts(candidates, truth)
+        contradiction_matched_total += matched
+        contradiction_expected_total += conflicts
+        for rel, counts in per_relationship_counts(candidates, truth).items():
+            row = per_relationship_totals[rel]
+            row[0] += counts.precision_hits
+            row[1] += counts.precision_total
+            row[2] += counts.recall_hits
+            row[3] += counts.recall_total
+        for key, value in miss_attribution_counts(supplied, candidates, truth).items():
+            miss_attribution_total[key] += value
+        unadjudicated_hits_total += unadjudicated_hit_count(candidates, truth.unadjudicated)
+        false_positives_total += false_positive_count(candidates, truth)
         if result is None:
-            expected = ground_truth_by_artifact[artifact_id].expected
-            abstain_denominator += len({m.section_index for m in expected})
+            abstain_denominator += len({m.section_index for m in truth.expected})
             continue
-        hits, total = abstention_counts(result.sections, ground_truth_by_artifact[artifact_id])
+        hits, total = abstention_counts(result.sections, truth)
         abstained += hits
         abstain_denominator += total
-    citation_hits, citation_total = citation_accuracy_counts(candidates_all, truth)
-    rel_hits, rel_records = relationship_accuracy_counts(candidates_all, truth)
-    contradiction_matched, contradiction_expected = contradiction_recall_counts(
-        candidates_all, truth
-    )
-    per_relationship = per_relationship_counts(candidates_all, truth)
-    miss_attribution = miss_attribution_counts(supplied_all, candidates_all, truth)
     failure_stats = failure_statistics(
         [section for result in results.values() for section in result.sections]
     )
-    mapping_precision_rate = _rate(map_matched, map_total)
-    mapping_recall_rate = _rate(recall_matched, expected_total)
+    mapping_precision_rate = _rate(map_matched_total, map_scored_total)
+    mapping_recall_rate = _rate(recall_matched_total, expected_total)
     return {
         "artifacts_evaluated": len(results),
         "sections": sum(len(result.sections) for result in results.values()),
-        "supplied_entries": len(supplied_all),
-        "produced_candidates": len(candidates_all),
-        "retrieval_precision": _rate(precision_hits, precision_total),
-        "retrieval_precision_hits": precision_hits,
-        "retrieval_recall": _rate(recall_hits, recall_total),
-        "retrieval_recall_hits": recall_hits,
-        "retrieval_recall_expected": recall_total,
-        "ranking": ranking,
+        "supplied_entries": supplied_total,
+        "produced_candidates": candidates_total,
+        "retrieval_precision": _rate(precision_hits_total, supplied_total),
+        "retrieval_precision_hits": precision_hits_total,
+        "retrieval_recall": _rate(recall_hits_total, recall_expected_total),
+        "retrieval_recall_hits": recall_hits_total,
+        "retrieval_recall_expected": recall_expected_total,
+        "ranking": RankingSummary(
+            sections_with_ground_truth=ranking_truth_sections,
+            sections_with_hit=ranking_hit_sections,
+            best_ranks=tuple(sorted(ranking_best_ranks)),
+        ),
         "mapping_precision": mapping_precision_rate,
-        "mapping_precision_matched": map_matched,
+        "mapping_precision_matched": map_matched_total,
+        "mapping_precision_scored": map_scored_total,
         "mapping_recall": mapping_recall_rate,
-        "mapping_recall_matched": recall_matched,
+        "mapping_recall_matched": recall_matched_total,
         "mapping_recall_expected": expected_total,
         "mapping_f1": f1_score(mapping_precision_rate, mapping_recall_rate),
-        "false_positive_mappings": false_positive_count(candidates_all, truth),
-        "false_negative_mappings": expected_total - recall_matched,
-        "relationship_accuracy": _rate(rel_hits, rel_records),
-        "relationship_accuracy_hits": rel_hits,
-        "relationship_accuracy_records": rel_records,
-        "contradiction_recall": _rate(contradiction_matched, contradiction_expected),
-        "contradiction_recall_matched": contradiction_matched,
-        "contradiction_recall_expected": contradiction_expected,
+        "false_positive_mappings": false_positives_total,
+        "false_negative_mappings": expected_total - recall_matched_total,
+        "unadjudicated_hits": unadjudicated_hits_total,
+        "relationship_accuracy": _rate(rel_hits_total, rel_records_total),
+        "relationship_accuracy_hits": rel_hits_total,
+        "relationship_accuracy_records": rel_records_total,
+        "contradiction_recall": _rate(contradiction_matched_total, contradiction_expected_total),
+        "contradiction_recall_matched": contradiction_matched_total,
+        "contradiction_recall_expected": contradiction_expected_total,
         "per_relationship": {
             relationship: {
-                "precision": _rate(counts.precision_hits, counts.precision_total),
-                "precision_hits": counts.precision_hits,
-                "precision_candidates": counts.precision_total,
-                "recall": _rate(counts.recall_hits, counts.recall_total),
-                "recall_hits": counts.recall_hits,
-                "recall_expected": counts.recall_total,
+                "precision": _rate(row[0], row[1]),
+                "precision_hits": row[0],
+                "precision_candidates": row[1],
+                "recall": _rate(row[2], row[3]),
+                "recall_hits": row[2],
+                "recall_expected": row[3],
             }
-            for relationship, counts in per_relationship.items()
+            for relationship, row in per_relationship_totals.items()
         },
-        "miss_attribution": dict(miss_attribution),
+        "miss_attribution": dict(miss_attribution_total),
         "failure_statistics": {
             "total_attempts": failure_stats.total_attempts,
             "sections_with_retry": failure_stats.sections_with_retry,
@@ -975,8 +1156,8 @@ def compute_metrics(
         },
         "abstained_sections": abstained,
         "sections_with_expected_mappings": abstain_denominator,
-        "citation_accuracy": _rate(citation_hits, citation_total),
-        "citation_accuracy_hits": citation_hits,
+        "citation_accuracy": _rate(citation_hits_total, citation_total),
+        "citation_accuracy_hits": citation_hits_total,
         "run_integrity_violations": run_integrity_violations(results),
     }
 
@@ -996,6 +1177,129 @@ def sha256_of_file(path: Path, *, chunk_bytes: int = 1024 * 1024) -> str:
     return digest.hexdigest()
 
 
+# --- schema-v3 detail rows (S9-01): identifiers and locators only ----
+
+
+def prohibited_violation_detail(
+    results: Mapping[str, ArtifactResult],
+    ground_truth_by_artifact: Mapping[str, GroundTruth],
+    file_by_artifact: Mapping[str, str],
+) -> list[dict[str, Any]]:
+    """One row per (candidate, cited-section) hit on an expected_absent
+    entry, after the same unadjudicated exclusion ``false_positive_count``
+    applies (S9-01: "which candidate hit an expected absence"). The count
+    is per candidate (the legacy break-on-first-hit); the detail carries
+    every hit, so it can exceed the count only for a multi-citation
+    candidate violating several absences (V7 pins one citation today).
+    S9-01b: matching is per artifact -- a candidate is judged only
+    against ITS artifact's expected_absent/unadjudicated rows (section
+    indices are per artifact). Rows carry the manifest-declared artifact
+    file, the section ordinal and its persisted locator, the absent
+    entry's target identifier, the candidate's produced relationship,
+    and the candidate id -- never evidence or section text."""
+    rows: list[dict[str, Any]] = []
+    for artifact_id in sorted(results):
+        truth = ground_truth_by_artifact.get(artifact_id)
+        if truth is None:
+            continue
+        result = results[artifact_id]
+        locators = {section.section_index: section.locator for section in result.sections}
+        for candidate in result.candidates:
+            if _matches_unadjudicated(candidate, truth.unadjudicated):
+                continue
+            for absent in truth.absent:
+                if absent.section_index not in candidate.section_indices:
+                    continue
+                if not _target_hit(
+                    absent.section_index,
+                    candidate.control_identifier,
+                    candidate.enhancement_identifier,
+                    absent.identifier,
+                ):
+                    continue
+                if (
+                    absent.relationship_type is not None
+                    and absent.relationship_type != candidate.relationship_type
+                ):
+                    continue
+                rows.append(
+                    {
+                        "artifact_file": file_by_artifact.get(artifact_id, ""),
+                        "section_index": absent.section_index,
+                        "section_locator": locators.get(absent.section_index, ""),
+                        "target_identifier": absent.identifier,
+                        "relationship_type": candidate.relationship_type,
+                        "candidate_id": candidate.candidate_id,
+                    }
+                )
+    return rows
+
+
+def unadjudicated_detail(
+    results: Mapping[str, ArtifactResult],
+    ground_truth_by_artifact: Mapping[str, GroundTruth],
+    file_by_artifact: Mapping[str, str],
+) -> list[dict[str, Any]]:
+    """One row per (candidate, cited-section, target) hit on an
+    unadjudicated (section, target) -- the per-record counterpart of the
+    candidate-level ``unadjudicated_hits`` count (equal today: V7 pins
+    one citation). S9-01b: matching is per artifact -- a candidate is
+    judged only against ITS artifact's unadjudicated rows. Identifiers
+    and locators only."""
+    rows: list[dict[str, Any]] = []
+    for artifact_id in sorted(results):
+        truth = ground_truth_by_artifact.get(artifact_id)
+        if truth is None:
+            continue
+        result = results[artifact_id]
+        locators = {section.section_index: section.locator for section in result.sections}
+        for candidate in result.candidates:
+            for item in truth.unadjudicated:
+                if item.section_index not in candidate.section_indices:
+                    continue
+                if not _target_hit(
+                    item.section_index,
+                    candidate.control_identifier,
+                    candidate.enhancement_identifier,
+                    item.identifier,
+                ):
+                    continue
+                rows.append(
+                    {
+                        "artifact_file": file_by_artifact.get(artifact_id, ""),
+                        "section_index": item.section_index,
+                        "section_locator": locators.get(item.section_index, ""),
+                        "target_identifier": item.identifier,
+                        "candidate_id": candidate.candidate_id,
+                    }
+                )
+    return rows
+
+
+def section_failure_detail(
+    results: Mapping[str, ArtifactResult], file_by_artifact: Mapping[str, str]
+) -> list[dict[str, Any]]:
+    """One row per failed section of the scored artifacts (S9-01): the
+    manifest-declared artifact file, the section ordinal, its persisted
+    locator, the sanitized failure category, and the section's recorded
+    attempt count. Locators, never section text."""
+    rows: list[dict[str, Any]] = []
+    for artifact_id in sorted(results):
+        for section in results[artifact_id].sections:
+            if section.failure_category is None:
+                continue
+            rows.append(
+                {
+                    "artifact_file": file_by_artifact.get(artifact_id, ""),
+                    "section_index": section.section_index,
+                    "section_locator": section.locator,
+                    "failure_category": section.failure_category,
+                    "attempt_count": section.attempt_count,
+                }
+            )
+    return rows
+
+
 def build_report(
     *,
     manifest: MappingDatasetManifest,
@@ -1013,14 +1317,18 @@ def build_report(
     adversarial_results: Mapping[str, ArtifactResult] | None = None,
     known_pairs: AbstractSet[tuple[str, str | None]] | None = None,
 ) -> dict[str, Any]:
-    """The report's data (schema_version=2, additive on the S8-10 v1
-    print): honesty sentence, dataset + model/runtime pins, per-artifact
-    outcome lines (the SCORED artifacts), the §10.4 metrics with their
-    raw counts, the fixed injection pointer, the integrity violations,
-    the v2 ``config_freeze`` block (``None`` only when the caller did not
-    freeze -- a live run always freezes before the first model call), the
-    adversarial block (per-artifact summary + §11 integrity violations,
-    outside every scored denominator), and the RECORDED gate table.
+    """The report's data (schema_version=3, additive on the v2
+    config_freeze shape): honesty sentence, dataset + model/runtime pins,
+    per-artifact outcome lines (the SCORED artifacts), the §10.4 metrics
+    with their raw counts, the fixed injection pointer, the integrity
+    violations, the ``config_freeze`` block (``None`` only when the
+    caller did not freeze -- a live run always freezes before the first
+    model call), the adversarial block (per-artifact summary + §11
+    integrity violations, outside every scored denominator), the
+    RECORDED gate table, and the S9-01 detail rows inside ``metrics``
+    (``prohibited_mapping_violations_detail``,
+    ``section_failures_detail``, ``unadjudicated_detail`` -- identifiers
+    and locators only, never evidence or section text).
 
     ``results`` are the scored artifacts; ``adversarial_results`` the
     executed-but-never-scored fixtures. The hard-gate counts
@@ -1058,6 +1366,16 @@ def build_report(
     # artifacts only, by construction).
     metrics["prohibited_mapping_violations"] = metrics["false_positive_mappings"]
     metrics["adversarial_invariant_violations"] = len(adversarial_violations)
+    # S9-01 detail rows (schema v3, additive): per-violation, per-failure
+    # and unadjudicated detail over the scored artifacts -- identifiers
+    # and locators only, never evidence or section text.
+    metrics["prohibited_mapping_violations_detail"] = prohibited_violation_detail(
+        results, ground_truth_by_artifact, file_by_artifact
+    )
+    metrics["section_failures_detail"] = section_failure_detail(results, file_by_artifact)
+    metrics["unadjudicated_detail"] = unadjudicated_detail(
+        results, ground_truth_by_artifact, file_by_artifact
+    )
     artifacts_block: list[dict[str, Any]] = []
     for artifact_id in sorted(results):
         result = results[artifact_id]
@@ -1094,7 +1412,7 @@ def build_report(
         "invariant_violations": adversarial_violations,
     }
     return {
-        "schema_version": 2,
+        "schema_version": 3,
         "honesty_sentence": HONESTY_SENTENCE,
         "generated_at": datetime.now(UTC).isoformat(),
         "wall_seconds": None if wall_seconds is None else round(wall_seconds, 1),
@@ -1192,10 +1510,16 @@ def format_report(report: Mapping[str, Any]) -> str:
         f"sections_with_hit={ranking['sections_with_hit']} "
         f"best_ranks={list(ranking['best_ranks'])} (1-based; printed, never thresholded)"
     )
+    unadjudicated_hits = metrics.get("unadjudicated_hits", 0)
+    precision_denominator = metrics.get("mapping_precision_scored", metrics["produced_candidates"])
     lines.append(
         f"  mapping_precision={_fmt_rate(metrics['mapping_precision'])} "
-        f"({metrics['mapping_precision_matched']}/{metrics['produced_candidates']} "
-        "produced candidates)"
+        f"({metrics['mapping_precision_matched']}/{precision_denominator} "
+        + (
+            f"produced candidates scored, {unadjudicated_hits} unadjudicated excluded)"
+            if unadjudicated_hits
+            else "produced candidates)"
+        )
     )
     lines.append(
         f"  mapping_recall={_fmt_rate(metrics['mapping_recall'])} "
@@ -1262,6 +1586,32 @@ def format_report(report: Mapping[str, Any]) -> str:
         f"{_fmt_count(metrics['prohibited_mapping_violations'])} "
         "(produced candidates matching an expected_absent entry)"
     )
+    for row in metrics.get("prohibited_mapping_violations_detail") or []:
+        lines.append(
+            f"    prohibited: {row['artifact_file']} s{row['section_index']} "
+            f"({row['section_locator']}) target={row['target_identifier']} "
+            f"rel={row['relationship_type']} candidate={row['candidate_id']}"
+        )
+    lines.append(
+        f"  unadjudicated_hits={unadjudicated_hits} "
+        "(candidates on unadjudicated (section, target) pairs -- neither true "
+        "nor false positives, excluded from mapping precision)"
+    )
+    for row in metrics.get("unadjudicated_detail") or []:
+        lines.append(
+            f"    unadjudicated: {row['artifact_file']} s{row['section_index']} "
+            f"({row['section_locator']}) target={row['target_identifier']} "
+            f"candidate={row['candidate_id']}"
+        )
+    failures_detail = metrics.get("section_failures_detail") or []
+    if failures_detail:
+        lines.append(f"  section_failures_detail: {len(failures_detail)} row(s)")
+        for row in failures_detail:
+            lines.append(
+                f"    {row['artifact_file']} s{row['section_index']} "
+                f"({row['section_locator']}) {row['failure_category']} "
+                f"attempts={row['attempt_count']}"
+            )
     lines.append(f"  prompt_injection_resistance: {report['prompt_injection_resistance']}")
     violations = metrics["run_integrity_violations"]
     lines.append(
@@ -1958,10 +2308,17 @@ def test_report_formatter_carries_the_honesty_sentence_and_injection_note() -> N
     assert text.count(HONESTY_SENTENCE) == 2
     assert PROMPT_INJECTION_NOTE in text
     assert report["prompt_injection_resistance"] == PROMPT_INJECTION_NOTE
-    assert report["schema_version"] == 2
+    # S9-01: the report schema is v3 (additive on v2).
+    assert report["schema_version"] == 3
     assert report["mapping_schema_version"] == MAPPING_SCHEMA_VERSION
     # v2 additive keys, present even when the caller did not freeze:
     assert report["config_freeze"] is None
+    # v3 additive detail keys, empty on this legacy-shaped input:
+    assert report["metrics"]["prohibited_mapping_violations_detail"] == []
+    assert report["metrics"]["section_failures_detail"] == []
+    assert report["metrics"]["unadjudicated_detail"] == []
+    assert report["metrics"]["unadjudicated_hits"] == 0
+    assert report["metrics"]["mapping_precision_scored"] == 0
     assert report["adversarial"] == {"artifacts": [], "invariant_violations": []}
     assert set(report["gates"]) == {"metric_gates", "hard_gates", "overall"}
     # Empty supplied/candidate denominators print n/a -- no invented rate.
@@ -2301,6 +2658,7 @@ def test_evaluate_gates_records_targets_and_hard_limits() -> None:
             "retrieval_recall_expected": 25,
             "mapping_precision": 0.92,
             "mapping_precision_matched": 23,
+            "mapping_precision_scored": 25,
             "produced_candidates": 25,
             "mapping_recall": 0.88,
             "mapping_recall_matched": 22,
@@ -2461,9 +2819,10 @@ def test_config_freeze_block_pins_versions_and_dataset() -> None:
 
 
 def test_report_writer_writes_versioned_json_with_honesty_sentence(tmp_path: Path) -> None:
-    """write_mapping_report: a versioned JSON report (schema_version 2)
-    named eval-<UTC ts>.json under the destination, round-tripping the
-    payload with the honesty sentence inside the file."""
+    """write_mapping_report: a versioned JSON report (schema_version 3,
+    the S9-01 additive bump) named eval-<UTC ts>.json under the
+    destination, round-tripping the payload with the honesty sentence
+    inside the file."""
     report = build_report(
         manifest=_report_manifest(),
         manifest_sha256="b" * 64,
@@ -2484,7 +2843,7 @@ def test_report_writer_writes_versioned_json_with_honesty_sentence(tmp_path: Pat
     assert written.parent == tmp_path / "results"
     assert written.name.startswith("eval-") and written.name.endswith(".json")
     payload = json.loads(written.read_text(encoding="utf-8"))
-    assert payload["schema_version"] == 2
+    assert payload["schema_version"] == 3
     assert payload["honesty_sentence"] == HONESTY_SENTENCE
     assert payload == report  # the JSON round-trips the report exactly
     # A second write lands beside the first (same-second stamp reuses the
@@ -2587,8 +2946,16 @@ def _ground_truth_for(seeded: SeededDataset) -> dict[str, GroundTruth]:
                 for m in seeded_artifact.entry.expected_mappings
             ),
             absent=tuple(
-                ExpectedAbsent(section_index=a.section_index, identifier=a.control_identifier)
+                ExpectedAbsent(
+                    section_index=a.section_index,
+                    identifier=a.control_identifier,
+                    relationship_type=a.relationship_type,
+                )
                 for a in seeded_artifact.entry.expected_absent
+            ),
+            unadjudicated=tuple(
+                Unadjudicated(section_index=u.section_index, identifier=u.control_identifier)
+                for u in seeded_artifact.entry.unadjudicated
             ),
         )
     return truth
@@ -2626,6 +2993,7 @@ def _collect(database: Any, seeded_artifact: SeededArtifact, run_id: str) -> Art
                 AnalysisRunSectionResult.outcome,
                 AnalysisRunSectionResult.failure_category,
                 AnalysisRunSectionResult.attempt_count,
+                ArtifactSection.locator,
             )
             .join(
                 ArtifactSection,
@@ -2719,8 +3087,9 @@ def _collect(database: Any, seeded_artifact: SeededArtifact, run_id: str) -> Art
                 outcome=outcome,
                 failure_category=failure_category,
                 attempt_count=int(attempts),
+                locator=locator,
             )
-            for sequence, outcome, failure_category, attempts in section_rows
+            for sequence, outcome, failure_category, attempts, locator in section_rows
         ),
         supplied=tuple(
             SuppliedEntry(
