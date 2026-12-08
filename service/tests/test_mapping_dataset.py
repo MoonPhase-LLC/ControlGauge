@@ -195,6 +195,24 @@ def test_frozen_manifest_sha256_unchanged() -> None:
     assert digest == "7121861ad76320af6cf96dc9af640f1bc4622b0de10e1d277dc62fa22abc0894"
 
 
+def test_frozen_manifest_uses_fixed_lines_and_section_indices(
+    manifest: MappingDatasetManifest,
+) -> None:
+    """S9-02 additive guard: the frozen 1.1.0 dataset predates anchors
+    and production sectioning -- the default `fixed_lines_15` mode with
+    every expectation located by an authored section ordinal."""
+    assert manifest.sectioning == "fixed_lines_15"
+    for entry in manifest.artifacts:
+        rows: list[Any] = [
+            *entry.expected_mappings,
+            *entry.expected_absent,
+            *entry.unadjudicated,
+        ]
+        for row in rows:
+            assert row.section_index is not None, entry.file
+            assert row.anchor is None, entry.file
+
+
 def test_relationship_type_distribution(manifest: MappingDatasetManifest) -> None:
     counts: dict[str, int] = {}
     for entry in manifest.artifacts:

@@ -2894,7 +2894,15 @@ labelling rule); CURRENT_STATUS / MASTER_PLAN post-merge reconciliation. Docs on
   check . && uv run --frozen ruff format --check . && uv run --frozen mypy`.
 - **Evidence:** command output, test names added, manifest sha256 before/after.
 
-### S9-02 — Anchor-based ground truth + sectioning mode — Ready after S9-01
+### S9-02 — Anchor-based ground truth + sectioning mode — Done on branch
+- **Result (2026-12-08):** Jerry (same Sprint 9 session, 127 steps / 24 min), director-reviewed: no assertion or
+  test removed (162 removed lines = logic rewrites); matchers accept `section_options` and reduce exactly to the
+  single-section check; director script confirmed all 48 frozen-dataset sections seed byte-identically to the
+  15-line convention; anchor text never reaches reports (sha256 prefix only). Production anchors are resolved
+  over the parser's sectioned text (CSV anchors are authored against `Row N: …` text); a production straddle
+  across ≥3 chunks refuses loudly (`anchor_not_found`) — S9-06 territory if S9-03 hits it.
+- **Evidence:** director re-ran mapping dataset/evaluation/semantics/anchors/benchmarks/integration →
+  **135 passed, 7 skipped** (env-gated); mypy strict 197 files + ruff + format clean; manifest sha256 unchanged.
 - **Objective:** ground truth that survives any sectioning, and evaluation through the REAL
   production parsers (S9_SPEC F3).
 - **Allowed files:** S9-01's files + `service/tests/test_mapping_anchors.py` (new).

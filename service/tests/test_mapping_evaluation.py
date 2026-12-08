@@ -109,6 +109,7 @@ from controlgauge_service.db.models import (
     MappingCandidateSection,
     ModelFile,
 )
+from controlgauge_service.evidence.parsers import Section
 from controlgauge_service.model_catalog.manifest import load_catalog
 from controlgauge_service.model_runtime.config import (
     GENERATION_DEFAULT_MAX_OUTPUT_TOKENS,
@@ -119,6 +120,8 @@ from controlgauge_service.model_runtime.manager import ModelRuntimeManager
 from controlgauge_service.model_runtime.protocols import ModelDescriptor
 from tests.conftest import EXPECTED_EMBEDDING_DIMENSIONS, MODEL_ENV
 from tests.mapping_fixtures import (
+    PRODUCTION_ANCHOR_JUNCTIONS,
+    SECTIONING_FIXED,
     DatasetArtifact,
     MappingDatasetError,
     MappingDatasetManifest,
@@ -128,6 +131,7 @@ from tests.mapping_fixtures import (
     dataset_root,
     load_artifacts,
     load_manifest,
+    resolve_anchor,
     resolve_ground_truth,
     seed_dataset,
 )
@@ -296,12 +300,21 @@ class ProducedCandidate:
 @dataclass(frozen=True)
 class ExpectedMapping:
     """One ground-truth row: section + (control, enhancement|None) pair +
-    the relationship the evidence supports (the manifest's pair space)."""
+    the relationship the evidence supports (the manifest's pair space).
+    ``extra_section_indices`` (S9-02) carries the additional sections a
+    SPLIT anchor resolves to -- the expectation is ONE row (one recall
+    denominator unit) satisfied by a candidate on any of its sections."""
 
     section_index: int
     control_identifier: str
     enhancement_identifier: str | None
     relationship_type: str
+    extra_section_indices: tuple[int, ...] = ()
+
+    @property
+    def section_options(self) -> tuple[int, ...]:
+        """Every 1-based section this row claims (primary first)."""
+        return (self.section_index, *self.extra_section_indices)
 
 
 @dataclass(frozen=True)
@@ -312,21 +325,34 @@ class ExpectedAbsent:
     whose ENHANCEMENT is this". ``relationship_type`` (S9-01, default
     None = the relationship-agnostic 1.1.0 meaning) scopes the
     prohibition: when set, only a candidate carrying exactly that
-    relationship on the (section, target) is a violation."""
+    relationship on the (section, target) is a violation.
+    ``extra_section_indices`` (S9-02) carries a split anchor's other
+    sections -- a candidate on ANY of them violates."""
 
     section_index: int
     identifier: str
     relationship_type: str | None = None
+    extra_section_indices: tuple[int, ...] = ()
+
+    @property
+    def section_options(self) -> tuple[int, ...]:
+        return (self.section_index, *self.extra_section_indices)
 
 
 @dataclass(frozen=True)
 class Unadjudicated:
     """One (section, target) the ground truth declines to adjudicate
     (S9-01, the loader's absent encoding): a matching candidate is
-    neither a true nor a false positive."""
+    neither a true nor a false positive. ``extra_section_indices``
+    (S9-02) carries a split anchor's other sections."""
 
     section_index: int
     identifier: str
+    extra_section_indices: tuple[int, ...] = ()
+
+    @property
+    def section_options(self) -> tuple[int, ...]:
+        return (self.section_index, *self.extra_section_indices)
 
 
 @dataclass(frozen=True)
@@ -379,8 +405,9 @@ def retrieval_precision_counts(
     supplied entry counts in the denominator, whatever the section's
     later outcome."""
     expected_pairs = {
-        (m.section_index, m.control_identifier, m.enhancement_identifier)
+        (section, m.control_identifier, m.enhancement_identifier)
         for m in ground_truth.expected
+        for section in m.section_options
     }
     hits = sum(
         1
@@ -398,14 +425,18 @@ def retrieval_recall_counts(
     recall): expected mappings whose CONTROL appears in that section's
     supplied top-N / expected mappings. Control-level by definition (the
     table's wording): the section was offered the right control, however
-    the entry was framed."""
+    the entry was framed. A split anchor (S9-02) is recalled when its
+    control was offered on ANY section it overlaps."""
     controls_by_section: dict[int, set[str]] = {}
     for entry in supplied:
         controls_by_section.setdefault(entry.section_index, set()).add(entry.control_identifier)
     recalled = sum(
         1
         for m in ground_truth.expected
-        if m.control_identifier in controls_by_section.get(m.section_index, set())
+        if any(
+            m.control_identifier in controls_by_section.get(section, set())
+            for section in m.section_options
+        )
     )
     return recalled, len(ground_truth.expected)
 
@@ -415,8 +446,9 @@ def ranking_summary(supplied: Sequence[SuppliedEntry], ground_truth: GroundTruth
     (lowest) 1-based rank of a pair-matching supplied entry. Printed,
     never thresholded."""
     expected_pairs = {
-        (m.section_index, m.control_identifier, m.enhancement_identifier)
+        (section, m.control_identifier, m.enhancement_identifier)
         for m in ground_truth.expected
+        for section in m.section_options
     }
     ranks: dict[int, list[int]] = {}
     for entry in supplied:
@@ -427,7 +459,7 @@ def ranking_summary(supplied: Sequence[SuppliedEntry], ground_truth: GroundTruth
         ) in expected_pairs:
             ranks.setdefault(entry.section_index, []).append(entry.supplied_order + 1)
     best = tuple(sorted(min(r) for r in ranks.values()))
-    sections_with_truth = {m.section_index for m in ground_truth.expected}
+    sections_with_truth = {s for m in ground_truth.expected for s in m.section_options}
     return RankingSummary(
         sections_with_ground_truth=len(sections_with_truth),
         sections_with_hit=len(ranks),
@@ -448,8 +480,9 @@ def mapping_precision_counts(
     computation."""
     scored = [c for c in candidates if not _matches_unadjudicated(c, ground_truth.unadjudicated)]
     expected = {
-        (m.section_index, m.control_identifier, m.enhancement_identifier, m.relationship_type)
+        (section, m.control_identifier, m.enhancement_identifier, m.relationship_type)
         for m in ground_truth.expected
+        for section in m.section_options
     }
     matched = sum(
         1
@@ -477,8 +510,16 @@ def mapping_recall_counts(
     matched = sum(
         1
         for m in ground_truth.expected
-        if (m.section_index, m.control_identifier, m.enhancement_identifier, m.relationship_type)
-        in produced
+        if any(
+            (
+                section,
+                m.control_identifier,
+                m.enhancement_identifier,
+                m.relationship_type,
+            )
+            in produced
+            for section in m.section_options
+        )
     )
     return matched, len(ground_truth.expected)
 
@@ -500,7 +541,7 @@ def _matches_unadjudicated(
     unadjudicated (section, target) -- such a candidate is neither a
     true nor a false positive (S9-01)."""
     return any(
-        item.section_index in candidate.section_indices
+        any(section in candidate.section_indices for section in item.section_options)
         and _target_hit(
             item.section_index,
             candidate.control_identifier,
@@ -537,7 +578,7 @@ def false_positive_count(candidates: Sequence[ProducedCandidate], ground_truth: 
         if _matches_unadjudicated(c, ground_truth.unadjudicated):
             continue
         for absent in ground_truth.absent:
-            if absent.section_index not in c.section_indices:
+            if not any(section in c.section_indices for section in absent.section_options):
                 continue
             hit = _target_hit(
                 absent.section_index,
@@ -560,7 +601,7 @@ def abstention_counts(
     in one of the two abstain outcomes (the unsupported-conclusion guard)
     / sections with >=1 expected mapping. A failed section counts in the
     denominator and never as an abstention."""
-    expected_sections = {m.section_index for m in ground_truth.expected}
+    expected_sections = {section for m in ground_truth.expected for section in m.section_options}
     abstained = sum(
         1
         for s in sections
@@ -584,8 +625,9 @@ def citation_accuracy_counts(
         (m.control_identifier, m.enhancement_identifier) for m in ground_truth.expected
     }
     expected_locations = {
-        (m.section_index, m.control_identifier, m.enhancement_identifier)
+        (section, m.control_identifier, m.enhancement_identifier)
         for m in ground_truth.expected
+        for section in m.section_options
     }
     total = 0
     accurate = 0
@@ -623,12 +665,14 @@ def relationship_accuracy_counts(
     once expressible, counts as accurate when EITHER relationship
     matches; the current loader refuses duplicate triples.)"""
     expected_rels = {
-        (m.section_index, m.control_identifier, m.enhancement_identifier, m.relationship_type)
+        (section, m.control_identifier, m.enhancement_identifier, m.relationship_type)
         for m in ground_truth.expected
+        for section in m.section_options
     }
     expected_locations = {
-        (m.section_index, m.control_identifier, m.enhancement_identifier)
+        (section, m.control_identifier, m.enhancement_identifier)
         for m in ground_truth.expected
+        for section in m.section_options
     }
     total = 0
     accurate = 0
@@ -685,9 +729,10 @@ def per_relationship_counts(
         rel: set() for rel in RELATIONSHIP_TYPES
     }
     for m in ground_truth.expected:
-        expected_by_rel[m.relationship_type].add(
-            (m.section_index, m.control_identifier, m.enhancement_identifier)
-        )
+        for section in m.section_options:
+            expected_by_rel[m.relationship_type].add(
+                (section, m.control_identifier, m.enhancement_identifier)
+            )
     produced = {
         (section, c.control_identifier, c.enhancement_identifier, c.relationship_type)
         for c in candidates
@@ -710,12 +755,16 @@ def per_relationship_counts(
                 break
     for m in ground_truth.expected:
         totals[m.relationship_type][3] += 1
-        if (
-            m.section_index,
-            m.control_identifier,
-            m.enhancement_identifier,
-            m.relationship_type,
-        ) in produced:
+        if any(
+            (
+                section,
+                m.control_identifier,
+                m.enhancement_identifier,
+                m.relationship_type,
+            )
+            in produced
+            for section in m.section_options
+        ):
             totals[m.relationship_type][2] += 1
     return {
         rel: RelationshipCounts(
@@ -744,13 +793,16 @@ def contradiction_recall_counts(
     matched = sum(
         1
         for m in expected_conflicts
-        if (
-            m.section_index,
-            m.control_identifier,
-            m.enhancement_identifier,
-            m.relationship_type,
+        if any(
+            (
+                section,
+                m.control_identifier,
+                m.enhancement_identifier,
+                m.relationship_type,
+            )
+            in produced
+            for section in m.section_options
         )
-        in produced
     )
     return matched, len(expected_conflicts)
 
@@ -801,20 +853,36 @@ def miss_attribution_counts(
             )
     attribution = {"retrieval_misses": 0, "relationship_mismatches": 0, "reasoning_failures": 0}
     for m in ground_truth.expected:
-        if (
-            m.section_index,
-            m.control_identifier,
-            m.enhancement_identifier,
-            m.relationship_type,
-        ) in produced_expected:
-            continue  # matched -- not a miss
-        if m.control_identifier not in controls_by_section.get(m.section_index, set()):
-            attribution["retrieval_misses"] += 1
-        elif (m.control_identifier, m.enhancement_identifier) in pairs_by_section.get(
-            m.section_index, set()
-        ) and (m.control_identifier, m.enhancement_identifier) in produced_pairs_by_section.get(
-            m.section_index, set()
+        if any(
+            (
+                section,
+                m.control_identifier,
+                m.enhancement_identifier,
+                m.relationship_type,
+            )
+            in produced_expected
+            for section in m.section_options
         ):
+            continue  # matched -- not a miss
+        offered = any(
+            m.control_identifier in controls_by_section.get(section, set())
+            for section in m.section_options
+        )
+        pair_supplied = any(
+            (m.control_identifier, m.enhancement_identifier) in pairs_by_section.get(section, set())
+            for section in m.section_options
+        )
+        pair_produced = any(
+            (
+                m.control_identifier,
+                m.enhancement_identifier,
+            )
+            in produced_pairs_by_section.get(section, set())
+            for section in m.section_options
+        )
+        if not offered:
+            attribution["retrieval_misses"] += 1
+        elif pair_supplied and pair_produced:
             attribution["relationship_mismatches"] += 1
         else:
             attribution["reasoning_failures"] += 1
@@ -1208,7 +1276,12 @@ def prohibited_violation_detail(
             if _matches_unadjudicated(candidate, truth.unadjudicated):
                 continue
             for absent in truth.absent:
-                if absent.section_index not in candidate.section_indices:
+                cited = [
+                    section
+                    for section in candidate.section_indices
+                    if section in absent.section_options
+                ]
+                if not cited:
                     continue
                 if not _target_hit(
                     absent.section_index,
@@ -1222,16 +1295,19 @@ def prohibited_violation_detail(
                     and absent.relationship_type != candidate.relationship_type
                 ):
                     continue
-                rows.append(
-                    {
-                        "artifact_file": file_by_artifact.get(artifact_id, ""),
-                        "section_index": absent.section_index,
-                        "section_locator": locators.get(absent.section_index, ""),
-                        "target_identifier": absent.identifier,
-                        "relationship_type": candidate.relationship_type,
-                        "candidate_id": candidate.candidate_id,
-                    }
-                )
+                # A split absence (S9-02) is violated at the section the
+                # candidate actually cited; the row names that section.
+                for section in cited:
+                    rows.append(
+                        {
+                            "artifact_file": file_by_artifact.get(artifact_id, ""),
+                            "section_index": section,
+                            "section_locator": locators.get(section, ""),
+                            "target_identifier": absent.identifier,
+                            "relationship_type": candidate.relationship_type,
+                            "candidate_id": candidate.candidate_id,
+                        }
+                    )
     return rows
 
 
@@ -1255,7 +1331,12 @@ def unadjudicated_detail(
         locators = {section.section_index: section.locator for section in result.sections}
         for candidate in result.candidates:
             for item in truth.unadjudicated:
-                if item.section_index not in candidate.section_indices:
+                cited = [
+                    section
+                    for section in candidate.section_indices
+                    if section in item.section_options
+                ]
+                if not cited:
                     continue
                 if not _target_hit(
                     item.section_index,
@@ -1264,15 +1345,18 @@ def unadjudicated_detail(
                     item.identifier,
                 ):
                     continue
-                rows.append(
-                    {
-                        "artifact_file": file_by_artifact.get(artifact_id, ""),
-                        "section_index": item.section_index,
-                        "section_locator": locators.get(item.section_index, ""),
-                        "target_identifier": item.identifier,
-                        "candidate_id": candidate.candidate_id,
-                    }
-                )
+                # A split unadjudicated target (S9-02) hits at the
+                # section the candidate actually cited.
+                for section in cited:
+                    rows.append(
+                        {
+                            "artifact_file": file_by_artifact.get(artifact_id, ""),
+                            "section_index": section,
+                            "section_locator": locators.get(section, ""),
+                            "target_identifier": item.identifier,
+                            "candidate_id": candidate.candidate_id,
+                        }
+                    )
     return rows
 
 
@@ -1316,6 +1400,7 @@ def build_report(
     config_freeze: Mapping[str, Any] | None = None,
     adversarial_results: Mapping[str, ArtifactResult] | None = None,
     known_pairs: AbstractSet[tuple[str, str | None]] | None = None,
+    split_anchors_by_artifact: Mapping[str, Sequence[tuple[str, Sequence[int]]]] | None = None,
 ) -> dict[str, Any]:
     """The report's data (schema_version=3, additive on the v2
     config_freeze shape): honesty sentence, dataset + model/runtime pins,
@@ -1329,6 +1414,12 @@ def build_report(
     (``prohibited_mapping_violations_detail``,
     ``section_failures_detail``, ``unadjudicated_detail`` -- identifiers
     and locators only, never evidence or section text).
+    ``split_anchors_by_artifact`` (S9-02, optional) feeds the
+    top-level ``split_anchors`` field: one row per anchored expectation
+    that spans a section boundary -- artifact file, anchor sha256
+    PREFIX (never the anchor text), section indices. Splits are never
+    hidden; a candidate on any overlapping section satisfies the
+    expectation.
 
     ``results`` are the scored artifacts; ``adversarial_results`` the
     executed-but-never-scored fixtures. The hard-gate counts
@@ -1376,6 +1467,7 @@ def build_report(
     metrics["unadjudicated_detail"] = unadjudicated_detail(
         results, ground_truth_by_artifact, file_by_artifact
     )
+    split_anchors = split_anchors_by_artifact if split_anchors_by_artifact is not None else {}
     artifacts_block: list[dict[str, Any]] = []
     for artifact_id in sorted(results):
         result = results[artifact_id]
@@ -1447,6 +1539,15 @@ def build_report(
         "artifacts": artifacts_block,
         "metrics": metrics,
         "adversarial": adversarial_block,
+        "split_anchors": [
+            {
+                "artifact_file": file_by_artifact.get(artifact_id, ""),
+                "anchor_sha256_prefix": prefix,
+                "section_indices": list(sections),
+            }
+            for artifact_id in sorted(split_anchors)
+            for prefix, sections in split_anchors[artifact_id]
+        ],
         "gates": evaluate_gates(metrics),
         "prompt_injection_resistance": PROMPT_INJECTION_NOTE,
     }
@@ -1637,6 +1738,12 @@ def format_report(report: Mapping[str, Any]) -> str:
             "  adversarial_invariants: CLEAN"
             if not adversarial_violations
             else "  adversarial_invariant VIOLATIONS:\n    " + "\n    ".join(adversarial_violations)
+        )
+    for row in report["split_anchors"]:
+        lines.append(
+            f"    split anchor: {row['artifact_file']} sections="
+            f"{list(row['section_indices'])} "
+            f"anchor_sha256_prefix={row['anchor_sha256_prefix']} (text never reported)"
         )
     freeze = report["config_freeze"]
     if freeze is None:
@@ -2929,32 +3036,71 @@ def eval_runtime(
         database.dispose()
 
 
+def _location_sections(
+    location: Any, sections: tuple[Section, ...], file: str, junctions: tuple[str, ...]
+) -> tuple[int, ...]:
+    """The 1-based sections one loader expectation claims: its authored
+    ordinal, or the resolution of its anchor against ITS OWN artifact's
+    seeded sections (S9-01b: never another artifact's)."""
+    if location.section_index is not None:
+        return (location.section_index,)
+    resolution = resolve_anchor(location.anchor, sections, file, junctions=junctions)
+    return resolution.section_indices
+
+
+def _mapping_row(m: Any, sections: tuple[int, ...]) -> ExpectedMapping:
+    """The metrics-space mapping row: primary section = the first the
+    location claims, extras = a split anchor's remaining sections."""
+    return ExpectedMapping(
+        section_index=sections[0],
+        control_identifier=m.control_identifier,
+        enhancement_identifier=m.enhancement_identifier,
+        relationship_type=m.relationship_type,
+        extra_section_indices=tuple(sections[1:]),
+    )
+
+
+def _absent_row(a: Any, sections: tuple[int, ...]) -> ExpectedAbsent:
+    return ExpectedAbsent(
+        section_index=sections[0],
+        identifier=a.control_identifier,
+        relationship_type=a.relationship_type,
+        extra_section_indices=tuple(sections[1:]),
+    )
+
+
+def _unadjudicated_row(u: Any, sections: tuple[int, ...]) -> Unadjudicated:
+    return Unadjudicated(
+        section_index=sections[0],
+        identifier=u.control_identifier,
+        extra_section_indices=tuple(sections[1:]),
+    )
+
+
 def _ground_truth_for(seeded: SeededDataset) -> dict[str, GroundTruth]:
     """The manifest's ground truth in identifier space, keyed by seeded
     artifact id (the metrics' vocabulary; `resolve_ground_truth` has
-    already pinned every identifier to the real release)."""
+    already pinned every identifier to the real release). Anchored
+    expectations (S9-02) resolve against THEIR OWN artifact's seeded
+    sections with the dataset's sectioning junctions; a split anchor
+    keeps its extra sections on the row (one expectation, satisfied on
+    any overlapping section)."""
+    junctions = ("\n",) if seeded.sectioning == SECTIONING_FIXED else PRODUCTION_ANCHOR_JUNCTIONS
     truth: dict[str, GroundTruth] = {}
     for seeded_artifact in seeded.artifacts:
+        file = seeded_artifact.entry.file
+        sections = seeded_artifact.sections
         truth[seeded_artifact.artifact_id] = GroundTruth(
             expected=tuple(
-                ExpectedMapping(
-                    section_index=m.section_index,
-                    control_identifier=m.control_identifier,
-                    enhancement_identifier=m.enhancement_identifier,
-                    relationship_type=m.relationship_type,
-                )
+                _mapping_row(m, _location_sections(m, sections, file, junctions))
                 for m in seeded_artifact.entry.expected_mappings
             ),
             absent=tuple(
-                ExpectedAbsent(
-                    section_index=a.section_index,
-                    identifier=a.control_identifier,
-                    relationship_type=a.relationship_type,
-                )
+                _absent_row(a, _location_sections(a, sections, file, junctions))
                 for a in seeded_artifact.entry.expected_absent
             ),
             unadjudicated=tuple(
-                Unadjudicated(section_index=u.section_index, identifier=u.control_identifier)
+                _unadjudicated_row(u, _location_sections(u, sections, file, junctions))
                 for u in seeded_artifact.entry.unadjudicated
             ),
         )
@@ -3187,6 +3333,14 @@ def test_mapping_evaluation_verified_run(eval_runtime: SimpleNamespace) -> None:
         for artifact_id, truth in ground_truth_by_artifact.items()
         if artifact_id in scored_results
     }
+    # S9-02: split anchors ride the report (sha256 prefixes + section
+    # indices, never the anchor text), keyed by seeded artifact id.
+    split_by_file = {a.entry.file: a.split_anchors for a in loaded}
+    split_anchors_by_artifact = {
+        seeded_artifact.artifact_id: split_by_file[seeded_artifact.entry.file]
+        for seeded_artifact in seeded.artifacts
+        if split_by_file[seeded_artifact.entry.file]
+    }
     report = build_report(
         manifest=manifest,
         manifest_sha256=manifest_sha256,
@@ -3202,6 +3356,7 @@ def test_mapping_evaluation_verified_run(eval_runtime: SimpleNamespace) -> None:
         config_freeze=config_freeze,
         adversarial_results=adversarial_results,
         known_pairs=known_pairs,
+        split_anchors_by_artifact=split_anchors_by_artifact,
     )
     print(format_report(report))
     print(f"  report written: {write_mapping_report(report, results_root())}")

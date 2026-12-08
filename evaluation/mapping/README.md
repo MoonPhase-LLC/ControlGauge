@@ -92,6 +92,30 @@ Per artifact:
   carries no `unadjudicated` lists.
 - `category`, `scenarios`, `rationale` per artifact.
 
+## Anchors and sectioning modes (S9-02)
+
+Every expectation carries EXACTLY ONE of `section_index` or `anchor`.
+An `anchor` is a verbatim 12-300 char span occurring exactly once in
+the artifact's sectioned text (the loader refuses `anchor_not_found` /
+`anchor_not_unique`; the same anchor text may be used by at most one
+expectation per artifact). A unique anchor resolves to the section
+containing it; an anchor spanning a section boundary resolves to ALL
+overlapping sections, is satisfied by a candidate on any of them, and
+is listed in the report's top-level `split_anchors` field -- one row
+per split: `{artifact_file, anchor_sha256_prefix (12 hex chars),
+section_indices}`. The anchor TEXT is never written to a report.
+An anchored `expected_mappings` row authors NO `section_locator` --
+its locator is the resolved section's.
+
+Manifest-level `sectioning` chooses how sections are cut: the default
+`fixed_lines_15` is the 1.1.0 convention byte-for-byte (resolution
+there is exact -- the line blocks joined with newlines reconstruct the
+artifact text), while `production` seeds sections from the REAL
+parsers (`parse_txt` / `parse_docx` / `parse_csv` by artifact format;
+`format` may be `docx`) and refuses section-index expectations
+(ordinals are not stable there) and any parse that is not cleanly
+`parsed`. Anchors resolve within their own artifact only.
+
 Distinctness rule (owner directive): evidence **relevance**, evidence
 **sufficiency**, **implementation status**, and **final assessment
 determinations** stay explicitly distinct. The relationship type
