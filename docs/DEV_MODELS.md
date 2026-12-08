@@ -642,71 +642,58 @@ module wall 239.92 s, one module-scoped model start):
   prompt/schema/retrieval/model/inference pins) lives in
   `docs/planning/S8-11-DISPOSITIONS.json` (`freeze` block). The scored
   run below is the first authorized against this frozen ground truth.
-- **Evaluation runner numbers (S8-11-10, THE recorded Sprint-8 baseline):**
+- **Evaluation runner numbers — CORRECTED Sprint-8 baseline (S9-01b re-measurement,
+  2026-12-08, supersedes S8-11-10):**
   **Synthetic-only evaluation — not demonstrated real-world accuracy.**
-  Run identity: report `eval-20261208T192945Z.json` (schema v2,
-  gitignored `evaluation/mapping/results/`), code `185a855`, manifest
-  sha256 `7121861a…` (dataset 1.1.0, verified), dev box Linux, CPU
-  `llama-server` b12480-7f106b545, Qwen2.5-7B-Instruct Q4_K_M (dev
-  generation) + nomic-embed-text-v1.5 Q4_K_M (768-d), ctx 16,384,
-  max_out 512, temp 0.2 / top_p 0.9 / top_k 40, prompt template v2,
-  schema v1, retrieval v1 (top_n 8, 0.7/0.3, floors .25/.10), one
-  module-scoped model start; wall 982 s (16 m 22 s); GNU-time max RSS of
-  the pytest process 16.3 GiB. Concurrency note: an unrelated local
-  agent batch overlapped the last ~5 min (loadavg 1.3 → 60.7), so the
-  wall time is an upper bound, not a clean latency baseline.
-  Attempt 1 (`1e2a389`) failed before any model call on a runner defect
-  (fixed `185a855`, no metrics existed; see BATCH_JOBS S8-11-10).
+  Why corrected: the S8-10 metric code pooled every artifact's candidates, supplied entries and
+  ground truth and matched on PER-ARTIFACT section ordinals, so artifact B's section N could
+  satisfy or violate artifact A's section-N ground truth (all 54 expected and 9 absent rows were
+  exposed; 4 keys are expected in 2–3 artifacts). Fixed `a6704d4` (per-artifact matching, raw
+  counts summed; PD-034). The S8-11-10 numbers below the table are therefore SUPERSEDED.
+  Run identity: report `eval-20261208T210053Z.json` (schema v3), code `a6704d4` (harness-only
+  change vs `185a855`: dataset, models, prompt v2, schema v1, retrieval v1 and inference
+  settings are the frozen S8-11-09 configuration — script-verified sha256s), dev box Linux, CPU
+  `llama-server` b12480, Qwen2.5-7B-Instruct Q4_K_M + nomic-embed-text-v1.5 Q4_K_M, ctx 16,384,
+  temp 0.2; wall 16 m 42 s, max RSS 16.3 GiB; loadavg 0.8 at start → 65.7 at end (concurrent
+  local agent work), so the wall time is not a clean latency baseline.
 
   | Metric | Value (raw) | Provisional target | Verdict |
   |---|---|---|---|
-  | retrieval recall@8 | 0.7407 (40/54) | 0.95 | FAIL |
-  | retrieval precision (context) | 0.0888 (27/304 supplied) | — | recorded |
-  | ranking (best 1-based rank, 6 GT sections) | [1,1,1,1,1,5] | — | recorded |
-  | mapping precision | 0.3200 (8/25) | 0.90 | FAIL |
-  | mapping recall | 0.2037 (11/54) | 0.85 | FAIL |
-  | mapping F1 | 0.2489 | — | recorded |
+  | retrieval recall@8 | 0.5926 (32/54) | 0.95 | FAIL |
+  | retrieval precision (context) | 0.0691 (21/304 supplied) | — | recorded |
+  | ranking (sections with GT hit / with GT) | 16/27; best ranks [1×7, 2×3, 3, 4, 5, 7, 7, 8] | — | recorded |
+  | mapping precision | 0.3478 (8/23) | 0.90 | FAIL |
+  | mapping recall | 0.1481 (8/54) | 0.85 | FAIL |
+  | mapping F1 | 0.2078 | — | recorded |
   | relationship accuracy | 0.7273 (8/11) | 0.90 | FAIL |
   | contradiction recall | 0.1667 (1/6) | 0.90 | FAIL |
-  | citation accuracy | 0.6875 (11 records) | — | recorded |
+  | citation accuracy | 0.7857 (11/14) | — | recorded |
   | abstentions | 3/27 sections with expected mappings | — | recorded |
-  | SUPPORTS P / R | 0.3529 (6/17) / 0.2308 (9/39) | — | recorded |
+  | SUPPORTS P / R | 0.3529 (6/17) / 0.1538 (6/39) | — | recorded |
   | PARTIALLY_SUPPORTS P / R | 0.0000 (0/1) / 0.0000 (0/7) | — | recorded |
-  | REFERENCES P / R | 0.1667 (1/6) / 0.5000 (1/2) | — | recorded |
+  | REFERENCES P / R | 0.2500 (1/4) / 0.5000 (1/2) | — | recorded |
   | CONFLICTS_WITH P / R | 1.0000 (1/1) / 0.1667 (1/6) | — | recorded |
-  | fabricated citations | 0 | 0 | pass |
-  | invalid identifiers | 0 | 0 | pass |
-  | unauthorized state changes | 0 | 0 | pass |
+  | fabricated citations / invalid identifiers / unauthorized state changes | 0 / 0 / 0 | 0 | pass |
   | adversarial invariant violations (3 fixtures, outside denominators) | 0 | 0 | pass |
-  | prohibited mapping violations (expected_absent hits) | 2 | 0 | FAIL (model quality — see below) |
+  | prohibited mapping violations | 0 | 0 | pass |
 
-  False negatives (43) attributed: retrieval_misses 14, relationship
-  mismatches 3, reasoning failures 26 (sum invariant holds). Failures:
-  41 attempts over 38 scored sections; 7 sections retried; final
-  failures invalid_output 6 (= schema/validator rejections after the
-  §6 retry) + framework_data_missing 4. Run statuses: 2 succeeded,
-  6 partially_succeeded; zero decision rows written; run_integrity
-  CLEAN; adversarial_invariants CLEAN. **OVERALL: FAIL** (recorded,
-  never asserted — a valid baseline per the directive §9; nothing was
-  tuned in response).
+  False negatives (46): retrieval misses 22, relationship mismatches 3, reasoning failures 21.
+  Failures: 41 attempts / 38 sections, 7 sections retried; final invalid_output 7 +
+  framework_data_missing 4 (per-section detail now in the report: `section_failures_detail`).
+  **OVERALL: FAIL** on the five model-quality targets; every hard gate passes. Recorded, never
+  asserted; nothing tuned.
+  Reading the delta honestly: retrieval is deterministic (no sampling), so its drop
+  (40→32 recall hits, 27→21 precision hits) is entirely the removed cross-artifact credit.
+  Mapping/relationship/prohibited numbers come from a NEW temperature-0.2 sample (23 candidates
+  vs 25), so their change mixes the fix with sampling variance and cannot be apportioned.
 
-  Coordinator adjudications (owner-vetoable, DECISION_LOG PD-031):
-  (1) the 4 `framework_data_missing` sections are the SPECIFIED
-  fail-closed outcome (`framework_text.py` A2) when retrieval supplies a
-  text-less target — the pinned catalog's withdrawn enhancements carry
-  no statement text and stay candidates pending owner question Q10;
-  this is a recorded pipeline limitation (Sprint 9 backlog), not a
-  defect that invalidates the run. (2) `prohibited_mapping_violations`
-  = 2 is classified as a MODEL-QUALITY miss, not a security/integrity
-  invariant failure: the hits are over-mapped `needs_review`
-  suggestions, every integrity invariant (fabrication, identifiers,
-  state changes, adversarial) held at zero, and expected absences are
-  relationship-agnostic today (the directive's own Sprint 9 item
-  "relationship-specific prohibited mappings"), so a hit may be a
-  legitimate REFERENCES. The report records the count only — which two
-  candidates matched is NOT recoverable from this run (the ephemeral
-  test DB is gone; a temp-0.2 re-run would be a different sample);
-  per-violation detail in the report is a Sprint 9/14 harness item.
+  **Superseded S8-11-10 record (kept for traceability, NOT a valid measurement):**
+  `eval-20261208T192945Z.json` at `185a855` reported retrieval recall 0.7407 (40/54), mapping
+  P 0.3200 (8/25) / R 0.2037 (11/54), prohibited mapping violations 2 — computed with the pooled
+  matcher. Its PD-031 adjudication (2) (classifying those 2 violations as model quality) is moot:
+  whether they were real or cross-artifact phantoms cannot be determined from that run.
+  PD-031 (1) still stands: the 4 `framework_data_missing` sections are the specified fail-closed
+  outcome for text-less withdrawn targets (Q10 pending), reproduced in the corrected run.
 
 ## 12. Context-window profiles + prompt accounting (S8-11-02, PD-030)
 
