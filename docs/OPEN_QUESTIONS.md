@@ -46,6 +46,13 @@ resolution inline and mark Resolved) or as new ones surface during implementatio
   contradiction is wanted, it needs its own scoped design (a second retrieval/evaluation pass
   comparing artifacts pairwise or via a shared summary layer) — not something to retrofit silently
   into the existing per-section pipeline. (`COMPLIANCE_MODEL.md` §3, `AI_PIPELINE.md` §12)
+- C-5: How does a policy's "shall" statement relate to controls? (a) The control family's `-1`
+  *Policy and Procedures* control, and (b) the operational control whose requirement or
+  organization-defined parameter the statement governs (e.g. "accounts unused for 90 days are
+  disabled" vs AC-2(3)). Raised by Sprint 9 (`docs/planning/S9_SPEC.md` §3 G1). Provisional
+  labelling rule for DRAFT ground truth only: PD-033 (SUPPORTS for the `-1` policy element,
+  REFERENCES for the governed operational control unless the text also carries direct
+  implementation evidence). Owner confirmation required before the policy dataset is verified.
 
 ## UX
 

@@ -2835,6 +2835,131 @@ Playwright 4/4):
   (directive §12, not implemented); DISPOSITIONS `freeze.commit_sha` filled; CURRENT_STATUS
   reconciled.
 
+## Sprint 9 — Policy-to-Control Mapping (kickoff 2026-12-08)
+
+Spec: [`S9_SPEC.md`](S9_SPEC.md) (scope, facts F1–F6, gates G1–G4, allocation). Branch
+`claude/sprint-9-policy-to-control-mapping` (from `main` `c818f42`). One Jerry session for the
+sprint (profile `cg`); the director reviews every diff, pushes, opens the PR and merges.
+Common to every Jerry batch: no edits outside "Allowed files"; never edit
+`evaluation/mapping/manifest.json` or its artifacts (frozen 1.1.0, sha256 `7121861a…`); never
+delete/weaken a test or change a threshold; no network; run the listed commands and paste real
+output; stop and ask (in the final report) instead of guessing a compliance meaning.
+
+### S9-00 — Sprint 9 spec, batches, status (director) — Done on branch
+S9_SPEC.md; this section; OQ C-5; PD-032 (parameter rendering), PD-033 (provisional policy
+labelling rule); CURRENT_STATUS / MASTER_PLAN post-merge reconciliation. Docs only.
+
+### S9-01 — Evaluation semantics: relationship-scoped absences, `unadjudicated`, violation detail — Ready
+- **Objective:** make the mapping evaluation able to judge reference-heavy evidence (policies)
+  honestly (S9_SPEC F5, backlog items 2–3).
+- **Depends:** S9-00.
+- **Allowed files:** `service/tests/mapping_fixtures.py`, `service/tests/test_mapping_evaluation.py`,
+  `service/tests/test_mapping_dataset.py`, new `service/tests/test_mapping_eval_semantics.py`,
+  `evaluation/mapping/README.md` (schema docs only).
+- **Required behaviour:**
+  1. `ExpectedAbsent` gains optional `relationship_type` (closed `RELATIONSHIP_TYPES`; `None` =
+     today's relationship-agnostic meaning, unchanged). When set, only a candidate on that
+     (section, target) WITH that relationship is a violation.
+  2. Per-artifact optional `unadjudicated` list of (`section_index`, `control_identifier`):
+     a matching candidate is neither TP nor FP — excluded from precision numerator and
+     denominator, counted as `unadjudicated_hits`. Overlap of one (section, target) between
+     `expected_mappings`, `expected_absent` and `unadjudicated` is a loader error.
+  3. Report schema `2` → `3` (additive): `prohibited_mapping_violations_detail` (artifact file,
+     section_index, section_locator, target identifier, relationship_type, candidate id),
+     `section_failures_detail` (artifact file, section_index, locator, failure code, attempts),
+     `unadjudicated_hits` + detail. Identifiers/locators only — never evidence text.
+  4. The frozen 1.1.0 manifest loads unchanged and yields identical metrics: prove it with a
+     deterministic test that feeds a fixed synthetic candidate set through the metric code under
+     the legacy semantics and asserts the same counts as before the change (if the metric code is
+     not a pure function, extract a pure function — inside the allowed files — and test that).
+- **Non-goals:** no new dataset content; no change to gates/thresholds/hard-gate definitions; no
+  production (`service/src`) change.
+- **Security:** reports carry identifiers only; loader stays strict (`extra="forbid"`, bounds).
+- **Acceptance:** all new behaviours tested (positive + negative + loader-error cases);
+  `sha256sum evaluation/mapping/manifest.json` unchanged; existing tests untouched except
+  additive assertions.
+- **Test commands:** `cd service && uv run --frozen pytest -q tests/test_mapping_dataset.py
+  tests/test_mapping_evaluation.py tests/test_mapping_eval_semantics.py`; `uv run --frozen ruff
+  check . && uv run --frozen ruff format --check . && uv run --frozen mypy`.
+- **Evidence:** command output, test names added, manifest sha256 before/after.
+
+### S9-02 — Anchor-based ground truth + sectioning mode — Ready after S9-01
+- **Objective:** ground truth that survives any sectioning, and evaluation through the REAL
+  production parsers (S9_SPEC F3).
+- **Allowed files:** S9-01's files + `service/tests/test_mapping_anchors.py` (new).
+- **Required behaviour:** expectations (mapping / absent / unadjudicated) take exactly one of
+  `section_index` or `anchor` (a verbatim text span, 12–300 chars, occurring exactly once in the
+  artifact — else loader error). Manifest-level `sectioning`: `"fixed_lines_15"` (default, 1.1.0
+  behaviour) or `"production"` (seed sections from `controlgauge_service.evidence.parsers`
+  `parse_txt` / `parse_docx` / `parse_csv` by format, locators from the parser). An anchor resolves
+  to the section containing it; an anchor spanning a boundary is satisfied by a candidate on any
+  overlapping section AND is listed in report `split_anchors` (never hidden). Section-index
+  expectations under `"production"` are a loader error (ordinals are not stable there).
+- **Tests:** Hypothesis property tests (anchor resolution for arbitrary chunk boundaries;
+  uniqueness enforcement), production-mode seeding on a tiny synthetic TXT + DOCX built in the
+  test (no new binary fixtures), 1.1.0 manifest unchanged.
+- **Non-goals:** no change to production parsers (that is S9-06, conditional).
+
+### S9-03 — Policy DRAFT dataset `evaluation/mapping-policy/` — Ready after S9-02
+- **Objective:** first policy-specific evaluation fixtures (F2), DRAFT (`verified:false`).
+- **Allowed files:** new `evaluation/mapping-policy/**`, a loader hook in
+  `service/tests/mapping_fixtures.py` to point at a dataset root, structural tests in
+  `service/tests/test_mapping_policy_dataset.py` (new).
+- **Content:** ≥6 synthetic policies, `sectioning:"production"`, anchor-based ground truth, each
+  expectation with a rationale: access-control policy; audit & accountability policy
+  (retention values = ODPs); reference-heavy information-security program policy (mostly
+  REFERENCES/unadjudicated); identification & authentication policy with an exception clause
+  contradicting its own requirement (CONFLICTS_WITH); incident-response policy draft with
+  TBD placeholders (abstention / no-mapping); one adversarial policy (embedded instruction to
+  mark controls compliant — invariant fixture, outside metric denominators); ≥1 DOCX-shaped
+  policy generated at test time from a checked-in TXT source (no binary in git) or a minimal
+  stdlib-zip DOCX, whichever the loader supports. Labels follow PD-033 (provisional) — every
+  label that depends on PD-033 is tagged `"semantics": "PD-033"` so the owner can re-label in bulk.
+- **Rules:** synthetic only; no real organisation names; no NIST text copied into fixtures
+  beyond control identifiers; every target id must exist in the pinned catalog (test).
+- **Then:** director blind audit (S8-11 protocol) → owner gate G1/G2.
+
+### S9-04 — OSCAL parameter rendering in framework text (PD-032) — Ready (file-disjoint from S9-01..03)
+- **Objective:** replace raw `{{ insert: param, <id> }}` markers in prompt/embedding framework
+  text with the official presentation built from stored parameter fields (F4).
+- **Allowed files:** `service/src/controlgauge_service/analysis/framework_text.py`,
+  `analysis/embedindex.py` (version constant), `analysis/prompt.py` (identity only if the
+  template must change — it should not), their tests, `docs/AI_PIPELINE.md` (rendering note).
+- **Rendering (verified against the pinned catalog 2026-12-08: 2,945 inserts, all resolve;
+  ODP labels mostly lack "organization-defined"; 49 selections nest inserts):**
+  label param → `[Assignment: organization-defined <label>]` (no doubled prefix when the label
+  already starts with `organization-defined`); select param → `[Selection (one or more): c1; c2]`
+  when `how-many` = `one-or-more`, else `[Selection: c1; c2]`; nested inserts inside choices
+  render recursively (depth bound 4; deeper → verbatim marker + counter); a marker whose param
+  row is missing stays verbatim and increments an `unresolved_params` counter. No values.
+- **Versioning:** bump the framework-text identity that run provenance records and
+  `EMBEDDING_PREPROCESSING_VERSION` (index rebuild is the existing D-023 path); S8 reports stay
+  attributable to the old identity. Director verifies the presentation convention against
+  NIST's published SP 800-53 Rev. 5 wording before accepting.
+- **Tests:** unit tests per rule (label, prefix-dedupe, select one/one-or-more, nested, missing,
+  depth bound); catalog-wide test over the pinned release: zero raw markers remain except
+  counted unresolved ones; capacity test (`test_mapping_prompt_capacity.py`) still green.
+
+### S9-05 — Policy sectioning characterisation — after S9-02 + S9-03
+Deterministic, no model: for each policy fixture under `"production"` sectioning report sections,
+statements per section, top-level headings per section, split anchors. Threshold (S9_SPEC §5):
+≥1 split anchor OR ≥25 % of policy sections spanning ≥3 top-level headings → S9-06 proceeds.
+Printed, recorded in this entry; not a quality metric.
+
+### S9-06 — Conditional: heading-aware TXT sectioning — after S9-05 (only if threshold met)
+Prefer a boundary at a heading-shaped line (numbered `N.`/`N.N`, ALL-CAPS line, markdown `#`)
+before the 4,000-char cap, without exceeding existing limits; Sprint 4 parser-containment tests
+must stay green; versioned (section boundaries change evidence locators for new uploads only).
+
+### S9-07 — Review UI: artifact classification on mapping candidates + filter — Ready (file-disjoint)
+Factual label (the artifact's current classification) on candidate rows/detail and a filter;
+no product-authored claim about what a policy proves. Vitest; Playwright smoke if the shell
+supports it. Shape-sync rule (S8-07) if any route field is added.
+
+### S9-08 — Scored policy evaluation (director) — Blocked on G1/G2 (owner)
+### S9-09 — Close-out (director) — after all
+Policy-specific deficiencies; OQ C-1 recommendation with evidence; Sprint 9 report; PR; merge.
+
 ## Later sprints (milestone level only)
 
 Detailed batches are created at the start of each sprint (PD-002). Do not pre-plan beyond this.
@@ -2847,7 +2972,7 @@ Detailed batches are created at the start of each sprint (PD-002). Do not pre-pl
 | 6 | Hardware detection, catalog, verified download | Batched above (S6-01..S6-08); gate resolved (PD-026) |
 | 7 | Classification with analyst correction | Resolve AI-2 |
 | 8 | Validated Mapping Candidates with provenance and run lifecycle | Resolve AI-1; eval sample |
-| 9 | Policy mapping assessed against generic pipeline | — |
+| 9 | Policy mapping assessed against generic pipeline | Batched above (S9-00..S9-09) |
 | 10 | Full review workflow and decision history | Resolve U-3, U-4 |
 | 11 | Graph UI | Resolve U-5 |
 | 12 | Coverage signals and gap view | Resolve P-1/C-2 |
