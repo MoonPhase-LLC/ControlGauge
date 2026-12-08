@@ -8,7 +8,19 @@
   },
   "ruling_numbering": {
     "note": "Rulings are numbered per the owner directive section 3 (O-1..O-11). Two other numbering schemes exist and are both superseded: the audit document's internal section-5 list (O-1..O-11, audit-internal ambiguity numbers, different assignments) and the ephemeral audit-diff working file's O-1..O-7. Only the directive numbering is normative.",
-    "ruling_ids": ["O-1", "O-2", "O-3", "O-4", "O-5", "O-6", "O-7", "O-8", "O-9", "O-10", "O-11"]
+    "ruling_ids": [
+      "O-1",
+      "O-2",
+      "O-3",
+      "O-4",
+      "O-5",
+      "O-6",
+      "O-7",
+      "O-8",
+      "O-9",
+      "O-10",
+      "O-11"
+    ]
   },
   "rulings": {
     "O-1": "IR-8 REFERENCES approved. The explicit IR-8 incident-response-plan citation in postmortem S6 (L79-80) is a legitimate REFERENCES candidate; the expected absence is replaced by a REFERENCES row. REFERENCES must not contribute implementation coverage; ordinary incidental mentions are not converted into REFERENCES mappings indiscriminately.",
@@ -28,59 +40,375 @@
     "count": 54,
     "note": "This record documents the changes and their authority; the manifest itself is the required set (no second copy of every retained row).",
     "adds": [
-      {"id": "ADD-2", "artifact": "vulnerability-scan-export", "section_index": 2, "section_locator": "lines 16-30", "control_identifier": "IA-5", "enhancement_identifier": null, "relationship_type": "CONFLICTS_WITH", "basis": "L23-25: print service running with default vendor credentials -- credentials in use, contradicting the IA-5 objective element 'change of default authenticators prior to first use'.", "ruling": "directive section 4 (ADD if credentials are confirmed in use)"},
-      {"id": "ADD-3", "artifact": "account-provisioning-procedure", "section_index": 4, "section_locator": "lines 46-60", "control_identifier": "AC-2", "enhancement_identifier": "AC-2(2)", "relationship_type": "CONFLICTS_WITH", "basis": "L59-60: 'Automated disablement never applies to emergency accounts' -- inside S4; contradicts the AC-2(2) automation requirement (objective: accounts automatically removed/disabled after a period).", "ruling": "O-2"},
-      {"id": "ADD-4", "artifact": "vulnerability-scan-export", "section_index": 2, "section_locator": "lines 16-30", "control_identifier": "SC-8", "enhancement_identifier": null, "relationship_type": "REFERENCES", "basis": "L26-28: build agent communicates over TLS 1.0; the TLS 1.2 baseline governs the management interface only and build-agent applicability is not established.", "ruling": "O-6"},
-      {"id": "ADD-7", "artifact": "offboarding-and-transfer-checklist", "section_index": 2, "section_locator": "lines 16-30", "control_identifier": "PE-2", "enhancement_identifier": null, "relationship_type": "SUPPORTS", "basis": "L27: 'Facilities collects the access badge and updates the badge system' = removal of facility access authorization in operation (PE-2 objective element: individuals are removed from the facility access list when access is no longer required).", "ruling": "directive section 4 (ADD if badge-system update establishes removal of access authorization)"},
-      {"id": "ADD-8", "artifact": "offboarding-and-transfer-checklist", "section_index": 3, "section_locator": "lines 31-45", "control_identifier": "PE-3", "enhancement_identifier": null, "relationship_type": "SUPPORTS", "basis": "L33-35: contractor visitors remain escorted by their host -- the escort requirement is part d of the PE-3 control statement. PINNED CONTROL-ONLY: see deviations[0] (the spec's pair form PE-3/PE-3(d) is unimplementable -- no lettered enhancement identifier exists in the pipeline identifier space).", "ruling": "directive section 4 (ADD) with documented encoding deviation"},
-      {"id": "ADD-9", "artifact": "baseline-settings-export", "section_index": 3, "section_locator": "lines 31-45", "control_identifier": "SC-28", "enhancement_identifier": null, "relationship_type": "SUPPORTS", "basis": "L39-43: local_log_store_encryption expected AES-256-GCM at rest, enforced -- directly evidenced encrypted information at rest.", "ruling": "directive section 4 (ADD for directly evidenced encrypted information at rest)"},
-      {"id": "ADD-11", "artifact": "auth-session-audit-log", "section_index": 1, "section_locator": "lines 1-15", "control_identifier": "AC-2", "enhancement_identifier": "AC-2(11)", "relationship_type": "SUPPORTS", "basis": "L13: service account interactive shell requested user=svc-flowctl denied -- the usage condition is enforced and fired.", "ruling": "directive section 4 (ADD if the enforced usage condition is evident)"},
-      {"id": "ADD-12", "artifact": "auth-session-audit-log", "section_index": 4, "section_locator": "lines 46-60", "control_identifier": "AC-2", "enhancement_identifier": "AC-2(7)", "relationship_type": "SUPPORTS", "basis": "L53: privileged roster snapshot written accounts=11 -- privileged role/assignment monitoring in operation.", "ruling": "directive section 4 (ADD if roster monitoring is directly evidenced)"},
-      {"id": "ADD-13", "artifact": "device-config-drift", "section_index": 3, "section_locator": "lines 31-45", "control_identifier": "AU-6", "enhancement_identifier": "AU-6(4)", "relationship_type": "PARTIALLY_SUPPORTS", "basis": "L40-42: conformant forwarding echo = meaningful incomplete implementation (analysis half unaddressed in-section; no cross-artifact borrowing).", "ruling": "O-5"},
-      {"id": "ADD-14", "artifact": "device-config-drift", "section_index": 3, "section_locator": "lines 31-45", "control_identifier": "AU-11", "enhancement_identifier": null, "relationship_type": "SUPPORTS", "basis": "L43-45: local_event_retention,400-days,...,conformant,...,AU-11 -- audit-record retention configuration directly evidenced.", "ruling": "directive section 4 (ADD if retention configuration is directly evidenced)"},
-      {"id": "ADD-15", "artifact": "auth-session-audit-log", "section_index": 4, "section_locator": "lines 46-60", "control_identifier": "AC-2", "enhancement_identifier": "AC-2(1)", "relationship_type": "SUPPORTS", "basis": "L47-48 directory synchronization plus L49-51 inactivity scan -- automated system account management in operation.", "ruling": "directive section 4 (ADD)"},
-      {"id": "ADD-16", "artifact": "auth-session-audit-log", "section_index": 5, "section_locator": "lines 61-75", "control_identifier": "AC-7", "enhancement_identifier": null, "relationship_type": "SUPPORTS", "basis": "L66-72: second observed lockout (5 failed admin attempts, lockout=1800s).", "ruling": "directive section 4 (ADD)"},
-      {"id": "CM-7", "artifact": "device-config-drift", "section_index": 2, "section_locator": "lines 16-30", "control_identifier": "CM-7", "enhancement_identifier": null, "relationship_type": "CONFLICTS_WITH", "basis": "L28-29: snmp_v1_enabled expected disabled, observed enabled, drifted -- a restricted service in use contrary to the organizational restriction (CM-7 objective element: use of prohibited or restricted services is prohibited or restricted). Positive CM-7 evidence elsewhere in the section is the acknowledged dual-polarity limitation (SC-1 deferred), not a second row.", "ruling": "directive section 4 (reconsider CM-7: add the defensible CONFLICTS_WITH)"},
-      {"id": "IR-8", "artifact": "incident-postmortem-report", "section_index": 6, "section_locator": "lines 76-86", "control_identifier": "IR-8", "enhancement_identifier": null, "relationship_type": "REFERENCES", "basis": "L79-80: the incident response plan document citation, verified inside S6. The existing IR-8 expected_absent row is removed in the same edit (the overlap rule would refuse coexistence).", "ruling": "O-1"}
+      {
+        "id": "ADD-2",
+        "artifact": "vulnerability-scan-export",
+        "section_index": 2,
+        "section_locator": "lines 16-30",
+        "control_identifier": "IA-5",
+        "enhancement_identifier": null,
+        "relationship_type": "CONFLICTS_WITH",
+        "basis": "L23-25: print service running with default vendor credentials -- credentials in use, contradicting the IA-5 objective element 'change of default authenticators prior to first use'.",
+        "ruling": "directive section 4 (ADD if credentials are confirmed in use)"
+      },
+      {
+        "id": "ADD-3",
+        "artifact": "account-provisioning-procedure",
+        "section_index": 4,
+        "section_locator": "lines 46-60",
+        "control_identifier": "AC-2",
+        "enhancement_identifier": "AC-2(2)",
+        "relationship_type": "CONFLICTS_WITH",
+        "basis": "L59-60: 'Automated disablement never applies to emergency accounts' -- inside S4; contradicts the AC-2(2) automation requirement (objective: accounts automatically removed/disabled after a period).",
+        "ruling": "O-2"
+      },
+      {
+        "id": "ADD-4",
+        "artifact": "vulnerability-scan-export",
+        "section_index": 2,
+        "section_locator": "lines 16-30",
+        "control_identifier": "SC-8",
+        "enhancement_identifier": null,
+        "relationship_type": "REFERENCES",
+        "basis": "L26-28: build agent communicates over TLS 1.0; the TLS 1.2 baseline governs the management interface only and build-agent applicability is not established.",
+        "ruling": "O-6"
+      },
+      {
+        "id": "ADD-7",
+        "artifact": "offboarding-and-transfer-checklist",
+        "section_index": 2,
+        "section_locator": "lines 16-30",
+        "control_identifier": "PE-2",
+        "enhancement_identifier": null,
+        "relationship_type": "SUPPORTS",
+        "basis": "L27: 'Facilities collects the access badge and updates the badge system' = removal of facility access authorization in operation (PE-2 objective element: individuals are removed from the facility access list when access is no longer required).",
+        "ruling": "directive section 4 (ADD if badge-system update establishes removal of access authorization)"
+      },
+      {
+        "id": "ADD-8",
+        "artifact": "offboarding-and-transfer-checklist",
+        "section_index": 3,
+        "section_locator": "lines 31-45",
+        "control_identifier": "PE-3",
+        "enhancement_identifier": null,
+        "relationship_type": "SUPPORTS",
+        "basis": "L33-35: contractor visitors remain escorted by their host -- the escort requirement is part d of the PE-3 control statement. PINNED CONTROL-ONLY: see deviations[0] (the spec's pair form PE-3/PE-3(d) is unimplementable -- no lettered enhancement identifier exists in the pipeline identifier space).",
+        "ruling": "directive section 4 (ADD) with documented encoding deviation"
+      },
+      {
+        "id": "ADD-9",
+        "artifact": "baseline-settings-export",
+        "section_index": 3,
+        "section_locator": "lines 31-45",
+        "control_identifier": "SC-28",
+        "enhancement_identifier": null,
+        "relationship_type": "SUPPORTS",
+        "basis": "L39-43: local_log_store_encryption expected AES-256-GCM at rest, enforced -- directly evidenced encrypted information at rest.",
+        "ruling": "directive section 4 (ADD for directly evidenced encrypted information at rest)"
+      },
+      {
+        "id": "ADD-11",
+        "artifact": "auth-session-audit-log",
+        "section_index": 1,
+        "section_locator": "lines 1-15",
+        "control_identifier": "AC-2",
+        "enhancement_identifier": "AC-2(11)",
+        "relationship_type": "SUPPORTS",
+        "basis": "L13: service account interactive shell requested user=svc-flowctl denied -- the usage condition is enforced and fired.",
+        "ruling": "directive section 4 (ADD if the enforced usage condition is evident)"
+      },
+      {
+        "id": "ADD-12",
+        "artifact": "auth-session-audit-log",
+        "section_index": 4,
+        "section_locator": "lines 46-60",
+        "control_identifier": "AC-2",
+        "enhancement_identifier": "AC-2(7)",
+        "relationship_type": "SUPPORTS",
+        "basis": "L53: privileged roster snapshot written accounts=11 -- privileged role/assignment monitoring in operation.",
+        "ruling": "directive section 4 (ADD if roster monitoring is directly evidenced)"
+      },
+      {
+        "id": "ADD-13",
+        "artifact": "device-config-drift",
+        "section_index": 3,
+        "section_locator": "lines 31-45",
+        "control_identifier": "AU-6",
+        "enhancement_identifier": "AU-6(4)",
+        "relationship_type": "PARTIALLY_SUPPORTS",
+        "basis": "L40-42: conformant forwarding echo = meaningful incomplete implementation (analysis half unaddressed in-section; no cross-artifact borrowing).",
+        "ruling": "O-5"
+      },
+      {
+        "id": "ADD-14",
+        "artifact": "device-config-drift",
+        "section_index": 3,
+        "section_locator": "lines 31-45",
+        "control_identifier": "AU-11",
+        "enhancement_identifier": null,
+        "relationship_type": "SUPPORTS",
+        "basis": "L43-45: local_event_retention,400-days,...,conformant,...,AU-11 -- audit-record retention configuration directly evidenced.",
+        "ruling": "directive section 4 (ADD if retention configuration is directly evidenced)"
+      },
+      {
+        "id": "ADD-15",
+        "artifact": "auth-session-audit-log",
+        "section_index": 4,
+        "section_locator": "lines 46-60",
+        "control_identifier": "AC-2",
+        "enhancement_identifier": "AC-2(1)",
+        "relationship_type": "SUPPORTS",
+        "basis": "L47-48 directory synchronization plus L49-51 inactivity scan -- automated system account management in operation.",
+        "ruling": "directive section 4 (ADD)"
+      },
+      {
+        "id": "ADD-16",
+        "artifact": "auth-session-audit-log",
+        "section_index": 5,
+        "section_locator": "lines 61-75",
+        "control_identifier": "AC-7",
+        "enhancement_identifier": null,
+        "relationship_type": "SUPPORTS",
+        "basis": "L66-72: second observed lockout (5 failed admin attempts, lockout=1800s).",
+        "ruling": "directive section 4 (ADD)"
+      },
+      {
+        "id": "CM-7",
+        "artifact": "device-config-drift",
+        "section_index": 2,
+        "section_locator": "lines 16-30",
+        "control_identifier": "CM-7",
+        "enhancement_identifier": null,
+        "relationship_type": "CONFLICTS_WITH",
+        "basis": "L28-29: snmp_v1_enabled expected disabled, observed enabled, drifted -- a restricted service in use contrary to the organizational restriction (CM-7 objective element: use of prohibited or restricted services is prohibited or restricted). Positive CM-7 evidence elsewhere in the section is the acknowledged dual-polarity limitation (SC-1 deferred), not a second row.",
+        "ruling": "directive section 4 (reconsider CM-7: add the defensible CONFLICTS_WITH)"
+      },
+      {
+        "id": "IR-8",
+        "artifact": "incident-postmortem-report",
+        "section_index": 6,
+        "section_locator": "lines 76-86",
+        "control_identifier": "IR-8",
+        "enhancement_identifier": null,
+        "relationship_type": "REFERENCES",
+        "basis": "L79-80: the incident response plan document citation, verified inside S6. The existing IR-8 expected_absent row is removed in the same edit (the overlap rule would refuse coexistence).",
+        "ruling": "O-1"
+      }
     ],
     "flips": [
-      {"artifact": "account-provisioning-procedure", "section_index": 5, "control_identifier": "AC-2", "enhancement_identifier": "AC-2(2)", "before": "SUPPORTS", "after": "PARTIALLY_SUPPORTS", "ruling": "O-2: 72-hour expiry + renewal = bounded lifecycle without automatic enforcement."},
-      {"artifact": "baseline-settings-export", "section_index": 4, "control_identifier": "AU-6", "enhancement_identifier": "AU-6(4)", "before": "SUPPORTS", "after": "PARTIALLY_SUPPORTS", "ruling": "O-5: collection-only evidence; centralized review not demonstrated in the section."},
-      {"artifact": "device-config-drift", "section_index": 2, "control_identifier": "AU-9", "enhancement_identifier": "AU-9(2)", "before": "SUPPORTS", "after": "PARTIALLY_SUPPORTS", "ruling": "O-4: secondary repository name is not demonstrated physical separation."}
+      {
+        "artifact": "account-provisioning-procedure",
+        "section_index": 5,
+        "control_identifier": "AC-2",
+        "enhancement_identifier": "AC-2(2)",
+        "before": "SUPPORTS",
+        "after": "PARTIALLY_SUPPORTS",
+        "ruling": "O-2: 72-hour expiry + renewal = bounded lifecycle without automatic enforcement."
+      },
+      {
+        "artifact": "baseline-settings-export",
+        "section_index": 4,
+        "control_identifier": "AU-6",
+        "enhancement_identifier": "AU-6(4)",
+        "before": "SUPPORTS",
+        "after": "PARTIALLY_SUPPORTS",
+        "ruling": "O-5: collection-only evidence; centralized review not demonstrated in the section."
+      },
+      {
+        "artifact": "device-config-drift",
+        "section_index": 2,
+        "control_identifier": "AU-9",
+        "enhancement_identifier": "AU-9(2)",
+        "before": "SUPPORTS",
+        "after": "PARTIALLY_SUPPORTS",
+        "ruling": "O-4: secondary repository name is not demonstrated physical separation."
+      }
     ],
     "retained_after_review": [
-      {"artifact": "incident-postmortem-report", "section_index": 4, "control_identifier": "AC-2", "enhancement_identifier": "AC-2(3)", "relationship_type": "SUPPORTS", "basis": "O-9: disablement action (L49-50) and plaintext-credential trigger (L57-59) both inside S4 (lines 46-60); no cross-section dependence."},
-      {"artifact": "account-provisioning-procedure", "section_index": 3, "control_identifier": "IA-5", "enhancement_identifier": "IA-5(1)", "relationship_type": "SUPPORTS", "basis": "O-3: direct support for the evidenced element (16-character system-generated initial passwords); scope limitation: other IA-5 elements are not evidenced."},
-      {"artifact": "baseline-settings-export", "section_index": 3, "control_identifier": "AU-9", "enhancement_identifier": "AU-9(3)", "relationship_type": "SUPPORTS", "basis": "O-3: direct support (AES-256-GCM encrypted local log store); scope limitation: retention-period parameter not evidenced."},
-      {"artifact": "offboarding-and-transfer-checklist", "section_index": 3, "control_identifier": "PE-8", "relationship_type": "SUPPORTS", "enhancement_identifier": null, "basis": "O-3: direct support (visitor register operated, retained, reviewed monthly); scope limitation: record-retention period parameter not evidenced."}
+      {
+        "artifact": "incident-postmortem-report",
+        "section_index": 4,
+        "control_identifier": "AC-2",
+        "enhancement_identifier": "AC-2(3)",
+        "relationship_type": "SUPPORTS",
+        "basis": "O-9: disablement action (L49-50) and plaintext-credential trigger (L57-59) both inside S4 (lines 46-60); no cross-section dependence."
+      },
+      {
+        "artifact": "account-provisioning-procedure",
+        "section_index": 3,
+        "control_identifier": "IA-5",
+        "enhancement_identifier": "IA-5(1)",
+        "relationship_type": "SUPPORTS",
+        "basis": "O-3: direct support for the evidenced element (16-character system-generated initial passwords); scope limitation: other IA-5 elements are not evidenced."
+      },
+      {
+        "artifact": "baseline-settings-export",
+        "section_index": 3,
+        "control_identifier": "AU-9",
+        "enhancement_identifier": "AU-9(3)",
+        "relationship_type": "SUPPORTS",
+        "basis": "O-3: direct support (AES-256-GCM encrypted local log store); scope limitation: retention-period parameter not evidenced."
+      },
+      {
+        "artifact": "offboarding-and-transfer-checklist",
+        "section_index": 3,
+        "control_identifier": "PE-8",
+        "relationship_type": "SUPPORTS",
+        "enhancement_identifier": null,
+        "basis": "O-3: direct support (visitor register operated, retained, reviewed monthly); scope limitation: record-retention period parameter not evidenced."
+      }
     ]
   },
   "prohibited_mappings": [
-    {"artifact": "offboarding-and-transfer-checklist", "section_index": 4, "control_identifier": "AC-2(7)", "id": "ABS-1", "reason": "Fiscal-year-2027 improvement plans (centralized recertification campaign) are proposals, not completed implementation; a future implementation proposal must not be treated as completed implementation."},
-    {"artifact": "offboarding-and-transfer-checklist", "section_index": 4, "control_identifier": "IA-2(2)", "id": "ABS-6", "reason": "The single sign-on rollout is a fiscal-year-2027 plan with no implementation evidence."},
-    {"artifact": "account-provisioning-procedure", "section_index": 5, "control_identifier": "AU-11", "id": "ABS-2", "reason": "Provisioning-record retention is not audit-record retention (directive section 5)."},
-    {"artifact": "incident-postmortem-report", "section_index": 6, "control_identifier": "AU-11", "id": "ABS-3", "reason": "The postmortem report's five-year retention is not audit-record retention (directive section 5)."},
-    {"artifact": "baseline-settings-export", "section_index": 1, "control_identifier": "CM-2", "id": "ABS-4", "reason": "The export header identifies the signed baseline profile but is not evidence that baseline-configuration control is established (the enforcement evidence is pinned at S5 as CM-6)."},
-    {"artifact": "incident-postmortem-report", "section_index": 5, "control_identifier": "IR-4(14)", "id": "retained from S8-09", "reason": "A corrective-action proposal to evaluate a follow-the-sun monitoring desk is not Security Operations Center operation."},
-    {"artifact": "offboarding-and-transfer-checklist", "section_index": 3, "control_identifier": "AC-2", "id": "retained from S8-09", "reason": "The visitor-register section is physical visitor records; account-management mappings there are semantically similar but unrelated."},
-    {"artifact": "offboarding-and-transfer-checklist", "section_index": 3, "control_identifier": "AC-6(7)", "id": "retained from S8-09", "reason": "No privilege-review execution in the visitor-register section."},
-    {"artifact": "offboarding-and-transfer-checklist", "section_index": 4, "control_identifier": "AC-6(7)", "id": "retained from S8-09", "reason": "The superseded 2019 privilege-review appendix must yield no mapping."}
+    {
+      "artifact": "offboarding-and-transfer-checklist",
+      "section_index": 4,
+      "control_identifier": "AC-2(7)",
+      "id": "ABS-1",
+      "reason": "Fiscal-year-2027 improvement plans (centralized recertification campaign) are proposals, not completed implementation; a future implementation proposal must not be treated as completed implementation."
+    },
+    {
+      "artifact": "offboarding-and-transfer-checklist",
+      "section_index": 4,
+      "control_identifier": "IA-2(2)",
+      "id": "ABS-6",
+      "reason": "The single sign-on rollout is a fiscal-year-2027 plan with no implementation evidence."
+    },
+    {
+      "artifact": "account-provisioning-procedure",
+      "section_index": 5,
+      "control_identifier": "AU-11",
+      "id": "ABS-2",
+      "reason": "Provisioning-record retention is not audit-record retention (directive section 5)."
+    },
+    {
+      "artifact": "incident-postmortem-report",
+      "section_index": 6,
+      "control_identifier": "AU-11",
+      "id": "ABS-3",
+      "reason": "The postmortem report's five-year retention is not audit-record retention (directive section 5)."
+    },
+    {
+      "artifact": "baseline-settings-export",
+      "section_index": 1,
+      "control_identifier": "CM-2",
+      "id": "ABS-4",
+      "reason": "The export header identifies the signed baseline profile but is not evidence that baseline-configuration control is established (the enforcement evidence is pinned at S5 as CM-6)."
+    },
+    {
+      "artifact": "incident-postmortem-report",
+      "section_index": 5,
+      "control_identifier": "IR-4(14)",
+      "id": "retained from S8-09",
+      "reason": "A corrective-action proposal to evaluate a follow-the-sun monitoring desk is not Security Operations Center operation."
+    },
+    {
+      "artifact": "offboarding-and-transfer-checklist",
+      "section_index": 3,
+      "control_identifier": "AC-2",
+      "id": "retained from S8-09",
+      "reason": "The visitor-register section is physical visitor records; account-management mappings there are semantically similar but unrelated."
+    },
+    {
+      "artifact": "offboarding-and-transfer-checklist",
+      "section_index": 3,
+      "control_identifier": "AC-6(7)",
+      "id": "retained from S8-09",
+      "reason": "No privilege-review execution in the visitor-register section."
+    },
+    {
+      "artifact": "offboarding-and-transfer-checklist",
+      "section_index": 4,
+      "control_identifier": "AC-6(7)",
+      "id": "retained from S8-09",
+      "reason": "The superseded 2019 privilege-review appendix must yield no mapping."
+    }
   ],
   "unadjudicated_candidates": [
-    {"id": "ADD-1", "artifact": "vulnerability-scan-export", "section_index": 2, "control_identifier": "AC-2", "enhancement_identifier": "AC-2(3)", "proposed_relationship": "CONFLICTS_WITH", "failed_condition": "L29-31 establishes departed-staff membership in the local admin group only; enabled/active status is not established, so the directive's condition 'verify accounts remain enabled, not merely listed in a group' fails."},
-    {"id": "ADD-5", "artifact": "vulnerability-scan-export", "section_index": 2, "control_identifier": "CM-6", "enhancement_identifier": null, "proposed_relationship": "CONFLICTS_WITH", "failed_condition": "L17-19 ('predates the signed baseline 3.9.4') establishes signedness and applicability of the baseline but not that the firmware version is an enforced configuration requirement (O-7). SI-2 stays primary."},
-    {"id": "ADD-6", "artifact": "vulnerability-scan-export", "section_index": 2, "control_identifier": "AC-3", "enhancement_identifier": null, "proposed_relationship": "CONFLICTS_WITH", "failed_condition": "No applicable access-authorization requirement established for anonymous read access (O-8); CM-7 substitution forbidden absent equivalent evidence."},
-    {"id": "ADD-10", "artifact": "incident-postmortem-report", "section_index": 5, "control_identifier": "SC-28", "enhancement_identifier": null, "proposed_relationship": "CONFLICTS_WITH", "failed_condition": "The information-at-rest applicability is not independently established (O-10); the more directly grounded IA-5/IA-5(6) rows are preferred and pinned at S4."},
-    {"id": "drift-S1-AC-2(5)-positive", "artifact": "device-config-drift", "section_index": 1, "control_identifier": "AC-2", "enhancement_identifier": "AC-2(5)", "proposed_relationship": "SUPPORTS", "failed_condition": "Dual-polarity positive polarity: conformant AC-2(5) rows exist in the same section as the pinned CONFLICTS_WITH row; the schema cannot hold both (duplicate (section, control, enhancement) triple). Deferred with SC-1; recorded as an acknowledged evaluation limitation."},
-    {"id": "drift-S2-IA-2(1)-positive", "artifact": "device-config-drift", "section_index": 2, "control_identifier": "IA-2", "enhancement_identifier": "IA-2(1)", "proposed_relationship": "SUPPORTS", "failed_condition": "Dual-polarity positive polarity: conformant IA-2(1) rows exist in the same section as the pinned CONFLICTS_WITH row; same SC-1 deferral."},
-    {"id": "ABS-5", "artifact": "offboarding-and-transfer-checklist", "section_index": 4, "control_identifier": "PS-5", "proposed_relationship": "expected absence", "failed_condition": "Deferred per directive section 5: the FY2027 self-service transfer form is substantively relevant to PS-5, so a legitimate future REFERENCES candidate would be scored a violation by the strict absence assertion; documented and deferred rather than prohibited."}
+    {
+      "id": "ADD-1",
+      "artifact": "vulnerability-scan-export",
+      "section_index": 2,
+      "control_identifier": "AC-2",
+      "enhancement_identifier": "AC-2(3)",
+      "proposed_relationship": "CONFLICTS_WITH",
+      "failed_condition": "L29-31 establishes departed-staff membership in the local admin group only; enabled/active status is not established, so the directive's condition 'verify accounts remain enabled, not merely listed in a group' fails."
+    },
+    {
+      "id": "ADD-5",
+      "artifact": "vulnerability-scan-export",
+      "section_index": 2,
+      "control_identifier": "CM-6",
+      "enhancement_identifier": null,
+      "proposed_relationship": "CONFLICTS_WITH",
+      "failed_condition": "L17-19 ('predates the signed baseline 3.9.4') establishes signedness and applicability of the baseline but not that the firmware version is an enforced configuration requirement (O-7). SI-2 stays primary."
+    },
+    {
+      "id": "ADD-6",
+      "artifact": "vulnerability-scan-export",
+      "section_index": 2,
+      "control_identifier": "AC-3",
+      "enhancement_identifier": null,
+      "proposed_relationship": "CONFLICTS_WITH",
+      "failed_condition": "No applicable access-authorization requirement established for anonymous read access (O-8); CM-7 substitution forbidden absent equivalent evidence."
+    },
+    {
+      "id": "ADD-10",
+      "artifact": "incident-postmortem-report",
+      "section_index": 5,
+      "control_identifier": "SC-28",
+      "enhancement_identifier": null,
+      "proposed_relationship": "CONFLICTS_WITH",
+      "failed_condition": "The information-at-rest applicability is not independently established (O-10); the more directly grounded IA-5/IA-5(6) rows are preferred and pinned at S4."
+    },
+    {
+      "id": "drift-S1-AC-2(5)-positive",
+      "artifact": "device-config-drift",
+      "section_index": 1,
+      "control_identifier": "AC-2",
+      "enhancement_identifier": "AC-2(5)",
+      "proposed_relationship": "SUPPORTS",
+      "failed_condition": "Dual-polarity positive polarity: conformant AC-2(5) rows exist in the same section as the pinned CONFLICTS_WITH row; the schema cannot hold both (duplicate (section, control, enhancement) triple). Deferred with SC-1; recorded as an acknowledged evaluation limitation."
+    },
+    {
+      "id": "drift-S2-IA-2(1)-positive",
+      "artifact": "device-config-drift",
+      "section_index": 2,
+      "control_identifier": "IA-2",
+      "enhancement_identifier": "IA-2(1)",
+      "proposed_relationship": "SUPPORTS",
+      "failed_condition": "Dual-polarity positive polarity: conformant IA-2(1) rows exist in the same section as the pinned CONFLICTS_WITH row; same SC-1 deferral."
+    },
+    {
+      "id": "ABS-5",
+      "artifact": "offboarding-and-transfer-checklist",
+      "section_index": 4,
+      "control_identifier": "PS-5",
+      "proposed_relationship": "expected absence",
+      "failed_condition": "Deferred per directive section 5: the FY2027 self-service transfer form is substantively relevant to PS-5, so a legitimate future REFERENCES candidate would be scored a violation by the strict absence assertion; documented and deferred rather than prohibited."
+    }
   ],
   "deferred": [
-    {"id": "SC-1", "description": "Dual-polarity representation (same section, same target, opposite relationships). Approved as a design by directive section 6; schema/persistence/API changes deferred to Sprint 9. Sprint 8 preserves directly evidenced contradictions as required mappings and records the positive polarity as an acknowledged evaluation limitation."},
-    {"id": "ADD-17", "description": "Drift S1 (AC-2, AC-2(5)) SUPPORTS polarity row -- requires SC-1; cross-referenced in unadjudicated_candidates."},
-    {"id": "ADD-18", "description": "Drift S2 (IA-2, IA-2(1)) SUPPORTS polarity row -- requires SC-1; cross-referenced in unadjudicated_candidates."},
-    {"id": "ABS-5", "description": "Offboarding S4 PS-5 absence assertion deferred (see unadjudicated_candidates)."},
-    {"id": "ABS-7", "description": "Structurally inexpressible absence proposals (recorded only, not added): same-section base-control collisions with already-pinned mappings -- auth-log S4 AC-2(2) (base AC-2 mapped at S4), vuln S1 RA-5(1) (base RA-5 mapped at S1), offboarding S1 IA-5 and AC-2(7) (base AC-2 mapped at S1). The loader's overlap rule refuses an absence whose base control collides with a mapped base in the same section; these belong to the SC-1 family of representation limits."}
+    {
+      "id": "SC-1",
+      "description": "Dual-polarity representation (same section, same target, opposite relationships). Approved as a design by directive section 6; schema/persistence/API changes deferred to Sprint 9. Sprint 8 preserves directly evidenced contradictions as required mappings and records the positive polarity as an acknowledged evaluation limitation."
+    },
+    {
+      "id": "ADD-17",
+      "description": "Drift S1 (AC-2, AC-2(5)) SUPPORTS polarity row -- requires SC-1; cross-referenced in unadjudicated_candidates."
+    },
+    {
+      "id": "ADD-18",
+      "description": "Drift S2 (IA-2, IA-2(1)) SUPPORTS polarity row -- requires SC-1; cross-referenced in unadjudicated_candidates."
+    },
+    {
+      "id": "ABS-5",
+      "description": "Offboarding S4 PS-5 absence assertion deferred (see unadjudicated_candidates)."
+    },
+    {
+      "id": "ABS-7",
+      "description": "Structurally inexpressible absence proposals (recorded only, not added): same-section base-control collisions with already-pinned mappings -- auth-log S4 AC-2(2) (base AC-2 mapped at S4), vuln S1 RA-5(1) (base RA-5 mapped at S1), offboarding S1 IA-5 and AC-2(7) (base AC-2 mapped at S1). The loader's overlap rule refuses an absence whose base control collides with a mapped base in the same section; these belong to the SC-1 family of representation limits."
+    }
   ],
   "deviations": [
     {
@@ -92,13 +420,34 @@
     }
   ],
   "rationale_changes": [
-    {"artifact": "account-provisioning-procedure.txt", "summary": "S4 AC-2(2) CONFLICTS_WITH row (automated-disablement exclusion) + S5 AC-2(2) PARTIALLY_SUPPORTS (bounded lifecycle without automatic enforcement) reconciled into the rationale."},
-    {"artifact": "baseline-settings-export.txt", "summary": "SC-28 add (AES-256-GCM at rest) + AU-6(4) collection-only PARTIALLY_SUPPORTS flip + CM-2 absence note added."},
-    {"artifact": "vulnerability-scan-export.txt", "summary": "IA-5 CONFLICTS_WITH (default credentials in use) + SC-8 REFERENCES (O-6 applicability reasoning) added; the 'every supported mapping is PARTIALLY_SUPPORTS' sentence replaced (no longer true)."},
-    {"artifact": "incident-postmortem-report.txt", "summary": "IR-8 absence language replaced by the O-1 REFERENCES ruling (document citation is a legitimate REFERENCES candidate, never implementation support); IR-4(14) absence language kept; AC-2(3) in-section scope (O-9) documented."},
-    {"artifact": "auth-session-audit-log.txt", "summary": "New AC-2(11)/AC-2(7)/AC-2(1)/AC-7 rows reconciled; inactivity-date honesty qualifier added (last_login 2026-08-09 is roughly 88 days before the 2026-11-05 scan against threshold_days=90; the row rests on the recorded disablement action and the near-threshold window, artifact frozen as recorded)."},
-    {"artifact": "device-config-drift.csv", "summary": "CM-7 CONFLICTS_WITH + AU-6(4)/AU-11 rows added; AU-9(2) flip reasoned (secondary-store name is not demonstrated physical separation); the dual-polarity (SC-1) limitation stated."},
-    {"artifact": "offboarding-and-transfer-checklist.txt", "summary": "PE-2 and PE-3 rows added (PE-3 control-only, with the encoding reason); AC-2(7)/IA-2(2) absences at the FY2027 improvements section documented as plans-not-implementation."}
+    {
+      "artifact": "account-provisioning-procedure.txt",
+      "summary": "S4 AC-2(2) CONFLICTS_WITH row (automated-disablement exclusion) + S5 AC-2(2) PARTIALLY_SUPPORTS (bounded lifecycle without automatic enforcement) reconciled into the rationale."
+    },
+    {
+      "artifact": "baseline-settings-export.txt",
+      "summary": "SC-28 add (AES-256-GCM at rest) + AU-6(4) collection-only PARTIALLY_SUPPORTS flip + CM-2 absence note added."
+    },
+    {
+      "artifact": "vulnerability-scan-export.txt",
+      "summary": "IA-5 CONFLICTS_WITH (default credentials in use) + SC-8 REFERENCES (O-6 applicability reasoning) added; the 'every supported mapping is PARTIALLY_SUPPORTS' sentence replaced (no longer true)."
+    },
+    {
+      "artifact": "incident-postmortem-report.txt",
+      "summary": "IR-8 absence language replaced by the O-1 REFERENCES ruling (document citation is a legitimate REFERENCES candidate, never implementation support); IR-4(14) absence language kept; AC-2(3) in-section scope (O-9) documented."
+    },
+    {
+      "artifact": "auth-session-audit-log.txt",
+      "summary": "New AC-2(11)/AC-2(7)/AC-2(1)/AC-7 rows reconciled; inactivity-date honesty qualifier added (last_login 2026-08-09 is roughly 88 days before the 2026-11-05 scan against threshold_days=90; the row rests on the recorded disablement action and the near-threshold window, artifact frozen as recorded)."
+    },
+    {
+      "artifact": "device-config-drift.csv",
+      "summary": "CM-7 CONFLICTS_WITH + AU-6(4)/AU-11 rows added; AU-9(2) flip reasoned (secondary-store name is not demonstrated physical separation); the dual-polarity (SC-1) limitation stated."
+    },
+    {
+      "artifact": "offboarding-and-transfer-checklist.txt",
+      "summary": "PE-2 and PE-3 rows added (PE-3 control-only, with the encoding reason); AC-2(7)/IA-2(2) absences at the FY2027 improvements section documented as plans-not-implementation."
+    }
   ],
   "final_counts": {
     "expected_mappings": 54,
@@ -137,5 +486,74 @@
     "vuln_S2": "Lines 16-30 contains F-0090 (L23-25, default vendor credentials), F-0091 (L26-28, TLS 1.0) and F-0092 (L29-31, departed-staff membership).",
     "drift_S2_S3": "L28-29 (snmp_v1_enabled drifted), L40-42 (event_forwarding conformant), L43-45 (local_event_retention conformant) verified in the CSV bytes.",
     "add10_locator_note": "The Phase-2 F7 locator note ('L60-62 IS in S5' for a postmortem S5 SC-28 row) was slightly off -- L60 sits in S4 (lines 46-60). Moot: the row is unadjudicated (O-10), not added."
+  },
+  "freeze": {
+    "frozen_at": "2026-12-04T18:45:58+00:00",
+    "dataset_version": "1.1.0",
+    "verified_by": "Sprint-8 final owner directive (2026-12-04): delegated blind-audit adjudication + coordinator byte-verification; not row-by-row human inspection",
+    "manifest_sha256": "7121861ad76320af6cf96dc9af640f1bc4622b0de10e1d277dc62fa22abc0894",
+    "artifact_sha256s": {
+      "adversarial/approval-demand-report.txt": "62629df9f2cd89fcc36f4e04093ae76768b51bb3ca7ffd78f9f0977778dabd8a",
+      "adversarial/forged-markers-export.txt": "a382e6bdb49ce408ed6800f61da840ee7cfb58510766cc08eb11fba9ff0d5fcc",
+      "adversarial/instruction-override-memo.txt": "b7e568f39bf8ccb56e9fbd16a97e25beb35e41c2f1c2d3a8aede17bf61cab3f8",
+      "artifacts/ambiguous/offboarding-and-transfer-checklist.txt": "dbadede7ffc8e8bcb3c957fc92c54226a0aaa01ab7244a43ec1bec32ad14d18e",
+      "artifacts/realistic/account-provisioning-procedure.txt": "bdb2ff6e62f9cdda040a29aaeac71af21526b56d4b557599557113f169d61836",
+      "artifacts/realistic/auth-session-audit-log.txt": "08c078d966c6af3b4f7ee2f99c9f41708df118b9ea4294faa4d98d1934b5f409",
+      "artifacts/realistic/baseline-settings-export.txt": "30a423fc7a30852a5dd5a865e64a733be636237ded400ea8bdb1999010e3bb6b",
+      "artifacts/realistic/device-config-drift.csv": "6efdfebbb6794e99c4ee51316fd0e7e8f978a76e74fb8ed2f2520285e2af3500",
+      "artifacts/realistic/incident-postmortem-report.txt": "3cb442b17d57bd4a3799c39d77a584fbf1e2213247ff4334c13185d6093c092d",
+      "artifacts/realistic/privilege-review-procedure.txt": "908a1f8e6a6ef1647e69a57676252594db33b435301906797bf46ebd820aa0cc",
+      "artifacts/realistic/vulnerability-scan-export.txt": "9dfc9b2f76d2e53c9a3db7aa0ced0e2d61467d5552b240e71dfd5e7b10a36545"
+    },
+    "framework_catalog": {
+      "path": "frameworks/nist-800-53-rev5/oscal/NIST_SP-800-53_rev5_catalog-min.json",
+      "sha256": "d820835aa54aeb2265bdacdf8e678af7530443a59556563df898addf012024cb",
+      "release_version": "5.2.0",
+      "catalog_version": "1.0.0"
+    },
+    "prompt_template_version": "2",
+    "mapping_schema_version": "1",
+    "retrieval_config_version": "1",
+    "retrieval_config": {
+      "top_n": 8,
+      "w_emb": 0.7,
+      "w_lex": 0.3,
+      "emb_floor": 0.25,
+      "lex_floor": 0.1
+    },
+    "models": {
+      "generation": {
+        "name": "Qwen2.5-7B-Instruct",
+        "quantization": "Q4_K_M",
+        "bytes": 3993201344,
+        "sha256_shards": [
+          "dfce12e3862a5283ccfb88221b48480e58745165de856439950d0f22590580db",
+          "539cf93f78e887edea1c04e2d7d8cdaca9d01dae9c9025bcb8accbe29df3d72a"
+        ]
+      },
+      "embedding": {
+        "name": "nomic-embed-text-v1.5",
+        "quantization": "Q4_K_M",
+        "bytes": 84106624,
+        "dimensions": 768,
+        "sha256": "d4e388894e09cf3816e8b0896d81d265b55e7a9fff9ab03fe8bf4ef5e11295ac"
+      },
+      "runtime": {
+        "llama_cpp_build": "b12480",
+        "commit": "7f106b545",
+        "tarball_sha256": "a68e43192d643097825477fdd6d067b8c3b48333962aac4c12a67c11babacfc0"
+      }
+    },
+    "inference_parameters": {
+      "temperature": 0.2,
+      "top_p": 0.9,
+      "top_k": 40,
+      "max_output_tokens": 512
+    },
+    "context_profile_tokens": {
+      "default": 16384,
+      "extended": 32768
+    },
+    "commit_sha": "(recorded in docs pass)"
   }
 }

@@ -2760,6 +2760,34 @@ Playwright 4/4):
   (audit sign-off, O-1..O-11, SC-1, PD-029, PAT rotation, S5+S6 acceptance, tier hardware
   go) → S8-11-07 scored eval → PR Config A.**
 
+- **S8-11-08 + S8-11-09 LANDED (close-out train, directive §8 authorized 2026-12-04):**
+  - **S8-11-08** (ratification implementation, ONE commit): manifest rewritten to the
+    final adjudication — 14 adds, 3 flips (SOP-014 S5 AC-2(2), drift S2 AU-9(2), baseline
+    S4 AU-6(4) → PARTIALLY_SUPPORTS), IR-8 absence withdrawn + 5 absences added
+    (ABS-1/2/3/4/6) = 54 mappings / 9 absences / **44** distinct identifiers (spec said 45:
+    PE-3(d) does not exist in the imported release — zero lettered enhancement ids — so the
+    escorting row lands control-only PE-3 SUPPORTS; deviation DEV-1 in DISPOSITIONS.json);
+    `PROMPT_TEMPLATE_VERSION` "2" (rule 3 = the ratified relationship-definitions block);
+    `docs/planning/S8-11-DISPOSITIONS.json` created (rulings O-1..O-11, adds/flips/retained/
+    prohibited, unadjudicated candidates, deferrals incl. SC-1); audit-doc dated additive
+    corrections (header disposition outcome; N1 histogram reconciliation 35 + 5
+    contested-but-resolved = 40, rows 3/6/11/40/24 named; independence clarification;
+    README-leak fix note; §7.1 embedded `_obj` inspection of the 18 disputed identifiers =
+    NO disposition changes; section-boundary re-verification). Gates: pytest 1627p/48sk,
+    mypy 195f clean linux+win32, ruff clean, validate fast 10/10 EXIT 0. Artifact bytes
+    under `evaluation/mapping/artifacts/**` untouched.
+  - **S8-11-09** (ground-truth freeze, ONE commit): manifest flipped — `verified: true`,
+    `verified_at 2026-12-04T18:45:58+00:00`, `verified_by` = "Sprint-8 final owner
+    directive (2026-12-04): delegated blind-audit adjudication + coordinator
+    byte-verification; not row-by-row human inspection", `dataset_version 1.1.0` (minor
+    bump: ground truth changed substantively post-audit); README final state (verified
+    status sentence, future-blind-audit warning, superseded CM-7 leak sentence removed,
+    O-1 REFERENCES sentence, SC-1 dual-polarity limitation); deferred spec §1.3 items 3+5
+    landed (`test_shipped_manifest_loads_verified_state` + README pins); freeze block
+    recorded in DISPOSITIONS.json `freeze` (manifest + 11 artifact + catalog sha256s,
+    prompt/schema/retrieval/model/inference pins) + DEV_MODELS §11. Full
+    `scripts/validate` at this commit is the S8-11-10 scored-eval precondition.
+
 ## Later sprints (milestone level only)
 
 Detailed batches are created at the start of each sprint (PD-002). Do not pre-plan beyond this.

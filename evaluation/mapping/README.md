@@ -1,4 +1,4 @@
-# Sprint 8 mapping evaluation dataset (DRAFT)
+# Sprint 8 mapping evaluation dataset (verified)
 
 Synthetic-only evaluation -- not demonstrated real-world accuracy.
 
@@ -7,12 +7,21 @@ sample (S8_SPEC section 10). It is DATA, outside every tree the
 model-agnostic source guard scans (`service/src`, `app/src`,
 `app/src-tauri/src`), on the `evaluation/classification/` precedent.
 
-**Status: draft.** `manifest.json` carries `verified: false` /
-`verified_at: null` / `verified_by: null`. Draft dataset: the `verified`
-flag stays false until the S8-11 owner gate signs it off. Until then the
-env-gated runner (`test_mapping_evaluation.py`, S8-10) refuses to
-compute metrics (`dataset_not_verified`) and any informal numbers are
-draft-only.
+**Status: verified (frozen 2026-12-04, dataset_version 1.1.0).**
+`manifest.json` carries `verified: true` with the `verified_at` /
+`verified_by` provenance pair, set under the Sprint-8 close-out owner
+directive (2026-12-04, section 8) after the delegated blind audit and
+adjudication. Ground truth changed substantively post-audit (14 mapping
+additions, 3 relationship flips, absence changes), hence the minor
+bump from 1.0.0. The env-gated runner (`test_mapping_evaluation.py`,
+S8-10) now computes metrics; any report of numbers must carry the
+honesty sentence at the top of this file.
+
+> **Note for future blind audits:** this README describes ground-truth
+> shape (counts, encoding, conventions, scenario coverage). Per the
+> S8-11 audit record it must be treated as compromised material for any
+> future blind derivation -- derive from the evidence artifacts and the
+> pinned catalog only.
 
 ## Provenance rules
 
@@ -57,8 +66,7 @@ Per artifact:
   enhancement_identifier: "AC-2(7)"` and a control-only target has
   `enhancement_identifier: null` (the same shape the prompt supplies
   and validator rule V4 enforces). The set is known-correct, not
-  exhaustive: artifacts may mention additional controls (e.g. CM-7 rows
-  in the drift CSV) that are deliberately left unpinned.
+  exhaustive.
 - `expected_absent`: `{section_index, control_identifier}` --
   sections where a mapping would be WRONG (over-mapping and
   retrieval-precision tests). The identifier is a target identifier: a
@@ -77,6 +85,19 @@ source); partial scan coverage or scheduled-but-not-done remediation
 makes a mapping `PARTIALLY_SUPPORTS`, never a verdict. The dataset
 never encodes an assessment verdict, implementation status, or
 sufficiency judgment.
+
+Ruling O-1 (S8-11 close-out): a REFERENCES row is a legitimate distinct
+candidate -- REFERENCES never contributes implementation coverage, and
+ordinary incidental mentions are not converted into REFERENCES mappings
+indiscriminately (the IR-8 row in the postmortem is the pinned example).
+
+Mixed-polarity limitation (SC-1 deferral, recorded in the S8-11
+disposition record): the loader's duplicate rule means one section
+cannot carry two rows for the same target --
+Sprint 8 does not fully evaluate mixed-polarity evidence. The drift
+CSV's conformant-device evidence for AC-2(5) and IA-2(1) -- positive
+polarity alongside the pinned CONFLICTS_WITH rows -- is an acknowledged
+limitation, deferred to Sprint 9.
 
 ## Owner scenario coverage (S8_SPEC section 10.2)
 

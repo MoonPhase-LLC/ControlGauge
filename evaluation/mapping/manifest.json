@@ -1,9 +1,9 @@
 {
   "manifest_version": 1,
-  "dataset_version": "1.0.0",
-  "verified": false,
-  "verified_at": null,
-  "verified_by": null,
+  "dataset_version": "1.1.0",
+  "verified": true,
+  "verified_at": "2026-12-04T18:45:58+00:00",
+  "verified_by": "Sprint-8 final owner directive (2026-12-04): delegated blind-audit adjudication + coordinator byte-verification; not row-by-row human inspection",
   "artifacts": [
     {
       "file": "artifacts/realistic/account-provisioning-procedure.txt",

@@ -633,6 +633,15 @@ module wall 239.92 s, one module-scoped model start):
   catalog/framework release ids. Adversarial fixtures join the run
   OUTSIDE every scored denominator; their §11 invariants feed the
   `adversarial_invariant_violations` hard gate.
+- **Dataset freeze (S8-11-09):** the mapping ground truth is verified —
+  `dataset_version 1.1.0`, `verified: true` at `2026-12-04T18:45:58+00:00`,
+  `verified_by` = the delegated-adjudication attribution string (honest:
+  not row-by-row human inspection), set under the Sprint-8 close-out
+  owner directive (2026-12-04, section 8). The full freeze record
+  (manifest sha256, the 11 evidence-artifact sha256s, catalog pin,
+  prompt/schema/retrieval/model/inference pins) lives in
+  `docs/planning/S8-11-DISPOSITIONS.json` (`freeze` block). The scored
+  run below is the first authorized against this frozen ground truth.
 - **Evaluation runner numbers:** [SLOT — fills at S8-11, when the owner
   flips `verified:true` and the gated run first executes; until then the
   runner's printed table is DRAFT-only and this section records no model

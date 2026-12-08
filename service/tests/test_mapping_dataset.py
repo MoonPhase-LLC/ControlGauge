@@ -81,6 +81,17 @@ FORBIDDEN_SUBSTRINGS = ("qwen", "llama", "gguf", "nomic", "b12480")
 
 HONESTY_SENTENCE = "Synthetic-only evaluation -- not demonstrated real-world accuracy."
 
+#: The exact frozen attribution written into the manifest at the S8-11-09
+#: freeze (Sprint-8 close-out directive section 8; honest about the
+#: delegation -- not row-by-row human inspection).
+FROZEN_VERIFIED_BY = (
+    "Sprint-8 final owner directive (2026-12-04): delegated blind-audit "
+    "adjudication + coordinator byte-verification; not row-by-row human inspection"
+)
+
+#: README sentences pinned at the freeze (S8-11-09).
+VERIFIED_STATE_SENTENCE = "Status: verified (frozen 2026-12-04, dataset_version 1.1.0)."
+
 P1 = "artifacts/realistic/account-provisioning-procedure.txt"
 
 
@@ -115,16 +126,17 @@ def test_dataset_root_is_the_repo_tree() -> None:
     assert dataset_root() == REPO_ROOT / "evaluation" / "mapping"
 
 
-def test_shipped_manifest_loads_draft_state(
+def test_shipped_manifest_loads_verified_state(
     manifest: MappingDatasetManifest,
 ) -> None:
     assert manifest.manifest_version == 1
-    assert manifest.dataset_version == "1.0.0"
-    # S8-09 draft: the S8-11 owner gate flips this (verified + the
-    # provenance pair) before any metrics may be computed.
-    assert manifest.verified is False
-    assert manifest.verified_at is None
-    assert manifest.verified_by is None
+    assert manifest.dataset_version == "1.1.0"
+    # S8-11-09 freeze: verified + the provenance pair, set under the
+    # Sprint-8 close-out directive section 8 (the loader's exact-pairing
+    # validator already refused any half-specified state).
+    assert manifest.verified is True
+    assert manifest.verified_at is not None
+    assert manifest.verified_by == FROZEN_VERIFIED_BY
 
 
 def test_category_counts(manifest: MappingDatasetManifest) -> None:
@@ -241,7 +253,11 @@ def test_no_dev_model_substrings_anywhere_in_the_dataset() -> None:
 def test_readme_carries_the_honesty_sentence() -> None:
     readme = (dataset_root() / "README.md").read_text(encoding="utf-8")
     assert HONESTY_SENTENCE in readme
-    assert "stays false until the S8-11 owner gate signs it off" in readme
+    assert VERIFIED_STATE_SENTENCE in readme
+    # Ruling O-1: REFERENCES is a legitimate distinct candidate.
+    assert "REFERENCES never contributes implementation coverage" in readme
+    # SC-1 deferral: the dual-polarity limitation is stated, not hidden.
+    assert "Sprint 8 does not fully evaluate mixed-polarity evidence" in readme
 
 
 def test_disposition_record_matches_the_manifest(shipped: Any) -> None:
