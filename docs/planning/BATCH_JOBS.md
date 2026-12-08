@@ -2934,8 +2934,16 @@ labelling rule); CURRENT_STATUS / MASTER_PLAN post-merge reconciliation. Docs on
   row is missing stays verbatim and increments an `unresolved_params` counter. No values.
 - **Versioning:** bump the framework-text identity that run provenance records and
   `EMBEDDING_PREPROCESSING_VERSION` (index rebuild is the existing D-023 path); S8 reports stay
-  attributable to the old identity. Director verifies the presentation convention against
-  NIST's published SP 800-53 Rev. 5 wording before accepting.
+  attributable to the old identity.
+- **Convention evidence (director, 2026-12-08, public NIST source only):** the NIST OSCAL
+  SP 800-53 Rev. 5 example page (pages.nist.gov/OSCAL/learn/concepts/layer/control/catalog/
+  sp800-53rev5-example) renders AC-1 verbatim as "Develop, document, and disseminate to
+  [Assignment: organization-defined personnel or roles]:" and "[Selection (one or more):
+  Organization-level; Mission/business process-level; System-level] access control policy
+  that:" — the Assignment form and the one-or-more Selection form are VERIFIED. The
+  single-choice form `[Selection: c1; c2]` could not be confirmed verbatim from an official
+  page (CSRC CPRT is JS-only) — PROVISIONAL, flagged in PD-032. Choices render exactly as
+  stored (no re-capitalisation: the example page notes formatting was adjusted).
 - **Tests:** unit tests per rule (label, prefix-dedupe, select one/one-or-more, nested, missing,
   depth bound); catalog-wide test over the pinned release: zero raw markers remain except
   counted unresolved ones; capacity test (`test_mapping_prompt_capacity.py`) still green.
