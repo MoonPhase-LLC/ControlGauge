@@ -311,6 +311,30 @@ confidence manipulation, and legitimate evidence embedded alongside malicious in
 Held-out sets derive from a different authoring process than the evaluated datasets and require
 owner verification before any scored run; results are recorded, never asserted.
 
+**Backlog prepared at the Sprint 8 close-out (Sprint-8 final owner directive §12, 2026-12-04;
+prepared, NOT implemented — Sprint 9 planning selects and scopes):** correctness, evidence
+integrity and assessment reliability over feature proliferation.
+
+1. Dual-polarity evidence representation (SC-1 deferral) across loader, persistence,
+   validators, API, UI and evaluation.
+2. Relationship-specific prohibited mappings, and explicit required vs. prohibited vs.
+   unadjudicated benchmark semantics (the S8-11-10 `prohibited_mapping_violations` = 2 could not
+   be told apart from legitimate REFERENCES — PD-031).
+3. Evaluation report per-violation detail (which candidate hit which expected absence / which
+   section failed and why) so recorded failures are diagnosable without a re-run.
+4. Expanded + held-out datasets (item above) with greater representation of partial and
+   contradictory evidence (S8-11-10: PARTIALLY_SUPPORTS recall 0/7, contradiction recall 1/6).
+5. Semantic prompt-injection resistance (AI_PIPELINE §12.2 gaps), beyond the structural battery.
+6. Evidence provenance and temporal validity.
+7. Assessment-objective coverage (800-53A objectives; the pinned catalog embeds `_obj` parts —
+   unused so far) — relevance vs. evidence sufficient for an objective stays distinct.
+8. OSCAL rendering quality: empty selection-parameter labels; text-less / withdrawn targets
+   supplied by retrieval (4 `framework_data_missing` sections in S8-11-10; exclusion of
+   lifecycle-annotated targets is owner question Q10).
+9. Cross-section and cross-artifact reasoning.
+10. Reproducible 32 GB and 288 GB deployment benchmarks (DEV_MODELS §12.1 gaps) and inference
+    performance characterization (clean-box latency; S8-11-10 wall time overlapped other load).
+
 **Claude Code responsibilities:** UI differentiation for policy-classified evidence in review
 screens, if needed.
 

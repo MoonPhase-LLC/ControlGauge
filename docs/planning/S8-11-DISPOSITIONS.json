@@ -554,6 +554,6 @@
       "default": 16384,
       "extended": 32768
     },
-    "commit_sha": "(recorded in docs pass)"
+    "commit_sha": "freeze b326930fe80391b1976db33ded821288c105a070; scored run S8-11-10 at 185a855fb56ed315f14fe6c4c18970773afec36c"
   }
 }

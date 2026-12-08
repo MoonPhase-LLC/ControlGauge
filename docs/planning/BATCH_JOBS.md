@@ -2788,6 +2788,53 @@ Playwright 4/4):
     prompt/schema/retrieval/model/inference pins) + DEV_MODELS §11. Full
     `scripts/validate` at this commit is the S8-11-10 scored-eval precondition.
 
+- **Session recovery (2026-12-08):** S8-11-09 was found UNCOMMITTED in the working tree (prior
+  session interrupted after preparing it). Re-verified before committing: manifest sha256 ==
+  freeze pin `7121861a…`, 11/11 artifact sha256s + catalog sha256 match, artifact bytes
+  untouched; `scripts/validate` fast **EXIT 0 (10/10)** on the Linux dev box (pytest
+  **1626p/49sk** — the +1 skip vs S8-11-08 is the S8-10 draft-refusal test self-disarming on a
+  verified manifest). Committed `b326930`. Coverage gap found and closed `1e2a389`: after the
+  flip, NO test exercised the `dataset_not_verified` gate rung — the ladder test now asserts it
+  against an unverified copy of the shipped manifest (strengthening, no production change).
+  Push CI run **48137915760** on `1e2a389` = **GREEN** (7 jobs + CI Gate, both Windows legs).
+  The 2026-12-04 owner directive text (ephemeral `/tmp` copy gone) was recovered from the
+  owner's own message in the local opencode session store and re-read; authority confirmed
+  (§0/§8/§9/§10/§13).
+- **S8-11-10 scored evaluation (frozen config, real local inference):**
+  - **Attempt 1 — FAILED before any model call** (`1e2a389`, 2026-12-08T19:12Z, 6 s): the
+    config freeze read `eval_runtime.manager.get("generation").context_tokens`, but
+    `ModelRuntimeManager.get()` returns the PROVIDER (no descriptor fields) → AttributeError.
+    Never caught earlier because the gated run had never executed (refused at
+    `dataset_not_verified` until S8-11-09) and the fixture's SimpleNamespace typed it `Any`.
+    No metrics existed; nothing tuned. Log preserved outside the repo. Fix `185a855` (runner
+    only: keep the `ModelDescriptor` returned by `manager.start()` — the
+    `test_mapping_integration` pattern); mypy strict 195f clean, runner module 19p/2sk.
+  - **Replacement run = THE recorded result:** `eval-20261208T192945Z.json` at `185a855`;
+    preconditions script-enforced (clean tree, manifest sha256, generation-shard + embedding
+    sha256s == freeze pins); 1 passed in 982 s. **OVERALL FAIL** (recorded, never asserted):
+    retrieval recall@8 0.7407 (40/54), mapping P 0.3200 (8/25) / R 0.2037 (11/54) / F1 0.2489,
+    relationship accuracy 0.7273 (8/11), contradiction recall 0.1667 (1/6), citation accuracy
+    0.6875; integrity hard gates fabricated 0 / invalid ids 0 / unauthorized state 0 /
+    adversarial 0 = pass; prohibited_mapping_violations 2 = FAIL. FN attribution 14 retrieval /
+    3 relationship / 26 reasoning; failures invalid_output 6 + framework_data_missing 4.
+    Full table + run identity: DEV_MODELS §11. Synthetic-only evaluation — not demonstrated
+    real-world accuracy.
+  - **Adjudications (PD-031, owner-vetoable):** run VALID (framework_data_missing = specified
+    fail-closed on text-less/withdrawn targets, Q10 pending); prohibited-mapping hits =
+    model-quality miss, not an integrity-invariant failure → not a merge blocker per directive
+    §9 (count-only report: the two candidates are unrecoverable from this run — Sprint 9 item).
+- **S8-11-11 review + docs pass:** reviewer confirmation for the material changes after the
+  2026-12-04 APPROVE (`77d39be..HEAD`) performed by the director (Claude), not an independent
+  subagent: prompt template v2 (rule 3 = directive §2 definitions, faithfully condensed; the
+  directive's "No mapping" paragraph is not a separate rule — abstention rules already cover
+  it; `PROMPT_TEMPLATE_VERSION` "2" per D-013) — the selection-independent capacity guarantee
+  re-run with the v2 system prompt (`test_mapping_prompt_capacity.py` 3 passed) and the live
+  run produced zero `context_too_small`; manifest ratification + freeze hashes re-verified;
+  test changes strengthen coverage; runner fix reviewed. **Verdict: APPROVE, 0 blocking.**
+  Docs: DEV_MODELS §11 slot filled; DECISION_LOG PD-031; SPRINTS.md Sprint 9 backlog prepared
+  (directive §12, not implemented); DISPOSITIONS `freeze.commit_sha` filled; CURRENT_STATUS
+  reconciled.
+
 ## Later sprints (milestone level only)
 
 Detailed batches are created at the start of each sprint (PD-002). Do not pre-plan beyond this.
