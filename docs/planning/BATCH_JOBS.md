@@ -3045,6 +3045,7 @@ supports it. Shape-sync rule (S8-07) if any route field is added.
 Policy-specific deficiencies; OQ C-1 recommendation with evidence; Sprint 9 report; PR; merge.
 - **Result:** report = `S9_SPEC.md` §8 (what landed, deficiencies D1–D6, exit-criterion status, owner gates);
   OQ C-1 recommendation recorded in `OPEN_QUESTIONS.md` (keep D-004's deferral; owner decides).
+- **PR:** #28 opened 2026-12-08; merge pending CI Gate (session paused by the owner before CI finished).
 
 ## Later sprints (milestone level only)
 

@@ -190,7 +190,7 @@ not overlap (S9-04 and S9-07 are file-disjoint from S9-01..03).
 - **D3 — no scored policy measurement** (S9-08 blocked on G2) **and no real-policy judgment** (G3). Owner.
 - **D4 — heading detection is narrow by design:** numbered `N. Title` and markdown `#`/`##` in TXT only. Roman numerals, "Section A:" and ALL-CAPS headings (excluded — log lines would trip them) fall back to 4,000-char paragraph sections. PDF sectioning was not changed in Sprint 9. Candidate for Sprint 14 dataset work once real policy formats are known (G3).
 - **D5 — single-choice `[Selection: …]` rendering is provisional** (PD-032, 36 catalog params). Owner (G4).
-- **D6 — the corrected Sprint-8 baseline (PD-034) was measured on prompt/embedding preprocessing v2.** S9-04 moved both to v3, so that baseline is not reproducible on current code; it stays attributable through its recorded identity. An informational re-measure on the frozen 1.1.0 dataset under v3 follows this commit (one sample; not a gate).
+- **D6 — the corrected Sprint-8 baseline (PD-034) was measured on prompt/embedding preprocessing v2.** S9-04 moved both to v3, so that baseline is not reproducible on current code; it stays attributable through its recorded identity. An informational re-measure on the frozen 1.1.0 dataset under v3 is still to do (one sample; not a gate): started at session end 2026-12-08, stopped by the director before completion, no results — re-run next session.
 - Cross-artifact contradiction (C-4) → Sprint 11; dual polarity → Sprint 10; temporal validity and assessment objectives → Sprint 12 (§7).
 
 ### OQ C-1
