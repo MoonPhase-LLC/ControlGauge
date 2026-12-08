@@ -2849,7 +2849,18 @@ output; stop and ask (in the final report) instead of guessing a compliance mean
 S9_SPEC.md; this section; OQ C-5; PD-032 (parameter rendering), PD-033 (provisional policy
 labelling rule); CURRENT_STATUS / MASTER_PLAN post-merge reconciliation. Docs only.
 
-### S9-01 — Evaluation semantics: relationship-scoped absences, `unadjudicated`, violation detail — Ready
+### S9-01 — Evaluation semantics: relationship-scoped absences, `unadjudicated`, violation detail — Done on branch (`a6704d4`)
+- **Result (2026-12-08):** implemented by Jerry (Sprint 9 opencode session, 104 steps / 17 min), director-reviewed
+  (removed lines = docstrings, mandated schema 2→3 assertions, refactor into `_target_hit`; live runner keys
+  results and ground truth by the same seeded artifact id). Open question resolved by the director (D1):
+  unadjudicated exclusion applies to per-relationship precision too.
+- **Review finding F1 (pre-existing since S8-10) → S9-01b (Jerry, 7.5 min):** cross-artifact metric pooling (see
+  PD-034); every matcher now per artifact; 4 new collision tests; no pre-existing pinned number moved.
+- **Evidence:** director re-ran `pytest tests/test_mapping_dataset.py tests/test_mapping_evaluation.py
+  tests/test_mapping_eval_semantics.py tests/test_mapping_benchmarks.py` → **120 passed, 4 skipped** (env-gated);
+  ruff + format clean; mypy strict 196 files clean; manifest sha256 `7121861a…` unchanged. Linux dev box.
+- **Re-measurement:** frozen Sprint 8 configuration re-run at `a6704d4` → `eval-20261208T210053Z.json`
+  (16 m 42 s; preconditions script-enforced) = the corrected Sprint-8 baseline (DEV_MODELS §11, PD-034).
 - **Objective:** make the mapping evaluation able to judge reference-heavy evidence (policies)
   honestly (S9_SPEC F5, backlog items 2–3).
 - **Depends:** S9-00.
@@ -2895,8 +2906,9 @@ labelling rule); CURRENT_STATUS / MASTER_PLAN post-merge reconciliation. Docs on
   to the section containing it; an anchor spanning a boundary is satisfied by a candidate on any
   overlapping section AND is listed in report `split_anchors` (never hidden). Section-index
   expectations under `"production"` are a loader error (ordinals are not stable there).
-- **Tests:** Hypothesis property tests (anchor resolution for arbitrary chunk boundaries;
-  uniqueness enforcement), production-mode seeding on a tiny synthetic TXT + DOCX built in the
+- **Tests:** seeded stdlib-`random` property-style tests (Hypothesis is NOT a project dependency;
+  adding one needs owner approval) for anchor resolution over arbitrary chunk boundaries and
+  uniqueness enforcement, production-mode seeding on a tiny synthetic TXT + DOCX built in the
   test (no new binary fixtures), 1.1.0 manifest unchanged.
 - **Non-goals:** no change to production parsers (that is S9-06, conditional).
 

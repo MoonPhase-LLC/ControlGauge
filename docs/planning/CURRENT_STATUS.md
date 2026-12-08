@@ -5,14 +5,14 @@ documents describe plans or decisions; none of them track progress. Navigation:
 [MASTER_PLAN](MASTER_PLAN.md) · [BATCH_JOBS](BATCH_JOBS.md) · [EXECUTION_RULES](EXECUTION_RULES.md) ·
 [DECISION_LOG](DECISION_LOG.md)
 
-Last updated: 2026-12-08 (Sprint 8 MERGED — PR #26 → `main` `c818f42`; Sprint 9 kicked off: spec + batches on `claude/sprint-9-policy-to-control-mapping`).
+Last updated: 2026-12-08 (S9-01 done on branch `a6704d4`; review found a pre-existing cross-artifact metric-pooling defect → fixed and the Sprint-8 baseline RE-MEASURED, PD-034; S9-02 with Jerry).
 
 ## Position
 
 | Item | Value |
 |---|---|
 | Current sprint | Sprint 8 — Evidence-to-Control Mapping ("largest integration point, highest risk", MASTER_PLAN; gates sprints 9–12 + 14). Kickoff 2026-12-01 on `claude/sprint-8-evidence-to-control-mapping`; binding spec `docs/planning/S8_SPEC.md` (architect) landed in S8-01 |
-| Active batch | S9-01 — evaluation semantics (relationship-scoped absences, `unadjudicated`, violation detail) — delegated to the Sprint 9 Jerry session |
+| Active batch | S9-02 — anchor-based ground truth + `sectioning` mode (Jerry, Sprint 9 session) |
 | Next action | Review S9-01 when Jerry reports; then S9-02 → S9-03 (policy DRAFT dataset) → S9-04 (parameter rendering) per `S9_SPEC.md` §5. Owner gates (non-blocking for engineering): **C-5 / PD-033 policy semantics (G1)**, policy dataset verification (G2), real-policy judgment (G3), PD-029/031/032 ratification, Q10, tier benchmarks, S5+S6 UI acceptance, **PAT rotation (high priority)** |
 | Baseline | `origin/main` @ `31532c0` (S7 close-out docs PR #25; prior: Sprint 7 `e620cfe`, S6.1-09 `4dbd143`, Sprint 6 `cd5d569`) |
 | Branch CI | Required check = `CI Gate` (branch protection Config A on `main` since 2026-11-30: strict + enforce_admins, no reviews — merges via PR only). Concurrency groups are event-scoped (push ≠ PR — S6.1-09) so a cancelled run can never poison the required check. Green evidence: branch runs 46324885085 + 46334223731; PR run 46346932787 (all 8 jobs); demo polarities 46325712198 red / 46326459178 + 46326997341 green |
@@ -64,7 +64,7 @@ Last updated: 2026-12-08 (Sprint 8 MERGED — PR #26 → `main` `c818f42`; Sprin
 | 6 Hardware detection + model catalog/recommendations | Complete (merged to `main` 2026-11-23 @ `cd5d569`, §7, reviewer APPROVE; CI green 7/7 post-fix-forward-4; manual UI acceptance run still operator-gated) |
 | 6.1 Cross-platform validation + dev-infra hardening | Complete (PRs #21/#22/#23 merged 2026-11-30 under protection Config A, PD-027; S6.1-09 `4dbd143`) |
 | 7 Artifact classification | Complete (PR #24 merged 2026-12-01 @ `e620cfe`, §7 Config A; reviewer APPROVE; software side closed — gated eval recorded RED per the owner's PROVISIONAL ENGINEERING GATES, a valid outcome; tier validation queued; PD-029 ratification pending) |
-| 8 Evidence-to-control mapping | Complete (PR #26 merged 2026-12-08 @ `c818f42`, Config A; CI Gate green on head `61d8ef3` — push 48143318053 + PR runs; director APPROVE on post-approval changes; scored baseline FAIL on model-quality targets, integrity gates clean — DEV_MODELS §11, PD-031) |
+| 8 Evidence-to-control mapping | Complete (PR #26 merged 2026-12-08 @ `c818f42`, Config A; CI Gate green on head `61d8ef3`). Baseline CORRECTED 2026-12-08 (PD-034, `eval-20261208T210053Z.json`): recall@8 0.593, mapping P 0.348 / R 0.148, all hard gates pass; OVERALL FAIL on model-quality targets — S8-11-10 numbers superseded |
 | 9 Policy-to-control mapping | In progress (kickoff 2026-12-08, `S9_SPEC.md`, branch `claude/sprint-9-policy-to-control-mapping`) |
 | 10–16 | Not started |
 
@@ -396,6 +396,7 @@ migration `0007` folded both, DATABASE §11/§12.)
 
 ## Update log (newest first; keep to one line each)
 
+- 2026-12-08 — S9-01 (Jerry) reviewed + committed `a6704d4` with S9-01b fix of a PRE-EXISTING S8-10 harness defect (cross-artifact pooling in §10.4 metrics). Frozen Sprint-8 config re-run at `a6704d4`: retrieval recall 0.741→0.593 (deterministic — the delta is the fix), prohibited mappings 2→0, mapping P .348 / R .148 (new sample); S8-11-10 superseded (PD-034).
 - 2026-12-08 — Sprint 8 merged (PR #26, `c818f42`; validate --full EXIT 0 at `61d8ef3`). Sprint 9 kickoff: `S9_SPEC.md` (F1: pipeline ignores classification; F2: no policy in the mapping dataset; F3: eval never exercised production sectioning; F4: raw OSCAL param markers in prompts; F5: harness cannot scope absences), batches S9-00..09, OQ C-5, PD-032/033.
 - 2026-12-08 — Sprint 8 close-out resumed: interrupted S8-11-09 freeze re-verified + committed `b326930`; gate-rung coverage restored `1e2a389` (CI 48137915760 green); scored eval attempt 1 failed pre-model on a runner defect → fixed `185a855` → replacement run = THE baseline (recall@8 .741, mapping P .320/R .204, contradiction recall .167, integrity hard gates 0, prohibited mappings 2 → PD-031 model-quality, not blocking); director review APPROVE on `77d39be..HEAD`; Sprint 9 backlog prepared. Jerry (opencode + local GLM) tooling prerequisite installed outside the repo (skills library + tools).
 - 2026-12-02 — S8-10 env-gated runner + live integration landed `2fa0d99` (§10.4 runner w/ injectable gate ladder refusing `dataset_not_verified` until the S8-11 owner flip, metric helpers pure+offline-tested, PRINTS never asserts; live integration 12p/1sk/0f 239.92s — §5.4 probe ACCEPTED ×4 → contingency NOT built, realistic end-to-end structural+provenance, §11 adversarial + T-10 clean; FIX-A production fix folded: ubatch pin + cap wiring + version "2"; 8192-context-pin finding recorded for owner/architect; pytest 1585p/46sk, mypy 191f); BATCH_JOBS entry + DEV_MODELS §11 placeholder folded; pushed with this docs pass. S8-09 branch CI run 47024369999 green.
