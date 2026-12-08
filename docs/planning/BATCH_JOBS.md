@@ -2980,7 +2980,13 @@ labelling rule); CURRENT_STATUS / MASTER_PLAN post-merge reconciliation. Docs on
   depth bound); catalog-wide test over the pinned release: zero raw markers remain except
   counted unresolved ones; capacity test (`test_mapping_prompt_capacity.py`) still green.
 
-### S9-05 — Policy sectioning characterisation — after S9-02 + S9-03
+### S9-05 — Policy sectioning characterisation — Done on branch
+- **Result (2026-12-08, Jerry, deterministic, no model):** `test_policy_sectioning_characterisation.py` asserts
+  invariants only (non-empty sections, every heading covered once, ≤ SECTION_TARGET_CHARS) and prints the
+  measurement. Production view: 13 policy sections, **7 (53.8 %) span ≥3 top-level headings**, 0 split anchors,
+  3.08 distinct expected targets per section (IR draft: 1 section spanning all 9 headings). Fixed 15-line view
+  (comparison only): 34 sections, 2.9 %, 0.97 targets/section.
+- **Director decision:** threshold met (53.8 % ≥ 25 %) → **S9-06 proceeds**.
 Deterministic, no model: for each policy fixture under `"production"` sectioning report sections,
 statements per section, top-level headings per section, split anchors. Threshold (S9_SPEC §5):
 ≥1 split anchor OR ≥25 % of policy sections spanning ≥3 top-level headings → S9-06 proceeds.
