@@ -96,6 +96,7 @@ from controlgauge_service.model_runtime.config import (
     GenerationServerConfig,
 )
 from controlgauge_service.model_runtime.manager import ModelRuntimeManager
+from controlgauge_service.model_runtime.protocols import ModelDescriptor
 from tests.conftest import EXPECTED_EMBEDDING_DIMENSIONS, MODEL_ENV
 from tests.mapping_fixtures import (
     DatasetArtifact,
@@ -2517,7 +2518,11 @@ def eval_runtime(
         model_id="dev-embedding",
         expected_dimensions=EXPECTED_EMBEDDING_DIMENSIONS,
     )
-    manager.start("generation", generation_config, display_name=_DISPLAY_NAME)
+    # start() returns the closed ModelDescriptor (manager.get() returns the
+    # PROVIDER, which has no descriptor fields) -- keep it for the freeze.
+    generation_descriptor = manager.start(
+        "generation", generation_config, display_name=_DISPLAY_NAME
+    )
     manager.start("embedding", embedding_config, display_name=_DISPLAY_NAME)
     # Synthetic registry rows (the unit-test seeding pattern; the import
     # flow is proven elsewhere) so the §4.8 identity resolves local_model
@@ -2558,6 +2563,7 @@ def eval_runtime(
             service=service,
             generation_config=generation_config,
             embedding_config=embedding_config,
+            generation_descriptor=generation_descriptor,
         )
     finally:
         manager.stop_all()
@@ -2767,8 +2773,7 @@ def test_mapping_evaluation_verified_run(eval_runtime: SimpleNamespace) -> None:
         for seeded_artifact in seeded.artifacts
     }
 
-    generation_descriptor = eval_runtime.manager.get("generation")
-    assert generation_descriptor is not None
+    generation_descriptor: ModelDescriptor = eval_runtime.generation_descriptor
     release = current_catalog_release(eval_runtime.database)
     known_pairs = _release_pair_set(eval_runtime.database, release)
     # D4: the config freeze is assembled BEFORE the first run executes --
