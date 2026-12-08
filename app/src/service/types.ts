@@ -320,6 +320,216 @@ export type ClassificationHistory = {
   attempts: ClassificationAttempt[];
 };
 
+// --- Sprint 8 analysis-run lifecycle ----------------------------------------------
+// Mirror `service/src/controlgauge_service/routes/analysis_runs.py` (S8_SPEC
+// §8): one run shape everywhere — the create answers 202 with the poll id
+// only and the UI polls `getAnalysisRun` until a terminal status (§2.2).
+
+/** The closed run statuses (`ANALYSIS_RUN_STATUSES`, S8_SPEC §3.1). */
+export type AnalysisStatus =
+  | "queued"
+  | "running"
+  | "succeeded"
+  | "partially_succeeded"
+  | "failed"
+  | "cancelled"
+  | "interrupted";
+
+/** The closed per-section outcomes (`SECTION_OUTCOMES`, S8_SPEC §3.3). */
+export type SectionOutcome =
+  | "pending"
+  | "running"
+  | "no_candidates_retrieved"
+  | "evaluated_no_mappings"
+  | "evaluated_with_mappings"
+  | "failed";
+
+/**
+ * One intended section of one run. `locator`/`sequence_index` come from the
+ * immutable section at read time (the RESTRICT FK guarantees the join, so
+ * both are non-optional); `supplied_target_count` is the §3.3 audit rows'
+ * per-section count (0 = retrieval never ran for that section).
+ */
+export type SectionResultOut = {
+  id: string;
+  artifact_section_id: string;
+  locator: string;
+  sequence_index: number;
+  outcome: SectionOutcome;
+  failure_category: string | null;
+  attempt_count: number;
+  started_at: string | null;
+  completed_at: string | null;
+  supplied_target_count: number;
+};
+
+/**
+ * One analysis run with ALL of its section results in the intended
+ * `sequence_index` order. The model/embedding identity columns are NULL
+ * until the service's claim writes them once (§7.1), so a queued run
+ * carries `null` across the board. Deliberately absent from the shape (the
+ * spec's exact §8 key list): `model_id`, `embedding_model_id`,
+ * `catalog_release_id`, `inference_settings`.
+ */
+export type AnalysisRunOut = {
+  id: string;
+  artifact_id: string;
+  status: AnalysisStatus;
+  stop_reason: string | null;
+  superseded_by_analysis_run_id: string | null;
+  model_provider: string | null;
+  model_display_name: string | null;
+  model_version: string | null;
+  model_digest: string | null;
+  embedding_model_provider: string | null;
+  embedding_model_display_name: string | null;
+  embedding_model_version: string | null;
+  embedding_model_digest: string | null;
+  embedding_dimensions: number | null;
+  embedding_normalization: string | null;
+  embedding_similarity_metric: string | null;
+  embedding_config_version: string | null;
+  framework_id: string;
+  framework_version: string;
+  parser_version: string | null;
+  chunker_version: string;
+  retrieval_top_n: number;
+  retrieval_config_version: string;
+  prompt_template_version: string;
+  created_at: string;
+  started_at: string | null;
+  completed_at: string | null;
+  section_results: SectionResultOut[];
+};
+
+/** The 202 body of an accepted create: the poll id only. */
+export type AnalysisRunStarted = {
+  analysis_run_id: string;
+};
+
+/** One artifact's run list, newest first. */
+export type AnalysisRunList = {
+  artifact_id: string;
+  analysis_runs: AnalysisRunOut[];
+};
+
+// --- Sprint 8 mapping review -------------------------------------------------------
+// Mirror `service/src/controlgauge_service/routes/mapping.py` (S8_SPEC §8 rows
+// 6–10, §7.5, §8.1). The decision POST answers 200 with the created row (the
+// S7 sync-write precedent); a stale `expected_revision` is the service's 409
+// `decision_revision_conflict` — refetch and retry with the current revision.
+
+/** The closed relationship vocabulary (`RELATIONSHIP_TYPES`, COMPLIANCE_MODEL §3). */
+export type RelationshipType =
+  | "SUPPORTS"
+  | "PARTIALLY_SUPPORTS"
+  | "REFERENCES"
+  | "CONFLICTS_WITH";
+
+/** The closed candidate sources (`MAPPING_SOURCES`, D-015). */
+export type MappingSource = "ai" | "analyst_manual";
+
+/** The closed retrieval provenance vocabulary (`RETRIEVAL_METHODS`, §3.5). */
+export type RetrievalMethod = "hybrid" | "embedding_only" | "lexical_only" | "lexical_fallback";
+
+/** The closed analyst decision statuses (`DECISION_STATUSES`, D-024). */
+export type DecisionStatus = "approved" | "rejected" | "needs_review";
+
+/**
+ * The max-revision decision row's review fields (§7.5), or `null` on the
+ * candidate when no decision row exists — the needs-review-by-definition
+ * default renders as a MISSING decision, never as a needs_review row.
+ */
+export type CurrentDecision = {
+  status: DecisionStatus;
+  revision: number;
+  decided_at: string;
+};
+
+/** One cited section (the detail route's `citations` entries). */
+export type CitationOut = {
+  artifact_section_id: string;
+  locator: string;
+};
+
+/**
+ * One evidence-to-control mapping candidate — exactly the service's §8 keys.
+ * `confidence` is the model-reported, untrusted, display-only signal (T-20):
+ * it gates no action. `run_status`/`run_superseded` join the run; an
+ * `analyst_manual` row (no run) carries `null`/`false`.
+ */
+export type MappingCandidateOut = {
+  id: string;
+  artifact_id: string;
+  analysis_run_id: string | null;
+  source: MappingSource;
+  control_id: string;
+  control_identifier: string;
+  control_title: string;
+  enhancement_id: string | null;
+  enhancement_identifier: string | null;
+  relationship_type: RelationshipType;
+  confidence: number | null;
+  reasoning_summary: string | null;
+  retrieval_method: RetrievalMethod | null;
+  created_at: string;
+  current_decision: CurrentDecision | null;
+  run_status: AnalysisStatus | null;
+  run_superseded: boolean;
+};
+
+/** The detail response: the candidate plus its cited sections in `sequence_index` order. */
+export type MappingCandidateDetail = MappingCandidateOut & {
+  citations: CitationOut[];
+};
+
+/** One append-only analyst decision (§7.5); the history is revision DESC. */
+export type AnalystDecisionOut = {
+  id: string;
+  mapping_candidate_id: string;
+  revision: number;
+  status: DecisionStatus;
+  decided_by: string;
+  notes: string | null;
+  decided_at: string;
+};
+
+/** One assessment's candidate list. */
+export type MappingCandidateList = {
+  assessment_id: string;
+  candidates: MappingCandidateOut[];
+};
+
+/** The append-only decision history, revision DESC (§7.5 — never `decided_at`). */
+export type DecisionHistory = {
+  mapping_candidate_id: string;
+  decisions: AnalystDecisionOut[];
+};
+
+/**
+ * One target's six independent D-019 coverage signals (§8.1). They coexist —
+ * support and conflict can both be true — nothing is collapsed, and no
+ * sufficiency verdict or "coverage %" exists anywhere in the shape.
+ */
+export type CoverageSignalsOut = {
+  control_id: string;
+  control_identifier: string;
+  enhancement_id: string | null;
+  enhancement_identifier: string | null;
+  support_present: boolean;
+  partial_support_present: boolean;
+  confirmed_conflict: boolean;
+  references_only: boolean;
+  review_pending: boolean;
+  analysis_incomplete: boolean;
+};
+
+/** The per-target coverage list. */
+export type CoverageSignalsList = {
+  assessment_id: string;
+  targets: CoverageSignalsOut[];
+};
+
 // --- Sprint 5 model management ---------------------------------------------------
 // Mirror `app/src-tauri/src/supervisor/service_api.rs` (closed schemas). Model
 // display names are file-derived untrusted strings: render as inert text only

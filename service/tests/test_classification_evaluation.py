@@ -883,7 +883,12 @@ def test_report_builder_and_writer_are_provisional_marked(tmp_path: Path) -> Non
         llama_server_path="/opt/llama-server",
         llama_server_version="version: 1.0.0-dev (build 12480, commit 7f106b545)",
         config=GenerationServerConfig(
-            model_path=Path("/models/dev-generation.gguf"), model_id="dev-generation"
+            model_path=Path("/models/dev-generation.gguf"),
+            model_id="dev-generation",
+            # Explicit, NOT the shipped default (PD-030 moved it to 16,384):
+            # this pin verifies the report records the config the caller
+            # supplies, verbatim — a value that survives default changes.
+            context_tokens=8192,
         ),
         expected_by_artifact=expected,
         entry_by_artifact={"art-00": manifest.artifacts[0]},

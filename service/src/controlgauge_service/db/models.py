@@ -27,10 +27,12 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Float,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -785,4 +787,502 @@ class ArtifactClassification(Base):
         # One attempt number per artifact; the append-only history is keyed
         # by (artifact, attempt).
         UniqueConstraint("artifact_id", "attempt"),
+    )
+
+
+# --- Sprint 8: analysis runs (migration 0008, docs/DATABASE.md §13) ------------
+
+#: D-020 coordinator execution statuses. `queued`/`running`/`succeeded`
+#: never carry a stop reason (the pairing CHECK): a run that has not
+#: stopped short of success has no sanitized reason to report.
+ANALYSIS_RUN_STATUSES: tuple[str, ...] = (
+    "queued",
+    "running",
+    "succeeded",
+    "partially_succeeded",
+    "failed",
+    "cancelled",
+    "interrupted",
+)
+#: Fixed sanitized stop reasons (T-10): why a run stopped without success
+#: or never started -- never evidence, prompt or model-output content.
+ANALYSIS_STOP_REASONS: tuple[str, ...] = (
+    "model_not_ready",
+    "embedding_model_not_ready",
+    "embedding_index_unavailable",
+    "framework_data_missing",
+    "cancelled_by_user",
+    "service_restart",
+    "coordinator_error",
+)
+#: Per-section outcomes (D-020/D-025). `pending`/`running` are the
+#: coordinator's progress facts, snapshotted at run creation; the four
+#: terminal values drive the transactional aggregation.
+SECTION_OUTCOMES: tuple[str, ...] = (
+    "pending",
+    "running",
+    "no_candidates_retrieved",
+    "evaluated_no_mappings",
+    "evaluated_with_mappings",
+    "failed",
+)
+#: Fixed sanitized per-section failure categories (T-10) -- the
+#: classification attempt categories plus the framework-data and embedding
+#: categories the run lifecycle adds. Never evidence or model content.
+ANALYSIS_FAILURE_CATEGORIES: tuple[str, ...] = (
+    "model_not_ready",
+    "framework_data_missing",
+    "invalid_output",
+    "request_timeout",
+    "transport_error",
+    "child_exited",
+    "server_error",
+    "auth_rejected",
+    "context_too_small",
+    "input_too_long",
+    "embedding_index_unavailable",
+    "embedding_failed",
+)
+#: What a cached vector was computed FROM (spec §3.4): catalog reference
+#: text (`control`/`enhancement` rows, which carry `catalog_release_id`)
+#: or this artifact's extracted sections (which do not).
+EMBEDDING_SUBJECT_KINDS: tuple[str, ...] = ("control", "enhancement", "section")
+#: Sprint 8 consumes `artifact_section` rows exactly as Sprint 4 created
+#: them (spec §2.6); re-sectioning is out of scope, so the run pins the
+#: Sprint 4 structural chunker as its chunking identity (D-013).
+CHUNKER_VERSION = "sprint4-structural-v1"
+
+
+class AnalysisRun(Base):
+    """One evidence-to-control analysis execution over one artifact
+    (Sprint 8, spec §3.1).
+
+    The run outlives the HTTP request that created it (D-025): the row is
+    created `queued` together with one `pending` section-result row per
+    intended section, a single coordinator executor claims it
+    (`queued -> running`) and drives every section to a terminal outcome
+    before the transactional aggregation computes the run status.
+
+    Configuration identity (D-013/D-023) is immutable after the row
+    exists -- trigger `trg_analysis_run_identity_fixed` (as amended by
+    migration `0010_analysis_run_identity_claim`) refuses any change of a
+    non-NULL value to `artifact_id`, the model/embedding/framework/parser/
+    chunker/retrieval/prompt identity columns and `created_at`; a
+    configuration change means a NEW run, never an edit. The ONE-TIME
+    exception is the spec §7.1 claim: the row is created with the
+    model/embedding identity columns NULL (they resolve at claim time,
+    §4.8) and the claim's single guarded UPDATE writes them once -- a
+    NULL -> value write is permitted, every amendment of a non-NULL value
+    (to a different value or back to NULL) is refused. Only `status`,
+    `stop_reason`, `superseded_by_analysis_run_id`, `started_at` and
+    `completed_at` may otherwise change. The `model_*`/
+    `embedding_model_*` columns are plain identity strings with no FKs to
+    the model tables (the `artifact_classification` precedent): provenance
+    must survive model-management deletes, and the two roles are recorded
+    separately (D-023). `superseded_by_analysis_run_id` is the explicit
+    D-021 supersession pointer -- set once, never self-referential
+    (trigger `trg_analysis_run_supersession`); cycles and cross-artifact
+    cases are transactional service rules on top.
+    """
+
+    __tablename__ = "analysis_run"
+
+    id: Mapped[str] = mapped_column(String(ID_MAX), primary_key=True)
+    artifact_id: Mapped[str] = mapped_column(ForeignKey("artifact.id", ondelete="RESTRICT"))
+    status: Mapped[str] = mapped_column(String(24))
+    #: Set iff `status` is outside `queued`/`running`/`succeeded` (the
+    #: pairing CHECK); sanitized vocabulary, never content (T-10).
+    stop_reason: Mapped[str | None] = mapped_column(String(50))
+    #: D-021 explicit supersession pointer; NULL until superseded.
+    superseded_by_analysis_run_id: Mapped[str | None] = mapped_column(
+        ForeignKey("analysis_run.id", ondelete="RESTRICT")
+    )
+    # -- generation-model identity (D-013), plain strings, no FKs ---------
+    model_provider: Mapped[str | None] = mapped_column(String(32))
+    model_id: Mapped[str | None] = mapped_column(String(64))
+    model_display_name: Mapped[str | None] = mapped_column(String(255))
+    model_version: Mapped[str | None] = mapped_column(String(64))
+    model_digest: Mapped[str | None] = mapped_column(String(64))
+    # -- embedding-model identity, recorded separately (D-023) ------------
+    embedding_model_provider: Mapped[str | None] = mapped_column(String(32))
+    embedding_model_id: Mapped[str | None] = mapped_column(String(64))
+    embedding_model_display_name: Mapped[str | None] = mapped_column(String(255))
+    embedding_model_version: Mapped[str | None] = mapped_column(String(64))
+    embedding_model_digest: Mapped[str | None] = mapped_column(String(64))
+    embedding_dimensions: Mapped[int | None] = mapped_column(Integer)
+    embedding_normalization: Mapped[str | None] = mapped_column(String(20))
+    embedding_similarity_metric: Mapped[str | None] = mapped_column(String(20))
+    #: Config-identity digest (spec §4.4); NULL while unresolved.
+    embedding_config_version: Mapped[str | None] = mapped_column(String(64))
+    # -- framework/parser/chunker/retrieval/prompt identity (D-013) -------
+    #: Plain columns: the framework cross-check invariant is a service
+    #: rule, not a foreign key (spec §3.1).
+    framework_id: Mapped[str] = mapped_column(String(ID_MAX))
+    catalog_release_id: Mapped[str] = mapped_column(String(ID_MAX))
+    framework_version: Mapped[str] = mapped_column(String(100))
+    parser_version: Mapped[str | None] = mapped_column(String(50))
+    chunker_version: Mapped[str] = mapped_column(String(50))
+    retrieval_top_n: Mapped[int] = mapped_column(Integer)
+    retrieval_config_version: Mapped[str] = mapped_column(String(20))
+    prompt_template_version: Mapped[str] = mapped_column(String(20))
+    #: JSON of the non-default inference settings actually used; NULL =
+    #: defaults. Structure is app-enforced, not CHECK-enforced.
+    inference_settings: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+    __table_args__ = (
+        CheckConstraint(_in("status", ANALYSIS_RUN_STATUSES), name="analysis_run_status_known"),
+        CheckConstraint(
+            "stop_reason IS NULL OR " + _in("stop_reason", ANALYSIS_STOP_REASONS),
+            name="analysis_run_stop_reason_known",
+        ),
+        CheckConstraint(
+            "(stop_reason IS NULL AND status IN ('queued', 'running', 'succeeded')) OR "
+            "(stop_reason IS NOT NULL AND status NOT IN ('queued', 'running', 'succeeded'))",
+            name="analysis_run_stop_reason_pairing",
+        ),
+        CheckConstraint(
+            "embedding_dimensions IS NULL OR embedding_dimensions > 0",
+            name="embedding_dimensions_positive",
+        ),
+        CheckConstraint("retrieval_top_n >= 1", name="analysis_run_top_n_positive"),
+        Index("ix_analysis_run_artifact_id", "artifact_id"),
+        # Executor claim + the restart sweep (spec §4.7).
+        Index("ix_analysis_run_status_created", "status", "created_at"),
+        Index("ix_analysis_run_superseded_by", "superseded_by_analysis_run_id"),
+    )
+
+
+class AnalysisRunSectionResult(Base):
+    """One intended section of one run, snapshotted `pending` at run
+    creation (D-025, spec §3.2).
+
+    Membership is immutable for the run: the UNIQUE (run, section) pair
+    makes a duplicate section result a database-level refusal (D8), and
+    the same-artifact trigger refuses a section from a different artifact
+    (D-024 #6 -- not expressible as a plain FK, different chains). The
+    coordinator moves `outcome` and records `attempt_count` (the
+    generate() calls actually made; 0 = the section never reached the
+    model). `failure_category` is set iff `outcome = 'failed'`, from the
+    sanitized vocabulary (T-10)."""
+
+    __tablename__ = "analysis_run_section_result"
+
+    id: Mapped[str] = mapped_column(String(ID_MAX), primary_key=True)
+    analysis_run_id: Mapped[str] = mapped_column(ForeignKey("analysis_run.id", ondelete="RESTRICT"))
+    artifact_section_id: Mapped[str] = mapped_column(
+        ForeignKey("artifact_section.id", ondelete="RESTRICT")
+    )
+    outcome: Mapped[str] = mapped_column(String(30))
+    failure_category: Mapped[str | None] = mapped_column(String(50))
+    attempt_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+    __table_args__ = (
+        CheckConstraint(_in("outcome", SECTION_OUTCOMES), name="section_outcome_known"),
+        CheckConstraint(
+            "failure_category IS NULL OR " + _in("failure_category", ANALYSIS_FAILURE_CATEGORIES),
+            name="section_failure_category_known",
+        ),
+        CheckConstraint(
+            "(outcome = 'failed' AND failure_category IS NOT NULL) OR "
+            "(outcome <> 'failed' AND failure_category IS NULL)",
+            name="section_failure_pairing",
+        ),
+        CheckConstraint("attempt_count >= 0", name="section_attempt_count_non_negative"),
+        # Duplicate section results are a database-level refusal (D8).
+        UniqueConstraint(
+            "analysis_run_id", "artifact_section_id", name="uq_section_result_run_section"
+        ),
+        Index("ix_section_result_section", "artifact_section_id"),
+    )
+
+
+class AnalysisRunSectionTarget(Base):
+    """One supplied candidate target of one (run, section) call, persisted
+    BEFORE any LLM call (spec §3.3).
+
+    The auditable record of what was actually supplied: the ground truth
+    for out-of-set rejection (acceptance case A3 / validator V3) and the
+    per-target relevance record behind D-019's analysis-incomplete signal.
+    Rows are written for every section that reaches retrieval, regardless
+    of the section's later outcome. `enhancement_id` NULL is a
+    control-only target; SQLite treats NULLs as distinct, so the
+    control-only and enhancement identities each get their own partial
+    UNIQUE index -- two control-only rows for the same (run, section,
+    control) refuse, while a control-only row and an enhancement row for
+    the same section coexist."""
+
+    __tablename__ = "analysis_run_section_target"
+
+    id: Mapped[str] = mapped_column(String(ID_MAX), primary_key=True)
+    analysis_run_id: Mapped[str] = mapped_column(ForeignKey("analysis_run.id", ondelete="RESTRICT"))
+    artifact_section_id: Mapped[str] = mapped_column(
+        ForeignKey("artifact_section.id", ondelete="RESTRICT")
+    )
+    control_id: Mapped[str] = mapped_column(ForeignKey("control.id", ondelete="RESTRICT"))
+    #: NULL = control-only target.
+    enhancement_id: Mapped[str | None] = mapped_column(
+        ForeignKey("control_enhancement.id", ondelete="RESTRICT")
+    )
+    #: 0-based position in the assembled call.
+    supplied_order: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
+
+    __table_args__ = (
+        Index("ix_section_target_run_section", "analysis_run_id", "artifact_section_id"),
+        Index("ix_section_target_control", "control_id"),
+        Index("ix_section_target_enhancement", "enhancement_id"),
+        # The NULL-correct uniqueness pair (spec §3.3).
+        Index(
+            "uq_section_target_control_only",
+            "analysis_run_id",
+            "artifact_section_id",
+            "control_id",
+            unique=True,
+            sqlite_where=text("enhancement_id IS NULL"),
+        ),
+        Index(
+            "uq_section_target_enhancement",
+            "analysis_run_id",
+            "artifact_section_id",
+            "enhancement_id",
+            unique=True,
+            sqlite_where=text("enhancement_id IS NOT NULL"),
+        ),
+    )
+
+
+class EmbeddingVector(Base):
+    """One cached embedding under one embedding configuration (D-023, spec
+    §3.4).
+
+    A derived-data cache, not an evidence entity: it lives in the
+    assessment database (the single sanctioned store) so vectors survive
+    service restarts without re-embedding. `config_digest` keys the row
+    to one embedding configuration -- vectors from different
+    configurations are never compared; a digest mismatch means rebuild
+    (and purge of the other digests' rows), fail-closed, no degraded
+    mode. `subject_kind` selects the polymorphic `subject_id`:
+    `control`/`enhancement` rows are derived from shared catalog-release
+    reference text and carry `catalog_release_id`; `section` rows are
+    derived from this artifact's immutable `artifact_section` content and
+    do not. `vector` is little-endian float32, `len(vector) ==
+    dimension * 4`."""
+
+    __tablename__ = "embedding_vector"
+
+    id: Mapped[str] = mapped_column(String(ID_MAX), primary_key=True)
+    config_digest: Mapped[str] = mapped_column(String(64))
+    subject_kind: Mapped[str] = mapped_column(String(12))
+    subject_id: Mapped[str] = mapped_column(String(64))
+    catalog_release_id: Mapped[str | None] = mapped_column(String(64))
+    dimension: Mapped[int] = mapped_column(Integer)
+    vector: Mapped[bytes] = mapped_column(LargeBinary)
+    embedded_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
+
+    __table_args__ = (
+        CheckConstraint(
+            _in("subject_kind", EMBEDDING_SUBJECT_KINDS), name="embedding_vector_kind_known"
+        ),
+        CheckConstraint("dimension > 0", name="embedding_vector_dimension_positive"),
+        CheckConstraint(
+            "(subject_kind IN ('control', 'enhancement') AND catalog_release_id IS NOT NULL) OR "
+            "(subject_kind = 'section' AND catalog_release_id IS NULL)",
+            name="embedding_vector_release_pairing",
+        ),
+        # One vector per (configuration, subject); the purge path keys on
+        # the digest index below.
+        UniqueConstraint(
+            "config_digest", "subject_kind", "subject_id", name="uq_embedding_vector_subject"
+        ),
+        Index("ix_embedding_vector_digest", "config_digest"),
+    )
+
+
+# --- Sprint 8: mapping candidates (migration 0009, docs/DATABASE.md §13) -------
+
+#: COMPLIANCE_MODEL §3 relationship vocabulary. Single source of truth:
+#: migration 0009, the (upcoming) deterministic validator and the TS
+#: constant mirror all import this tuple -- never a second copy.
+RELATIONSHIP_TYPES: tuple[str, ...] = (
+    "SUPPORTS",
+    "PARTIALLY_SUPPORTS",
+    "REFERENCES",
+    "CONFLICTS_WITH",
+)
+#: D-015: where a candidate came from. `ai` rows carry run + confidence +
+#: retrieval-method provenance; `analyst_manual` rows carry none of the
+#: three (the pairing CHECK).
+MAPPING_SOURCES: tuple[str, ...] = ("ai", "analyst_manual")
+#: Closed retrieval provenance vocabulary. Sprint 8 code writes only
+#: 'hybrid' (the fail-closed start guarantees both signals); the other
+#: values are reserved vocabulary for owner-approved degraded modes, so
+#: provenance stays auditable if they are ever legalized (spec §3.5).
+RETRIEVAL_METHODS: tuple[str, ...] = (
+    "hybrid",
+    "embedding_only",
+    "lexical_only",
+    "lexical_fallback",
+)
+#: D-024 analyst decision statuses. A candidate with no decision row is
+#: `needs_review` by definition; AI output never auto-approves (T-20).
+DECISION_STATUSES: tuple[str, ...] = ("approved", "rejected", "needs_review")
+#: Fixed local placeholder identity for analyst decisions -- UNVERIFIED:
+#: V0.1 has no user accounts, so `decided_by` carries no real-world claim
+#: (D-024).
+LOCAL_ANALYST_ID = "local-analyst"
+#: Upper bounds shared by the API validation layer and the CHECK
+#: constraints, so the database rejects what the API would reject.
+REASONING_SUMMARY_MAX = 2000
+DECISION_NOTES_MAX = 2000
+
+
+class MappingCandidate(Base):
+    """One evidence-to-control mapping awaiting analyst review (Sprint 8,
+    spec §3.5).
+
+    AI output is never authoritative (T-20): a candidate starts
+    `needs_review` and `confidence` is an untrusted, model-reported,
+    display-only signal that gates no action. Provenance is enforced at
+    the database boundary by the D-015 pairing CHECK: an `ai` row MUST
+    carry its analysis run, a bounded confidence and a retrieval method;
+    an `analyst_manual` row MUST carry none of the three. The confidence
+    RANGE on `ai` rows is owned by the deterministic validator at the
+    application layer (S8-05) -- the grammar never enforces numeric
+    ranges -- while the pairing CHECK keeps the same bounds as a
+    database backstop.
+
+    Rows are immutable once created (COMPLIANCE_MODEL §4, trigger
+    `trg_mapping_candidate_immutable`): re-analysis creates new rows,
+    never edits, and analyst review appends `AnalystDecision` rows. The
+    D-024 referential invariants are trigger-enforced: the target
+    control's framework must match the artifact's assessment framework
+    (`trg_mapping_candidate_framework_match`), an enhancement target must
+    belong to `control_id` (`trg_mapping_candidate_enhancement_ownership`)
+    and an `ai` row's run must have analyzed this artifact
+    (`trg_mapping_candidate_run_ownership`)."""
+
+    __tablename__ = "mapping_candidate"
+
+    id: Mapped[str] = mapped_column(String(ID_MAX), primary_key=True)
+    artifact_id: Mapped[str] = mapped_column(ForeignKey("artifact.id", ondelete="RESTRICT"))
+    #: Required iff `source = 'ai'` (pairing CHECK); anchors the run's
+    #: D-013/D-023 configuration-identity provenance to the candidate.
+    analysis_run_id: Mapped[str | None] = mapped_column(
+        ForeignKey("analysis_run.id", ondelete="RESTRICT")
+    )
+    source: Mapped[str] = mapped_column(String(20))
+    control_id: Mapped[str] = mapped_column(ForeignKey("control.id", ondelete="RESTRICT"))
+    #: NULL = control-only target; set, it must belong to `control_id`
+    #: (trigger `trg_mapping_candidate_enhancement_ownership`).
+    enhancement_id: Mapped[str | None] = mapped_column(
+        ForeignKey("control_enhancement.id", ondelete="RESTRICT")
+    )
+    relationship_type: Mapped[str] = mapped_column(String(24))
+    #: Model-reported, display-only (T-20); [0.0, 1.0] on `ai` rows via
+    #: the pairing CHECK, NULL on `analyst_manual` rows.
+    confidence: Mapped[float | None] = mapped_column(Float)
+    #: Model text for `ai` rows, analyst text for `analyst_manual` rows.
+    reasoning_summary: Mapped[str | None] = mapped_column(Text)
+    #: Closed retrieval vocabulary (NULL for `analyst_manual` rows).
+    retrieval_method: Mapped[str | None] = mapped_column(String(24))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
+
+    __table_args__ = (
+        CheckConstraint(_in("source", MAPPING_SOURCES), name="mapping_candidate_source_known"),
+        CheckConstraint(
+            _in("relationship_type", RELATIONSHIP_TYPES), name="relationship_type_known"
+        ),
+        CheckConstraint(
+            "(source = 'ai' AND analysis_run_id IS NOT NULL AND confidence IS NOT NULL "
+            "AND confidence >= 0.0 AND confidence <= 1.0 AND retrieval_method IS NOT NULL) OR "
+            "(source = 'analyst_manual' AND analysis_run_id IS NULL AND confidence IS NULL "
+            "AND retrieval_method IS NULL)",
+            name="mapping_candidate_source_pairing",
+        ),
+        CheckConstraint(
+            f"reasoning_summary IS NULL OR length(reasoning_summary) <= {REASONING_SUMMARY_MAX}",
+            name="reasoning_summary_bounded",
+        ),
+        CheckConstraint(
+            "retrieval_method IS NULL OR " + _in("retrieval_method", RETRIEVAL_METHODS),
+            name="retrieval_method_known",
+        ),
+        # The two core review queries (DATABASE.md §5): candidates for one
+        # artifact, and candidates for one target (control/enhancement),
+        # plus run-anchored provenance reads.
+        Index("ix_mapping_candidate_artifact", "artifact_id"),
+        Index("ix_mapping_candidate_control", "control_id"),
+        Index("ix_mapping_candidate_enhancement", "enhancement_id"),
+        Index("ix_mapping_candidate_run", "analysis_run_id"),
+    )
+
+
+class MappingCandidateSection(Base):
+    """One evidence citation behind one mapping candidate (spec §3.5).
+
+    The composite primary key IS the D-024 #6 citation uniqueness: the
+    same (candidate, section) pair can never be cited twice. The cited
+    section must belong to the candidate's artifact -- different chains,
+    so not expressible as a plain FK; trigger
+    `trg_candidate_section_same_artifact` refuses cross-artifact
+    citations (T-16's concrete mechanism). Locators are resolved at read
+    time from the immutable `artifact_section` row."""
+
+    __tablename__ = "mapping_candidate_section"
+
+    mapping_candidate_id: Mapped[str] = mapped_column(
+        ForeignKey("mapping_candidate.id", ondelete="RESTRICT"), primary_key=True
+    )
+    artifact_section_id: Mapped[str] = mapped_column(
+        ForeignKey("artifact_section.id", ondelete="RESTRICT"), primary_key=True
+    )
+
+    __table_args__ = (Index("ix_mapping_candidate_section_section", "artifact_section_id"),)
+
+
+class AnalystDecision(Base):
+    """One append-only analyst decision about one mapping candidate
+    (D-024, spec §3.5).
+
+    The per-candidate `revision` is the authoritative ordering key: the
+    current status is the max-revision row, never max-`decided_at`
+    (`decided_at` is descriptive audit metadata only). UNIQUE (candidate,
+    revision) makes a lost-update writer fail at the database instead of
+    silently overwriting (the optimistic-concurrency backstop behind the
+    `expected_revision` write path). Rows are insert-only: trigger
+    `trg_analyst_decision_append_only` refuses every UPDATE and every
+    DELETE (SQLite triggers are single-event, so the rule is two trigger
+    objects sharing one message -- the UPDATE arm carries the spec's
+    name)."""
+
+    __tablename__ = "analyst_decision"
+
+    id: Mapped[str] = mapped_column(String(ID_MAX), primary_key=True)
+    mapping_candidate_id: Mapped[str] = mapped_column(
+        ForeignKey("mapping_candidate.id", ondelete="RESTRICT")
+    )
+    #: Per-candidate monotonic, starting at 1; the ordering key (D-024).
+    revision: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(20))
+    #: Fixed `LOCAL_ANALYST_ID` placeholder -- UNVERIFIED identity (D-024).
+    decided_by: Mapped[str] = mapped_column(String(100))
+    notes: Mapped[str | None] = mapped_column(Text)
+    #: Descriptive audit metadata ONLY -- never the ordering key (D-024).
+    decided_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
+
+    __table_args__ = (
+        CheckConstraint(_in("status", DECISION_STATUSES), name="analyst_decision_status_known"),
+        CheckConstraint("revision >= 1", name="analyst_decision_revision_positive"),
+        CheckConstraint(
+            f"notes IS NULL OR length(notes) <= {DECISION_NOTES_MAX}",
+            name="analyst_decision_notes_bounded",
+        ),
+        # One decision per (candidate, revision); current status is the
+        # max-revision row.
+        UniqueConstraint("mapping_candidate_id", "revision", name="uq_analyst_decision_revision"),
     )

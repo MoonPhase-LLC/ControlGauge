@@ -37,7 +37,7 @@ def test_build_server_args_generation_minimal(tmp_path: Path) -> None:
         "--model",
         str(tmp_path / "model.gguf"),
         "--ctx-size",
-        "8192",
+        "16384",
         "--parallel",
         "1",
         "--no-webui",
@@ -52,6 +52,33 @@ def test_build_server_args_embedding_includes_embedding_flag(tmp_path: Path) -> 
 
     assert "--embedding" in args
     assert args[args.index("--ctx-size") + 1] == "2048"
+
+
+def test_build_server_args_embedding_pins_physical_batch_to_context(tmp_path: Path) -> None:
+    """S8-10: the embedding child's PHYSICAL batch (``--ubatch-size``,
+    binary default 512) is an input limit independent of the context
+    window -- the live integration battery measured the pinned b12480
+    refusing any embedding input past it ("increase the physical batch
+    size") even when the input sits far inside the declared context.
+    Pinning the physical batch to the declared context makes the context
+    the only limit, which the §4.2 char cap (derived from the same
+    declared context) then enforces."""
+    config = EmbeddingServerConfig(model_path=tmp_path / "model.gguf", model_id="any")
+
+    args = build_server_args(config, _PORT)
+
+    assert args[args.index("--ubatch-size") + 1] == "2048"
+
+
+def test_build_server_args_generation_never_pins_ubatch(tmp_path: Path) -> None:
+    """The physical-batch pin is embedding-only: a generation launch keeps
+    the binary defaults (its inputs are prompt-shaped by the §5.5 budget,
+    never one oversized embedding blob)."""
+    config = GenerationServerConfig(model_path=tmp_path / "model.gguf", model_id="any")
+
+    args = build_server_args(config, _PORT)
+
+    assert "--ubatch-size" not in args
 
 
 def test_build_server_args_omits_unset_gpu_and_threads(tmp_path: Path) -> None:

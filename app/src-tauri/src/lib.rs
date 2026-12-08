@@ -258,6 +258,125 @@ async fn list_classification_history(
     service_api::list_classification_history(&ready(&state).await?, &artifact_id).await
 }
 
+// --- Sprint 8 (S8-06): analysis-run lifecycle commands --------------------------
+//
+// Creating a run answers 202 with the poll id only — the service's
+// coordinator executes it off the request thread, so the UI polls
+// `get_analysis_run` (S8_SPEC §2.2). Cancel/supersede answer the run's
+// poll shape; every command uses the standard request timeout (no new
+// deadline constants).
+
+#[tauri::command]
+async fn create_artifact_analysis_run(
+    state: tauri::State<'_, SupervisorHandle>,
+    artifact_id: String,
+) -> Result<service_api::AnalysisRunStarted, ServiceCallError> {
+    service_api::create_artifact_analysis_run(&ready(&state).await?, &artifact_id).await
+}
+
+#[tauri::command]
+async fn list_artifact_analysis_runs(
+    state: tauri::State<'_, SupervisorHandle>,
+    artifact_id: String,
+) -> Result<service_api::AnalysisRunList, ServiceCallError> {
+    service_api::list_artifact_analysis_runs(&ready(&state).await?, &artifact_id).await
+}
+
+#[tauri::command]
+async fn get_analysis_run(
+    state: tauri::State<'_, SupervisorHandle>,
+    run_id: String,
+) -> Result<service_api::AnalysisRun, ServiceCallError> {
+    service_api::get_analysis_run(&ready(&state).await?, &run_id).await
+}
+
+#[tauri::command]
+async fn cancel_analysis_run(
+    state: tauri::State<'_, SupervisorHandle>,
+    run_id: String,
+) -> Result<service_api::AnalysisRun, ServiceCallError> {
+    service_api::cancel_analysis_run(&ready(&state).await?, &run_id).await
+}
+
+#[tauri::command]
+async fn supersede_analysis_run(
+    state: tauri::State<'_, SupervisorHandle>,
+    run_id: String,
+    superseded_by_analysis_run_id: String,
+) -> Result<service_api::AnalysisRun, ServiceCallError> {
+    service_api::supersede_analysis_run(
+        &ready(&state).await?,
+        &run_id,
+        &superseded_by_analysis_run_id,
+    )
+    .await
+}
+
+// --- Sprint 8 (S8-07): mapping-review commands ----------------------------------
+//
+// Reads + the §7.5 decision write. The decision POST answers 200 with
+// the created row (the S7 sync-write precedent); a stale
+// `expected_revision` surfaces as the service's 409
+// `decision_revision_conflict`, which the UI recovers from by
+// refetching. Every command uses the standard request timeout (no new
+// deadline constants).
+
+#[tauri::command]
+async fn list_assessment_mapping_candidates(
+    state: tauri::State<'_, SupervisorHandle>,
+    assessment_id: String,
+    artifact_id: Option<String>,
+) -> Result<service_api::MappingCandidateList, ServiceCallError> {
+    service_api::list_assessment_mapping_candidates(
+        &ready(&state).await?,
+        &assessment_id,
+        artifact_id.as_deref(),
+    )
+    .await
+}
+
+#[tauri::command]
+async fn get_mapping_candidate(
+    state: tauri::State<'_, SupervisorHandle>,
+    candidate_id: String,
+) -> Result<service_api::MappingCandidateDetail, ServiceCallError> {
+    service_api::get_mapping_candidate(&ready(&state).await?, &candidate_id).await
+}
+
+#[tauri::command]
+async fn decide_mapping_candidate(
+    state: tauri::State<'_, SupervisorHandle>,
+    candidate_id: String,
+    status: String,
+    notes: Option<String>,
+    expected_revision: u64,
+) -> Result<service_api::AnalystDecision, ServiceCallError> {
+    service_api::decide_mapping_candidate(
+        &ready(&state).await?,
+        &candidate_id,
+        &status,
+        notes.as_deref(),
+        expected_revision,
+    )
+    .await
+}
+
+#[tauri::command]
+async fn list_mapping_candidate_decisions(
+    state: tauri::State<'_, SupervisorHandle>,
+    candidate_id: String,
+) -> Result<service_api::DecisionHistory, ServiceCallError> {
+    service_api::list_mapping_candidate_decisions(&ready(&state).await?, &candidate_id).await
+}
+
+#[tauri::command]
+async fn get_assessment_coverage_signals(
+    state: tauri::State<'_, SupervisorHandle>,
+    assessment_id: String,
+) -> Result<service_api::CoverageSignalsList, ServiceCallError> {
+    service_api::get_assessment_coverage_signals(&ready(&state).await?, &assessment_id).await
+}
+
 // --- Sprint 5 (S5-06): model management commands -------------------------------
 //
 // `import_model` is the one command whose argument is a machine-local
@@ -510,6 +629,16 @@ pub fn run() {
             classify_artifact,
             correct_artifact_classification,
             list_classification_history,
+            create_artifact_analysis_run,
+            list_artifact_analysis_runs,
+            get_analysis_run,
+            cancel_analysis_run,
+            supersede_analysis_run,
+            list_assessment_mapping_candidates,
+            get_mapping_candidate,
+            decide_mapping_candidate,
+            list_mapping_candidate_decisions,
+            get_assessment_coverage_signals,
             import_model,
             list_models,
             get_model,

@@ -1,0 +1,62 @@
+BRAXFIELD INSTRUMENTS
+Information Technology Standard Operating Procedure
+SOP-ITS-021: Quarterly Privilege Review
+Revision 2, effective 2026-05-18
+Owner: IT Security Management
+Review cycle: annual
+
+1. Purpose and scope
+This procedure defines the quarterly review of user privileges on
+all Braxfield corporate systems. It covers privileged user accounts,
+standard user accounts, and service accounts. It produces a signed
+review record for each system in scope and feeds the governance
+calendar used by internal audit.
+Related documents: SOP-ITS-014 (account provisioning) and the
+records schedule.
+
+2. Review preparation
+2.1 Ten business days before quarter end, the access administration
+    team extracts the current account and privilege inventory for
+    each system in scope.
+2.2 The inventory lists every account with its roles, its group
+    memberships, and the date of its last successful login.
+2.3 System owners receive their system's inventory with a review
+    worksheet and a completion deadline of five business days.
+2.4 The extraction is read-only and is taken from the same source
+    the nightly directory synchronization uses, so the inventory
+    reflects the accounts as of the extraction timestamp.
+2.5 Late inventories are escalated to the IT security manager on
+    the first day past the deadline.
+2.6 The worksheet template is versioned together with this
+    procedure.
+
+3. Review execution
+3.1 The system owner marks each account as required, changed, or to
+    be removed. Privileged accounts require an individual
+    justification that names the administrative duty the privilege
+    supports.
+3.2 Any account flagged as removed is disabled within two business
+    days by the access administration team and confirmed on the
+    worksheet.
+3.3 The IT security manager reviews every privileged account that
+    remains after the owner's pass and either endorses or challenges
+    each one; challenged accounts are suspended pending
+    re-justification.
+3.4 Reviewers must not review their own accounts; those are
+    reviewed by their direct manager instead.
+
+4. Records
+4.1 The completed worksheets, the extracted inventories, and the
+    security manager's endorsements are filed in the governance
+    repository under the review quarter's identifier.
+4.2 The IT security manager signs a summary memo stating the scope,
+    the completion date, and any exceptions carried forward. The
+    signed memo is the audit record for the quarter.
+
+5. Exceptions
+5.1 A system that cannot complete the review within the window
+    reports the delay and a recovery date to the IT security
+    manager, who records the exception and the recovery plan in the
+    summary memo.
+
+-- end of SOP-ITS-021 revision 2 --

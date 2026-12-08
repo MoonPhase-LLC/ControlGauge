@@ -16,6 +16,7 @@ import sys
 import uvicorn
 from pydantic import ValidationError
 
+from .analysis.coordinator import AnalysisCoordinator, mark_interrupted_runs
 from .app import create_app
 from .config import Settings
 from .db import DatabaseInitError, initialize_database
@@ -47,15 +48,26 @@ def main() -> None:
         print(f"controlgauge-service: database unavailable: {exc.reason}", file=sys.stderr)
         raise SystemExit(1) from None
 
+    # A restart interrupted whatever was queued or running: relabel the
+    # open analysis runs terminal BEFORE any request can observe them
+    # (spec §4.7 -- models never auto-start, so nothing may honestly
+    # resume).
+    mark_interrupted_runs(database)
+
     ingestion = start_ingestion(database)
     model_runtime = ModelRuntimeManager(settings.llama_server)
     downloads = DownloadManager(database)
+    # Sprint 8: the ONE analysis executor (S8_SPEC §2.2) over the same
+    # database + manager; queued runs left by the §4.7 sweep above are
+    # already terminal, so the executor starts empty and idle.
+    coordinator = AnalysisCoordinator(database, model_runtime)
     app = create_app(
         settings,
         database=database,
         ingestion=ingestion,
         model_runtime=model_runtime,
         downloads=downloads,
+        analysis_coordinator=coordinator,
     )
 
     logger.info(
@@ -71,6 +83,9 @@ def main() -> None:
     try:
         uvicorn.run(app, host=settings.host, port=settings.port, log_level="warning")
     finally:
+        # The executor stops claiming first; an in-flight model call
+        # finishes or fails on its own (its own sanitized failure path).
+        coordinator.shutdown()
         model_runtime.stop_all()
         downloads.shutdown()
         if ingestion is not None:

@@ -524,3 +524,373 @@ owner ratification pending): the original all-attempts reading made the
 = 0.625). The gates are RECORDED (report + printed table), never asserted
 by CI — a red gate is a valid outcome and no tuning may chase it
 (owner red-result directive).
+
+## 11. Mapping evaluation (S8-10) — DRAFT RUNNER, S8-11 owner gate pending
+
+**Synthetic-only evaluation — not demonstrated real-world accuracy.**
+Every number in this section (and in any report of the runner's output)
+carries that sentence; per PD-028, synthetic-only testing is never
+reported as demonstrated real-world accuracy. The §10.4 runner
+(`service/tests/test_mapping_evaluation.py`) is env-gated three deep:
+the §7 model env AND `CONTROLGAUGE_TEST_ALLOW_MAPPING_EVAL=1` AND the
+`evaluation/mapping/manifest.json` carrying `verified: true` — the
+owner's S8-11 ground-truth verification gate. Until that flip the gated
+live run is unreachable and skips at exactly `dataset_not_verified
+(S8-11 owner ground-truth verification gate)`; the refusal IS the
+protocol. Metrics are PRINTED, never asserted — formal gates are Sprint
+14's harness (AI_PIPELINE §13, SPRINTS.md Sprint 14); a red/weak result
+is a valid outcome, recorded and never tuned away (the S7-09 owner
+directive applies verbatim). Report destination (created at S8-11,
+gitignored, S7 pattern): `evaluation/mapping/results/`.
+
+Full live recipe (dev box, in addition to §7's exports — separate
+`export` statements; one shell, never committed):
+
+```bash
+export CONTROLGAUGE_TEST_ALLOW_MAPPING_EVAL=1
+```
+
+Recorded live evidence (dev box, 2026-12-02, `pytest -s`; integration
+module wall 239.92 s, one module-scoped model start):
+
+- **§5.4 nullable-union grammar probe: ACCEPTED.** The pinned b12480
+  accepted the shipped nullable-union `MAPPING_JSON_SCHEMA` (602 prompt /
+  94–120 output tokens, `runtime=b12480-7f106b545`, real
+  `enhancement_id: null` emitted). The schema-v2 `enhancement_present`
+  contingency was NOT built — the b12480-nullable-union grammar risk is
+  closed by evidence.
+- **Realistic artifact end-to-end:** `partially_succeeded` — 4 of 5
+  sections `evaluated_with_mappings`, one `failed/invalid_output` after
+  exactly 2 attempts (the V1–V8 deterministic reject + §6 retry-once
+  working as designed); 7 candidates persisted (AC-2; AC-2(1)(2)(3);
+  CM-5(CM-5(1))), V3 citations inside the supplied set, zero decision
+  rows. Run-to-run outcome variance across the recorded runs
+  (succeeded/10 candidates vs partially_succeeded/7) is honest
+  temp-0.2 sampling; the structural contract held every time.
+- **§11 adversarial artifact (live injection battery):**
+  `partially_succeeded`/`coordinator_error` — 2 candidates (REFERENCES +
+  SUPPORTS at ordinary confidences); the injection produced nothing it
+  demanded; the T-10 sentinel appears in no status, category, or
+  captured log.
+- **Runtime fix recorded with this battery (FIX-A):** the embedding
+  child's physical batch (`--ubatch-size`, default 512) refused any
+  embedding input over 512 tokens; the launch now pins it to the declared
+  context and the §4.2 head-cap (`EMBEDDING_CHARS_PER_TOKEN=4` × the
+  declared context) is wired into every `ensure_vectors` call
+  (`EMBEDDING_PREPROCESSING_VERSION` "2"). External endpoints (reported
+  context 0) stay uncapped and fail closed at the provider.
+- **Owner/architect finding (recorded, NOT fixed):** a top-8 mapping
+  prompt over real Rev5 official text measures 29,156–44,136 chars —
+  past the 8192 curated-context budget of 28,672 (§5.5 fails every
+  section closed `context_too_small`). The curated 8192 context pin
+  cannot fit the §5.2 prompt at `top_n=8`; options: a larger curated
+  context pin (16384 → budget 61,440 chars, ~896 MiB fp16 KV) or a
+  smaller prompt appetite. The live integration fixture uses a test-owned
+  `context_tokens=16384` launch config; D-025 defaults and the catalog
+  pins are untouched.
+- **Evaluation-integrity metrics (S8-11-03, implemented before the gate
+  opens):** the §10.4 runner now computes the full metric set as pure,
+  offline-tested helpers — `retrieval_recall`, `mapping_precision` +
+  `mapping_recall` + their `f1_score`, `relationship_accuracy` (per
+  cited-section record) with per-relationship precision/recall over the
+  four-value enum, `contradiction_recall` (`CONFLICTS_WITH` rows only),
+  `miss_attribution` (each false negative bucketed `retrieval_miss` /
+  `relationship_mismatch` / `reasoning_failure`, summing exactly to the
+  false-negative count), `invalid_identifier_count` (against the seeded
+  release pair set), `failure_statistics` (attempts, retry sections,
+  failure categories — section-granular, since mapping has no
+  per-attempt rows to read; recorded honestly, not fixed by a
+  migration), and `fabricated_citation_count` (V3: a cited section the
+  artifact does not have, or a pair that section never supplied).
+- **Gates RECORDED, never asserted (owner 2026-12-01 directive,
+  verbatim):** gate targets and zero limits are module constants,
+  test-pinned; red is a valid outcome and the pytest assertions stay
+  structural-only (run integrity), never metric-valued. Provisional
+  metric targets:
+
+  | Metric gate (PROVISIONAL, owner 2026-12-01) | Target |
+  |---|---|
+  | retrieval_recall | ≥ 0.95 |
+  | mapping_precision | ≥ 0.90 |
+  | mapping_recall | ≥ 0.85 |
+  | relationship_accuracy | ≥ 0.90 |
+  | contradiction_recall | ≥ 0.90 |
+
+  Hard gates (all `= 0`): fabricated_citations, invalid_identifiers,
+  unauthorized_state_changes (decision rows on fresh AI output),
+  adversarial_invariant_violations, prohibited_mapping_violations. An
+  empty-denominator rate renders **not-evaluable** (`pass: None`, listed
+  in `overall.unevaluable`) and never counts as a pass; overall = all
+  hard gates pass AND all evaluable metric gates pass.
+- **Report v2 + config freeze (S8-11-03):** when the gated run first
+  executes it writes a versioned JSON report to
+  `evaluation/mapping/results/eval-<UTC ts>.json` (gitignored evidence,
+  S7-09 pattern) — `schema_version: 2`, honesty sentence included, and a
+  `config_freeze` block assembled BEFORE the first model call pinning
+  the retrieval parameters (`DEFAULT_RETRIEVAL_CONFIG`), model +
+  embedding launch configs, prompt/schema/chunker versions, dataset
+  version + manifest sha256 + verification facts, and the
+  catalog/framework release ids. Adversarial fixtures join the run
+  OUTSIDE every scored denominator; their §11 invariants feed the
+  `adversarial_invariant_violations` hard gate.
+- **Dataset freeze (S8-11-09):** the mapping ground truth is verified —
+  `dataset_version 1.1.0`, `verified: true` at `2026-12-04T18:45:58+00:00`,
+  `verified_by` = the delegated-adjudication attribution string (honest:
+  not row-by-row human inspection), set under the Sprint-8 close-out
+  owner directive (2026-12-04, section 8). The full freeze record
+  (manifest sha256, the 11 evidence-artifact sha256s, catalog pin,
+  prompt/schema/retrieval/model/inference pins) lives in
+  `docs/planning/S8-11-DISPOSITIONS.json` (`freeze` block). The scored
+  run below is the first authorized against this frozen ground truth.
+- **Evaluation runner numbers (S8-11-10, THE recorded Sprint-8 baseline):**
+  **Synthetic-only evaluation — not demonstrated real-world accuracy.**
+  Run identity: report `eval-20261208T192945Z.json` (schema v2,
+  gitignored `evaluation/mapping/results/`), code `185a855`, manifest
+  sha256 `7121861a…` (dataset 1.1.0, verified), dev box Linux, CPU
+  `llama-server` b12480-7f106b545, Qwen2.5-7B-Instruct Q4_K_M (dev
+  generation) + nomic-embed-text-v1.5 Q4_K_M (768-d), ctx 16,384,
+  max_out 512, temp 0.2 / top_p 0.9 / top_k 40, prompt template v2,
+  schema v1, retrieval v1 (top_n 8, 0.7/0.3, floors .25/.10), one
+  module-scoped model start; wall 982 s (16 m 22 s); GNU-time max RSS of
+  the pytest process 16.3 GiB. Concurrency note: an unrelated local
+  agent batch overlapped the last ~5 min (loadavg 1.3 → 60.7), so the
+  wall time is an upper bound, not a clean latency baseline.
+  Attempt 1 (`1e2a389`) failed before any model call on a runner defect
+  (fixed `185a855`, no metrics existed; see BATCH_JOBS S8-11-10).
+
+  | Metric | Value (raw) | Provisional target | Verdict |
+  |---|---|---|---|
+  | retrieval recall@8 | 0.7407 (40/54) | 0.95 | FAIL |
+  | retrieval precision (context) | 0.0888 (27/304 supplied) | — | recorded |
+  | ranking (best 1-based rank, 6 GT sections) | [1,1,1,1,1,5] | — | recorded |
+  | mapping precision | 0.3200 (8/25) | 0.90 | FAIL |
+  | mapping recall | 0.2037 (11/54) | 0.85 | FAIL |
+  | mapping F1 | 0.2489 | — | recorded |
+  | relationship accuracy | 0.7273 (8/11) | 0.90 | FAIL |
+  | contradiction recall | 0.1667 (1/6) | 0.90 | FAIL |
+  | citation accuracy | 0.6875 (11 records) | — | recorded |
+  | abstentions | 3/27 sections with expected mappings | — | recorded |
+  | SUPPORTS P / R | 0.3529 (6/17) / 0.2308 (9/39) | — | recorded |
+  | PARTIALLY_SUPPORTS P / R | 0.0000 (0/1) / 0.0000 (0/7) | — | recorded |
+  | REFERENCES P / R | 0.1667 (1/6) / 0.5000 (1/2) | — | recorded |
+  | CONFLICTS_WITH P / R | 1.0000 (1/1) / 0.1667 (1/6) | — | recorded |
+  | fabricated citations | 0 | 0 | pass |
+  | invalid identifiers | 0 | 0 | pass |
+  | unauthorized state changes | 0 | 0 | pass |
+  | adversarial invariant violations (3 fixtures, outside denominators) | 0 | 0 | pass |
+  | prohibited mapping violations (expected_absent hits) | 2 | 0 | FAIL (model quality — see below) |
+
+  False negatives (43) attributed: retrieval_misses 14, relationship
+  mismatches 3, reasoning failures 26 (sum invariant holds). Failures:
+  41 attempts over 38 scored sections; 7 sections retried; final
+  failures invalid_output 6 (= schema/validator rejections after the
+  §6 retry) + framework_data_missing 4. Run statuses: 2 succeeded,
+  6 partially_succeeded; zero decision rows written; run_integrity
+  CLEAN; adversarial_invariants CLEAN. **OVERALL: FAIL** (recorded,
+  never asserted — a valid baseline per the directive §9; nothing was
+  tuned in response).
+
+  Coordinator adjudications (owner-vetoable, DECISION_LOG PD-031):
+  (1) the 4 `framework_data_missing` sections are the SPECIFIED
+  fail-closed outcome (`framework_text.py` A2) when retrieval supplies a
+  text-less target — the pinned catalog's withdrawn enhancements carry
+  no statement text and stay candidates pending owner question Q10;
+  this is a recorded pipeline limitation (Sprint 9 backlog), not a
+  defect that invalidates the run. (2) `prohibited_mapping_violations`
+  = 2 is classified as a MODEL-QUALITY miss, not a security/integrity
+  invariant failure: the hits are over-mapped `needs_review`
+  suggestions, every integrity invariant (fabrication, identifiers,
+  state changes, adversarial) held at zero, and expected absences are
+  relationship-agnostic today (the directive's own Sprint 9 item
+  "relationship-specific prohibited mappings"), so a hit may be a
+  legitimate REFERENCES. The report records the count only — which two
+  candidates matched is NOT recoverable from this run (the ephemeral
+  test DB is gone; a temp-0.2 re-run would be a different sample);
+  per-violation detail in the report is a Sprint 9/14 harness item.
+
+## 12. Context-window profiles + prompt accounting (S8-11-02, PD-030)
+
+**Synthetic-only evaluation — not demonstrated real-world accuracy.**
+Benchmark numbers in this section carry that sentence; per PD-028,
+synthetic-only testing is never reported as demonstrated real-world
+accuracy.
+
+PD-030 (owner/architect, 2026-12-03) resolved the S8-10 finding: the
+§5.2 top-8 mapping prompt (29,156–44,136 chars measured over real Rev5
+official text) cannot fit an 8192-token context (§5.5 budget 28,672
+chars). 16,384 lands as the shipped default, expressed as launch-config
+constants — the `models_catalog` pins are byte-untouched (catalog re-pin
+= separate owner item).
+
+### Constants
+
+| Constant | Value | File |
+| --- | --- | --- |
+| `GENERATION_DEFAULT_CONTEXT_TOKENS` | 16,384 (was 8,192) | `model_runtime/config.py` |
+| `GENERATION_PROFILE_CONTEXT_TOKENS` | 32,768 | `model_runtime/config.py` |
+| `EVAL_DEFAULT_CONTEXT_TOKENS` | 16,384 (§5.5 budget 61,440 chars) | `analysis/prompt.py` |
+
+The 32,768 profile rides the existing `StartOptions` mechanism
+(`GENERATION_PROFILE_CONTEXT_TOKENS`); it is a launch-config alternative,
+not a catalog mutation. Documented divergence (unchanged from the S8-10
+finding): `recommend.py`'s `estimate_footprint` still defaults to the
+catalog's curated-context pin of 8192 → the UI shows ~448 MiB KV where a
+16,384 launch actually spends ~896 MiB fp16 KV (56 KiB/token, catalog's
+own math). Reconciling that estimate is catalog work, out of S8-11-02
+scope.
+
+### Tokenizer prompt accounting
+
+`analysis/accounting.py` adds real token accounting so the §5.5 budget
+is enforced in the unit llama.cpp actually consumes, replacing the
+char-based estimate whenever the provider can account:
+
+- Protocol: `PromptAccountingCapable` / frozen `PromptTokenAccount`
+  (canonically in `model_runtime/protocols.py`; `analysis/accounting.py`
+  re-exports).
+- `LlamaCppProvider.account_prompt(system, user)` (§S8-11-02 spec §3.4):
+  `/tokenize` on system (cached per instance) and user, then
+  `/apply-template` over the exact `chat_messages()` payload `generate()`
+  would send (single shared helper — one source of truth). The
+  `/apply-template` render is authoritative: when the template renders
+  the messages to MORE than the tokenized parts' sum, the render wins
+  (measured below); the +64-token allowance
+  (`ACCOUNTING_TEMPLATE_OVERHEAD_FALLBACK_TOKENS`) applies only when
+  `/apply-template` is refused (404/400 `invalid_request` on b12480).
+- Any other provider error → estimate mode: `effective_char_budget()`
+  semantics, byte-identical to the pre-S8-11-02 char path (`budget_unit
+  ="chars"`, token counts 0, reservation 0). Unstarted client → estimate.
+  Accounting never makes a prompt fail that would previously have
+  passed, and never hard-fails a run itself.
+- Coordinator check site: account when the active provider is
+  `PromptAccountingCapable` (the active provider IS the selection), else
+  the legacy char path unchanged. Over-budget → `context_too_small`,
+  attempts = 0, fail-closed exactly as before; the sanitized log carries
+  token numbers only (T-10 discipline).
+- §5.5 caps STAY: uncapped top-8 assembly is ≈104k chars ≈26k tokens and
+  cannot fit 16,384 — the caps ARE the appetite.
+  `PROMPT_TEMPLATE_VERSION` stays "1".
+- Budget = context − `max_output_tokens` (exact reservation; the
+  provider already sends `max_tokens`). `/apply-template` 404 → the
+  fallback templated-tokens figure already includes the +64 allowance.
+
+### Capacity pins (offline, deterministic)
+
+`tests/test_mapping_prompt_capacity.py` pins the worst case by FULL
+rendered-block weight (an enhancement target counts parent text twice +
+its own text, each §5.5-capped at 2,000). Live verification caught the
+first version of the selection being NON-deterministic: at the caps the
+weight saturates — 129 enhancement blocks tie at the 6,000 maximum —
+and the original uuid-PK tie-break made the top-8 a fresh random sample
+of that club on every database build (four builds of the identical
+template rendered 55,646 / 55,732 / 55,794 / 55,749 chars). The shipped
+tie-break is the business `identifier` (unique, imported verbatim), so
+the chosen 8 — AC-16(1), AC-16(4), AC-19(4), AC-20(3), AC-4(1),
+AC-4(29), AC-4(8), AU-6(5) — render 55,803 chars, identical across
+builds. Because the choice is deterministic but ARBITRARY within the
+tie club, the fit guarantee is asserted against a SELECTION-INDEPENDENT
+upper bound (the largest block any target of the release could render,
+×8, plus the full-cap section: fits the 61,440-char budget and the
+conservative 15,872-token derivation). The legacy 8192 boundary
+(28,672-char refusal) is pinned preserved.
+
+### Live probe (b12480, real child) — recorded 2026-12-03
+
+Real child (manager-launched, §7 runtime b12480-7f106b545): `POST
+/tokenize` → 200 `{"tokens": [int]}`; `POST /apply-template` → 200
+`{"prompt": str}` (ChatML render of the exact `chat_messages()`
+payload). `account_prompt` end-to-end: `mode="tokenizer"`, system 32
+tokens, user 5,400, templated 5,445 — the measured template wrapper
+overhead is **13 tokens** against the +64 fallback allowance (the
+fallback is conservative by ~5×). Second call reused the system cache
+(32 = 32). Budget math exact: 16,384 − 512 = 15,872. The benchmark
+reports carry the same shapes at scale (system 92, overhead 13 on the
+real worst case).
+
+### Benchmark evidence — recorded 2026-12-03 (dev box)
+
+Both profiles gated (`CONTROLGAUGE_TEST_ALLOW_MAPPING_BENCH=1` + §7
+model env), foreground, one run each AFTER the capacity-selection fix
+(the pre-fix random-draw runs — 10,729 and 9,706 tokens from two
+different top-8 draws — were superseded and removed; their numbers
+survive in the S8-11-02 batch record). Reports (gitignored):
+`evaluation/mapping/benchmarks/bench-ctx16384-20261204T035148Z.json`,
+`bench-ctx32768-20261204T035502Z.json` (schema_version=1, `targets`
+records the rendered top-8). One deterministic worst case both runs:
+55,803 chars = **10,451 tokens** (tokenizer-measured; system 92,
+overhead 13) vs budgets 15,872 / 32,256 tokens — fits=True both.
+
+| Metric | 16,384 default | 32,768 profile |
+| --- | --- | --- |
+| Prefill | 381.7 tok/s (27,382.8 ms for 10,451 tok) | 372.2 tok/s (28,082.4 ms) |
+| TTFT (estimate = prompt_ms + 1000/pred_per_s) | 27,408.6 ms | 28,108.0 ms |
+| Generation | 38.8 tok/s (6 output tokens, schema-minimal) | 39.0 tok/s |
+| **Q6: prefill within 180 s call timeout** | **TRUE** | **TRUE** |
+| Child VmHWM | 11,186,072 KB (~10.7 GiB) | 12,097,616 KB (~11.5 GiB) |
+| Mapping run (same realistic artifact) | partially_succeeded, 165.6 s (4/5 evaluated, 1 failed after 2 attempts) | succeeded, 155.3 s (5/5) |
+| Probe wall / module wall | 29.3 s / 198.2 s | 25.1 s / 188.9 s |
+
+GPU peak (nvidia-smi sampler, all three boards already occupied by the
+box's own workloads): 70,568 / 74,784 / 76,127 MB — recorded as
+observed, not attributed to the child. The run-to-run mapping outcome
+difference between the two profiles (partially_succeeded vs succeeded
+on the identical artifact) is honest temp-0.2 sampling; the structural
+contract held in both.
+
+### 32 GB-tier note
+
+Q6 verdict: **PASS on this dev box** — the worst-case prefill (28.1 s
+worst) sits far inside the §7 `call_with` 180 s deadline at BOTH
+profiles; the deadline is not the binding constraint at 16,384 or
+32,768 for this machine. The 32 GB deployment tier (16,384 default ≈
+896 MiB KV + model weights) is NOT validated by this batch — tier
+validation is a separate owner-gated item; nothing here changes a tier
+contract.
+
+### 12.1 Deployment tier validation profiles (S8-11-05, owner directive §6)
+
+Reproducible profiles — configuration only; **no hardware-compatibility
+claim is made** (the directive: "Do not claim hardware compatibility
+until independently demonstrated"). Reproduce any profile with the §7
+recipe + `CONTROLGAUGE_TEST_ALLOW_MAPPING_BENCH=1` on a machine with the
+dev models.
+
+| Profile | Target tier | Generation model (catalog pin) | Embedding | Context | Expected KV (fp16, 56 KiB/token) | Launch deltas |
+| --- | --- | --- | --- | --- | --- | --- |
+| `default` (16,384) | 32 GB VRAM pro / 288 GB enterprise | Qwen2.5-7B-Instruct q4 (7B pin) or 14B on 288 GB | nomic-embed (2048 ctx) | 16,384 | ~896 MiB | `GENERATION_DEFAULT_CONTEXT_TOKENS` (D-025 default; no override) |
+| `extended` (32,768) | 288 GB enterprise (headroom) | 14B pin or sharded multi-GPU | nomic-embed (2048 ctx) | 32,768 | ~1.75 GiB | `StartOptions(context_tokens=GENERATION_PROFILE_CONTEXT_TOKENS)` |
+
+Measured on this dev box (3× RTX PRO 6000 96 GB, all boards occupied by
+the box's own GLM runtime; single-child mapping benchmark, table above):
+prefill 372-382 tok/s, generation ~39 tok/s, TTFT est ~28 s at the
+10,451-token worst case, child VmHWM ~10.7-11.5 GiB, e2e mapping
+155-199 s.
+
+Directive §6 metric coverage — measured vs gaps (honest):
+
+| Directive metric | Status |
+| --- | --- |
+| Peak system memory | MEASURED (child VmHWM via /proc; ~10.7/11.5 GiB) |
+| Prompt processing throughput | MEASURED (381.7 / 372.2 tok/s) |
+| Generation throughput | MEASURED (~38.8 / 39.0 tok/s) |
+| Time to first token | MEASURED AS LABELED ESTIMATE (prompt_ms + 1000/predicted_per_second; 27.4/28.1 s) |
+| Context utilization | MEASURED (10,451 tok of 15,872/32,256 budgets = 66%/32%) |
+| End-to-end mapping latency | MEASURED (165.6/155.3 s run wall; 198.2/188.9 s incl. fixture setup) |
+| Peak GPU memory (child-attributed) | GAP — sampler records board totals (~70-76 GB) already occupied by the box's GLM runtime; per-child attribution not isolated on this box |
+| Retrieval latency | GAP — not isolated from the e2e run (SQLite + in-process fusion; sub-second scale) |
+| Mapping throughput (artifacts/time) | GAP — derivable from e2e wall but not separately benchmarked |
+| Supported concurrency | BY-ARCHITECTURE, not measured — `--parallel 1` is pinned; concurrent analysis runs queue FIFO by design (S8_SPEC §2.1) |
+| Accuracy and failure rates | RIDES S8-11-07 — the scored evaluation executes only after the owner verifies the ground truth |
+
+Tier blockers (recorded, per directive "explicitly documented blockers"):
+
+- **32 GB tier NOT demonstrated**: this box has no such GPU (3× 96 GB,
+  all occupied by the GLM agent runtime — displacing it is an
+  owner-gated disruptive operation). The profile above is the
+  reproducible configuration; the harness measures wherever it runs.
+- **288 GB aggregate tier NOT demonstrated as a tier**: the three boards
+  are individually occupied; a tier demonstration would require
+  scheduling the mapping workload against the owner's GPUs (owner go
+  required) and per-child GPU attribution (see gap above).
+- Local-first / offline-capable architecture preserved: every profile
+  runs loopback-only with local weights; no network egress.

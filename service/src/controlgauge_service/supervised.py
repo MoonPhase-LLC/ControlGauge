@@ -44,6 +44,7 @@ from typing import NoReturn
 import uvicorn
 
 from . import protocol
+from .analysis.coordinator import AnalysisCoordinator, mark_interrupted_runs
 from .app import create_app
 from .challenge import StartupChallengeState
 from .config import Settings
@@ -166,6 +167,12 @@ def main() -> None:
     except DatabaseInitError as exc:
         _fail(exc.reason)
 
+    # A restart interrupted whatever was queued or running: relabel the
+    # open analysis runs terminal BEFORE any request can observe them
+    # (spec §4.7 -- models never auto-start, so nothing may honestly
+    # resume).
+    mark_interrupted_runs(database)
+
     ingestion = start_ingestion(database)
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -189,10 +196,13 @@ def main() -> None:
     # Sprint 5: the per-capability model runtime is constructed with the
     # app and stopped beside ingestion in the `finally` below, so no
     # llama-server child outlives this process. Sprint 6 (S6-04): the
-    # download manager joins the same shutdown sequence. `None` until the
-    # app is fully wired -- the shutdown path must tolerate that.
+    # download manager joins the same shutdown sequence. Sprint 8
+    # (S8-06): the ONE analysis executor joins it too, stopped first.
+    # `None` until the app is fully wired -- the shutdown path must
+    # tolerate that.
     model_runtime: ModelRuntimeManager | None = None
     downloads: DownloadManager | None = None
+    analysis_coordinator: AnalysisCoordinator | None = None
 
     try:
         settings = Settings(host=host, port=port, session_token=None)
@@ -200,6 +210,7 @@ def main() -> None:
         challenge_state = StartupChallengeState(secret=secret, host=host, port=port)
         model_runtime = ModelRuntimeManager(settings.llama_server)
         downloads = DownloadManager(database)
+        analysis_coordinator = AnalysisCoordinator(database, model_runtime)
 
         app = create_app(
             settings,
@@ -210,6 +221,7 @@ def main() -> None:
             ingestion=ingestion,
             model_runtime=model_runtime,
             downloads=downloads,
+            analysis_coordinator=analysis_coordinator,
         )
 
         logger.info(
@@ -257,6 +269,10 @@ def main() -> None:
         logger.error("supervised_unexpected_failure", extra={})
         raise SystemExit(_STARTUP_ERROR_EXIT_CODE) from None
     finally:
+        if analysis_coordinator is not None:
+            # The executor stops claiming first; an in-flight model call
+            # finishes or fails on its own (its own sanitized path).
+            analysis_coordinator.shutdown()
         if model_runtime is not None:
             model_runtime.stop_all()
         if downloads is not None:

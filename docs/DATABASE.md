@@ -576,3 +576,95 @@ Migration `0007_artifact_classification` (`down_revision = "0006_model_registry"
   `CHECK (catalog_model_id IS NULL OR (length(catalog_model_id) <= 100 AND catalog_model_id GLOB
   '[a-z0-9][a-z0-9.-]*'))` (SQLite `GLOB` is case-sensitive and whole-string, exactly the anchored
   pattern); the manifest-loader/API-layer validation stays — defense in depth, not replacement.
+
+## 13. Sprint 8 implementation notes (migrations `0008_analysis_runs` + `0009_mapping_candidates`, S8-02/S8-03)
+
+Both migrations are **pure additions** — no existing table is rebuilt, no temp-park recipe is
+triggered. Binding design: `docs/planning/S8_SPEC.md` §3; every closed vocabulary is
+single-sourced as a tuple in `db/models.py` (the migrations, the validator and the TS constant
+mirror import the tuples — never a second copy).
+
+**`0008_analysis_runs`** (`down_revision = "0007_artifact_classification"`):
+
+- **`analysis_run`** — one evidence-to-control execution over one artifact. D-020 `status`
+  (CHECK `analysis_run_status_known`); sanitized `stop_reason` (CHECK
+  `analysis_run_stop_reason_known`) paired with status (CHECK
+  `analysis_run_stop_reason_pairing`: NULL iff `queued`/`running`/`succeeded`); positive
+  `embedding_dimensions` and `retrieval_top_n` CHECKs. D-013 configuration identity for BOTH
+  model roles per D-023 — plain identity strings, no FKs to the model tables (provenance must
+  survive model-management deletes); D-021 nullable self-referencing `superseded_by_analysis_run_id`
+  (FK RESTRICT). Indexes: artifact, (status, created_at) for claim/sweep, supersession pointer.
+- **`analysis_run_section_result`** — one row per intended section, snapshotted `pending` at run
+  creation (D-025). UNIQUE (run, section) makes a duplicate section result a database refusal
+  (D8); outcome/failure-category CHECKs paired (`failed` ⟺ category set), `attempt_count >= 0`.
+- **`analysis_run_section_target`** — the per-section supplied-candidate set, persisted BEFORE any
+  LLM call — the auditable ground truth for out-of-set rejection and D-019's per-target
+  analysis-incomplete signal. Two partial UNIQUE indexes (control-only / enhancement-only) give
+  the two identities disjoint, NULL-correct uniqueness.
+- **`embedding_vector`** — the D-023 index store, keyed by embedding-config digest; UNIQUE
+  (digest, kind, id); CHECKs pin the subject kind, positive dimension, and the release pairing
+  (catalog subjects carry `catalog_release_id`, section subjects never). Vectors from different
+  configurations are never compared — a digest mismatch means rebuild + purge, fail-closed, no
+  degraded mode.
+
+**`0009_mapping_candidates`** (`down_revision = "0008_analysis_runs"`):
+
+- **`mapping_candidate`** — one mapping awaiting analyst review. CHECKs: `source` ∈
+  `MAPPING_SOURCES`; `relationship_type` ∈ `RELATIONSHIP_TYPES`; the D-015 pairing
+  `mapping_candidate_source_pairing` (`ai` rows require run + confidence ∈ [0.0, 1.0] +
+  retrieval method, `analyst_manual` rows require all three NULL); `reasoning_summary ≤ 2000`;
+  `retrieval_method` ∈ `RETRIEVAL_METHODS` when set. The confidence RANGE is owned by the
+  deterministic validator at the application layer (S8-05) — the grammar never enforces numeric
+  ranges — the pairing CHECK is the database backstop. Indexes: artifact, control, enhancement,
+  run (the two core review queries + provenance reads).
+- **`mapping_candidate_section`** — one evidence citation. The composite PK
+  (candidate, section) IS the D-024 #6 citation uniqueness (the spec allows "composite PK or
+  unique index"; the PK form gives the same refusal set and the join table needs a primary key
+  for the ORM); `ix_mapping_candidate_section_section` serves reverse lookups.
+- **`analyst_decision`** — the append-only D-024 history. CHECKs: `status` ∈ `DECISION_STATUSES`,
+  `revision >= 1`, `notes ≤ 2000`; UNIQUE (candidate, revision) `uq_analyst_decision_revision` is
+  the backstop behind the `expected_revision` optimistic-concurrency write path. Current status
+  is the max-`revision` row, never max-`decided_at` (descriptive audit metadata only);
+  `decided_by` carries the fixed UNVERIFIED `LOCAL_ANALYST_ID` placeholder.
+
+**Documented deviations from the §1 ERD field list:** `analysis_run.created_at` added (queued ≠
+started); run-level `model_display_name`/`embedding_model_provider`/`embedding_model_display_name`
+added (the S7 `model_display_name = model_id` lesson applied at the run level); `retrieval_top_n`
+/ `retrieval_config_version` added (retrieval configuration is part of run reproducibility);
+`catalog_release_id` added (Sprint 3 release scoping — `framework_version` alone is not the
+identity of the evaluated text); two tables beyond the ERD (`analysis_run_section_target`,
+`embedding_vector`).
+
+**Enforcement triggers** bind every writer (the 0007/0003 immutability-trigger precedent; RAISE
+messages name the rule, never row content, T-10):
+
+| Trigger | Migration | Invariant |
+|---|---|---|
+| `trg_analysis_run_identity_fixed` | 0008, amended by 0010 | D-013 run configuration identity — immutable FROM THE CLAIM onward (§7.1): one-time NULL→value write + same-value no-ops permitted; value→different and value→NULL refused (lifecycle columns stay mutable) |
+| `trg_analysis_run_supersession` | 0008 | D-021 supersession pointer set-once, never self-referential |
+| `trg_section_result_same_artifact` / `trg_section_target_same_artifact` | 0008 | D-024 #6 / D-025: the section belongs to the run's artifact |
+| `trg_mapping_candidate_framework_match` | 0009 | D-024 #3: the target control's framework equals the artifact's assessment framework (cross-chain; covers the enhancement path transitively) |
+| `trg_mapping_candidate_enhancement_ownership` | 0009 | D-024 #4: the enhancement belongs to `control_id` |
+| `trg_mapping_candidate_run_ownership` | 0009 | D-024 #2: an `ai` row's run analyzed the candidate's artifact |
+| `trg_candidate_section_same_artifact` | 0009 | D-024 #1 / T-16: the cited section belongs to the candidate's artifact |
+| `trg_mapping_candidate_immutable` | 0009 | COMPLIANCE_MODEL §4: candidates are immutable once created (no-op UPDATEs stay legal — the WHEN-changed discipline) |
+| `trg_analyst_decision_append_only` (+ `_delete`) | 0009 | D-005/D-024: decisions are insert-only |
+
+The four cross-chain/same-artifact triggers use the 0008 EXISTS-guard style: they fire only when
+BOTH referenced rows exist and the invariant is violated, so a missing referenced row falls
+through to the FK check and reports the accurate foreign-key failure. SQLite triggers are
+single-event (no `UPDATE OR DELETE` grammar), so the append-only rule is two trigger objects
+sharing one message — the UPDATE arm carries the spec's name, `_delete` is the
+grammar-necessitated companion. The service layer re-checks the same invariants inside its write
+transactions (the 0007 N2 pattern: app-level first line, DB backstop).
+
+**S8-05 amendment — migration `0010_analysis_run_identity_claim` (2026-12-02):** 0008's
+`trg_analysis_run_identity_fixed` refused ANY identity-column change, which also refused the spec
+§7.1 one-time NULL→value identity claim at the queued→running transition — the S8-02 trigger was
+stricter than §3.1's "identity is immutable from then on". 0010 is a pure fix-forward trigger
+amendment: drop + recreate `trg_analysis_run_identity_fixed` with per-column WHEN — a one-time
+NULL→value claim and same-value no-ops are permitted; value→different-value and value→NULL remain
+refused; `id`/`created_at` keep any-change refusal. Downgrade restores 0008's trigger verbatim;
+the duplicated trigger tuple carries a sync comment pinned by test (importlib of both migration
+modules). No table, column, or data change — 0009 remains the head schema shape (0008+0009 tables
+are byte-identical before and after).

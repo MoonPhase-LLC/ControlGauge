@@ -62,6 +62,7 @@ from .protocols import (
     GenerationUsage,
     HealthStatus,
     ModelDescriptor,
+    PromptTokenAccount,
     Role,
     StructuredGeneration,
 )
@@ -138,6 +139,15 @@ def request_json(
     if not isinstance(body, dict):
         raise ModelRuntimeError("invalid_output")
     return body
+
+
+def chat_messages(system_prompt: str | None, prompt: str) -> list[dict[str, str]]:
+    """The EXACT chat message shape every generation call sends (and
+    ``account_prompt`` re-renders through ``/apply-template``) — one
+    source of truth so accounting and generation can never drift."""
+    return ([{"role": "system", "content": system_prompt}] if system_prompt else []) + [
+        {"role": "user", "content": prompt}
+    ]
 
 
 def choice_content(body: dict[str, Any]) -> str:
@@ -243,6 +253,11 @@ class LlamaCppProvider:
         self._stopped = False
         self._dimension_learned = False
         self._observed_dimensions: int | None = None
+        #: Prompt-accounting cache (S8-11-02 D2): the system prompt is
+        #: constant text per caller, so its token count is computed once
+        #: per provider instance. Keyed by the exact system text; bounded
+        #: to keep a pathologic caller from growing it without limit.
+        self._system_token_cache: dict[str, int] = {}
 
     # --- lifecycle ------------------------------------------------------------
 
@@ -353,10 +368,7 @@ class LlamaCppProvider:
         if not isinstance(config, GenerationServerConfig):  # unreachable: role/config are paired
             raise RuntimeError("generation_provider_misassembled")
         payload: dict[str, Any] = {
-            "messages": (
-                ([{"role": "system", "content": system_prompt}] if system_prompt else [])
-                + [{"role": "user", "content": prompt}]
-            ),
+            "messages": chat_messages(system_prompt, prompt),
             "response_format": {
                 "type": "json_schema",
                 "json_schema": {"name": "response", "schema": dict(schema)},
@@ -377,6 +389,101 @@ class LlamaCppProvider:
             raise ModelRuntimeError("invalid_output")
         validate_structured_output(data, schema)
         return StructuredGeneration(data=data, usage=generation_usage(body))
+
+    # --- prompt accounting (S8-11-02 D2, PD-030) -------------------------------
+
+    def account_prompt(self, system_prompt: str, user_prompt: str) -> PromptTokenAccount:
+        """Account one prompt against this child's context window
+        (``PromptAccountingCapable``): tokenizer mode via
+        ``POST /apply-template`` + ``POST /tokenize`` on the EXACT message
+        shape ``generate()`` sends, degrading to estimate mode (the §5.5
+        char budget) when any tokenizer call fails. NEVER raises for a
+        provider condition — accounting must not break a run that would
+        otherwise work; the only exception is the misassembly
+        ``RuntimeError`` (a programming error, not a provider condition).
+
+        The function-level import below keeps ``model_runtime`` free of a
+        module-level dependency on the ``analysis`` package (the analysis
+        package imports this one; the same lazy-import pattern
+        ``db.bootstrap`` uses to avoid its import cycle)."""
+        from ..analysis.accounting import (  # lazy: import-cycle avoidance
+            estimate_account,
+            fallback_templated_tokens,
+            tokenizer_account,
+        )
+
+        config = self._config
+        if self._role != "generation" or not isinstance(config, GenerationServerConfig):
+            # Unreachable through the manager: role/config are paired.
+            raise RuntimeError("generation_provider_misassembled")
+        try:
+            system_tokens = self._system_tokens(system_prompt)
+            user_tokens = self._count_tokens(user_prompt)
+            try:
+                rendered = self._render_template(system_prompt, user_prompt)
+                templated_tokens = self._count_tokens(rendered)
+            except ModelRuntimeError as exc:
+                if exc.code != "invalid_request":
+                    raise
+                # /apply-template unavailable (404/400-mapped): the parts
+                # are still really tokenized — a fixed allowance stands in
+                # for the unmeasurable template wrapper (D2).
+                templated_tokens = fallback_templated_tokens(system_tokens, user_tokens)
+            return tokenizer_account(
+                system_tokens=system_tokens,
+                user_tokens=user_tokens,
+                templated_tokens=templated_tokens,
+                context_tokens=config.context_tokens,
+                max_output_tokens=config.max_output_tokens,
+            )
+        except ModelRuntimeError:
+            # Any other tokenizer-call failure (timeout, transport, closed
+            # client, not started/child exited, malformed body, server
+            # error): estimate mode — byte-identical to the legacy §5.5
+            # check, labeled as an estimate in the returned account.
+            return estimate_account(user_prompt=user_prompt, context_tokens=config.context_tokens)
+
+    def _system_tokens(self, system_prompt: str) -> int:
+        """Token count of the (constant) system text, cached per
+        instance."""
+        cached = self._system_token_cache.get(system_prompt)
+        if cached is not None:
+            return cached
+        tokens = self._count_tokens(system_prompt)
+        if len(self._system_token_cache) >= 4:
+            self._system_token_cache.clear()
+        self._system_token_cache[system_prompt] = tokens
+        return tokens
+
+    def _count_tokens(self, content: str) -> int:
+        client = self._usable_client()
+        self._require_live_child()
+        body = request_json(
+            client, "POST", "/tokenize", {"content": content}, DEFAULT_EMBED_TIMEOUT_S
+        )
+        tokens = body.get("tokens")
+        if not isinstance(tokens, list) or not all(
+            isinstance(token, int) and not isinstance(token, bool) for token in tokens
+        ):
+            raise ModelRuntimeError("invalid_output")
+        return len(tokens)
+
+    def _render_template(self, system_prompt: str, user_prompt: str) -> str:
+        """The runtime's own rendered chat prompt (template wrapper
+        included) for the exact messages generation sends."""
+        client = self._usable_client()
+        self._require_live_child()
+        body = request_json(
+            client,
+            "POST",
+            "/apply-template",
+            {"messages": chat_messages(system_prompt, user_prompt)},
+            DEFAULT_EMBED_TIMEOUT_S,
+        )
+        rendered = body.get("prompt")
+        if not isinstance(rendered, str):
+            raise ModelRuntimeError("invalid_output")
+        return rendered
 
     # --- embedding ------------------------------------------------------------
 

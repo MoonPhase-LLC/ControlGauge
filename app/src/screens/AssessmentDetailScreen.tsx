@@ -1,5 +1,6 @@
 import { ArrowLeft } from "lucide-react";
 import { EvidencePanel } from "@/components/evidence/EvidencePanel";
+import { MappingsPanel } from "@/components/mapping/MappingsPanel";
 import { ErrorNotice, LoadingNotice, ScreenHeading, ServiceNotReady, formatDateTime } from "@/components/screen";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -103,6 +104,8 @@ export function AssessmentDetailScreen({
           </Card>
 
           <EvidencePanel assessmentId={assessment.id} />
+
+          <MappingsPanel assessmentId={assessment.id} />
         </>
       ) : null}
     </div>

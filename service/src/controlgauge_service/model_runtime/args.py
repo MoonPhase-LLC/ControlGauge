@@ -59,7 +59,14 @@ def build_server_args(
     """The full argv tail for one llama-server launch: loopback bind,
     model file, context, single slot, surface reduction (--no-webui,
     --no-slots), ``--embedding`` for embedding configs, and
-    ``--threads``/``-ngl`` only when explicitly configured."""
+    ``--threads``/``-ngl`` only when explicitly configured. An embedding
+    launch also pins ``--ubatch-size`` to the declared context: the
+    PHYSICAL batch (binary default 512) is an input limit independent of
+    the context window, and the pinned binary refuses any embedding input
+    past it ("input (N tokens) is too large to process. increase the
+    physical batch size", measured live on b12480 -- S8-10's integration
+    battery). With the physical batch = the context, the §4.2 char cap
+    (derived from the same declared context) is the only effective limit."""
     args = [
         "--host",
         BIND_HOST,
@@ -76,6 +83,10 @@ def build_server_args(
     ]
     if isinstance(config, EmbeddingServerConfig):
         args.append("--embedding")
+        # The physical batch must never be the hidden binding limit: pin
+        # it to the declared context so every input inside the §4.2 cap
+        # processes (always <= --ctx-size by construction).
+        args.extend(["--ubatch-size", str(config.context_tokens)])
     if config.threads is not None:
         args.extend(["--threads", str(config.threads)])
     if config.gpu_layers is not None:

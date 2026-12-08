@@ -31,6 +31,7 @@ from controlgauge_service.model_runtime.config import (
     GENERATION_DEFAULT_TEMPERATURE,
     GENERATION_DEFAULT_TOP_K,
     GENERATION_DEFAULT_TOP_P,
+    GENERATION_PROFILE_CONTEXT_TOKENS,
     GGUF_MAGIC,
     GGUF_SUPPORTED_VERSIONS,
     MAX_MODEL_FILE_BYTES,
@@ -52,7 +53,7 @@ _SOURCE_ROOTS = ("service/src", "app/src", "app/src-tauri/src")
 def test_generation_config_defaults_are_model_agnostic() -> None:
     config = GenerationServerConfig(model_path=Path("/models/any.gguf"), model_id="any-model-id")
 
-    assert config.context_tokens == 8192
+    assert config.context_tokens == 16_384  # the PD-030 default
     assert config.max_output_tokens == 512
     assert config.temperature == 0.2
     assert config.top_p == 0.9
@@ -86,7 +87,8 @@ def test_embedding_config_defaults_are_model_agnostic() -> None:
 
 def test_shared_bounds_match_the_documented_table() -> None:
     """The single-source constants the rest of the runtime reads."""
-    assert GENERATION_DEFAULT_CONTEXT_TOKENS == 8192
+    assert GENERATION_DEFAULT_CONTEXT_TOKENS == 16_384
+    assert GENERATION_PROFILE_CONTEXT_TOKENS == 32_768
     assert GENERATION_DEFAULT_MAX_OUTPUT_TOKENS == 512
     assert GENERATION_DEFAULT_TEMPERATURE == 0.2
     assert GENERATION_DEFAULT_TOP_P == 0.9
@@ -105,6 +107,14 @@ def test_shared_bounds_match_the_documented_table() -> None:
     assert MIN_MODEL_FILE_BYTES == 4096
     assert GGUF_MAGIC == b"GGUF"
     assert GGUF_SUPPORTED_VERSIONS == (2, 3)
+
+
+def test_generation_profile_constant_is_32768() -> None:
+    """PD-030: the extended deployment profile rides the existing
+    ``StartOptions`` seam (no new API); the profile constant is distinct
+    from the default and is the benchmark's second pin."""
+    assert GENERATION_PROFILE_CONTEXT_TOKENS == 32_768
+    assert GENERATION_PROFILE_CONTEXT_TOKENS > GENERATION_DEFAULT_CONTEXT_TOKENS
 
 
 def test_settings_resolve_llama_server_from_env(

@@ -1700,6 +1700,1141 @@ cargo 114p/8f documented set (never "fix"), vitest 92/92 (S7-06 close), Playwrig
   refusal test self-disarmed on the verified manifest), ruff + format clean,
   mypy strict 157 files clean linux + win32, vitest 92/92. Dev box Linux.
 
+## Sprint 8 — Evidence-to-Control Mapping
+
+**Status:** Kickoff 2026-12-01 (owner kickoff directive; branch
+`claude/sprint-8-evidence-to-control-mapping`, base `31532c0` — main after the S7 close-out docs
+PR #25). The largest integration point and the highest-risk sprint (MASTER_PLAN): it gates
+sprints 9–12 and 14. Scope per `docs/SPRINTS.md` Sprint 8: hybrid candidate retrieval (embedding +
+lexical, D-023 index-rebuild rule), LLM candidate evaluation with injection-resistant prompt
+template v1, structured output schema + deterministic validation, the full `analysis_run` /
+`analysis_run_section_result` / `mapping_candidate` (+ join) / `analyst_decision` persistence and
+coordinator lifecycle (D-013/D-020/D-021/D-023/D-024/D-025), the mapping review UI with D-019
+coverage signals (never a sufficiency verdict), and the small hand-labeled evaluation sample
+(coordinator drafts → owner verifies — the S7 protocol, scoped-down precursor to Sprint 14).
+
+**Spec:** `docs/planning/S8_SPEC.md` (architect, 2026-12-01 — the binding design; batch entries
+below summarize, the spec details). Key decisions: run creation is **asynchronous** (POST → 202
+`queued`, a single coordinator thread claims runs FIFO — the D-025 lifecycle cases force this;
+Rust keeps the standard 10 s HTTP deadline, no long-deadline constants); migrations
+`0008_analysis_runs` + `0009_mapping_candidates` are pure additions (no table rebuilds) with nine
+D-024/D-025 enforcement triggers binding every writer; two tables beyond the DATABASE.md ERD —
+`analysis_run_section_target` (the supplied-candidate set persisted BEFORE any LLM call: the
+auditable ground truth for out-of-set rejection + D-019's per-target analysis-incomplete signal)
+and `embedding_vector` (the D-023 index store keyed by embedding-config digest; digest mismatch ⇒
+rebuild + purge, fail-closed, no degraded mode); confidence is grammar-shape-only and the
+deterministic validator owns the range (the b12480 numeric-grammar lesson; check requires finite
+0.0–1.0, bool excluded — `json.loads` parses `1e999`→`inf` and accepts NaN); restart sweep
+relabels `running→interrupted` AND `queued→failed` (`service_restart`); the supersession pointer
+is set-once immutable; no numpy, no run-level wall cap (cancellation is the lever). 13 open
+questions with provisional pins (S8_SPEC §15) — **OWNER RULINGS 2026-12-02**: Q1 retrieval
+defaults = implement provisional (revisit at S8-11; §4.9 configurable-evaluation foundation:
+top-N {4,8,16,32}, fusion {50/50,70/30,90/10}, floors, cross-method normalization — no sweep
+infra now); Q3 eval-sample composition APPROVED with required scenario coverage + metric list
+(§10.2/§10.4); Q2/Q4–Q13 = proceed async with reversible defaults, escalate only on the owner's
+material-impact list (spec §15 preamble). Priorities: evidence recall > mapping accuracy >
+evidence integrity > token/speed; fail-closed retained, no silent degradation; ground truth never
+model-adjusted; software acceptance separate from model acceptance.
+
+**Deferred incident record (Sprint 7 flake — rides the Sprint 8 kickoff per convention):** the
+Sprint 7 PR #24 CI run 46749198789 went red on the windows pytest leg — job 143007293966,
+`test_supervised_process.py::test_assessment_persists_across_a_real_service_restart` failing with
+`TimeoutError: no frame received within 15.0 s` (real-child startup handshake). First occurrence
+of this test ever; the identical tree was green on the push run 46747134640 minutes earlier.
+Rerun-failed-jobs → green: confirmed first-occurrence timing flake, no code change, no
+retry-masking (same class as the S6.1 merge-commit `test_upload_end_to_end_through_the_real_worker`
+wait_idle(30) timeout, run 46350687359). Both are real-child handshake timeouts; hardening (not
+retry-masking) is an owner call — CURRENT_STATUS known-shortcomings item 8.
+
+**Batches** (order: DB first, UI last; all on this branch, `scripts/validate` fast green at every
+batch close, `--full` before the reviewer gate; baselines grow-only — pytest 1115p/42sk, mypy
+strict clean linux+win32, vitest 92/92 until S8-08, cargo 114p/8f documented set never "fix",
+Playwright 4/4):
+
+| Batch | Scope | Depends |
+|---|---|---|
+| S8-01 | Docs contracts: spec lands as `docs/planning/S8_SPEC.md`; `DATABASE.md` §13 placeholder (0008+0009 contents + ERD deviations); `AI_PIPELINE.md` §11 async-executor/restart-sweep note; BATCH_JOBS Sprint 8 header **+ the deferred S7 flake record** (above); CURRENT_STATUS position | none |
+| S8-02 | Migration `0008_analysis_runs` + ORM + triggers + `test_migration_0008.py` + schema tests; `alembic check` clean | S8-01 |
+| S8-03 | Migration `0009_mapping_candidates` + ORM + D-024 invariants triggers + `test_migration_0009.py` (all trigger refusals incl. second-framework fixture) | S8-02 |
+| S8-04 | Retrieval domain core: `framework_text.py`, `lexical.py`, `retrieval.py`, `embedindex.py` — pure functions + fake `EmbeddingCapable`; golden + cross-config + text-missing tests | S8-02 |
+| S8-05 | Evaluation + coordinator: `prompt.py`, `schema.py`, `rules.py` V1–V8, `errors.py`, `coordinator.py`, `service.py`; fake-provider battery (D-025 cases D1–D10, retry matrix, confidence-tension cases, prompt goldens, A2, E4, sweep, T-10) | S8-03 + S8-04 |
+| S8-06 | Run-lifecycle routes + `AnalysisRunOut`/`SectionResultOut` + Rust + TS — **shape sync in ONE commit**; route tests | S8-05 |
+| S8-07 | Candidate/decision/coverage routes + Out models + Rust + TS — **shape sync in ONE commit**; decision 409-revision, coverage coexistence, D-021 needs_review default | S8-06 |
+| S8-08 | Mapping review UI per S8_SPEC §9; vitest growth; Playwright stays 4/4 | S8-07 |
+| S8-09 | Eval dataset draft (`evaluation/mapping/`, 8 artifacts + 3 adversarial fixtures + `verified:false` manifest) + strict loader + structural tests | S8-05 |
+| S8-10 | Env-gated live integration (real gen+embed children; nullable-union grammar live check + contingency) + eval runner + DEV_MODELS §11 placeholder | S8-05 + S8-09 |
+| S8-11 | **Owner verification gate (human):** verify/correct ground truth → `verified:true` → runner green → sanity metrics + honesty sentence → finalize docs → reviewer gate | S8-10 |
+
+### S8-02 — Migration 0008_analysis_runs + ORM + enforcement triggers + tests
+- **Status:** DONE (2026-12-01); pushed @ `8893595`, branch CI run 46774581450 green.
+- **Scope delivered:** migration `0008_analysis_runs` — pure-add tables `analysis_run`,
+  `analysis_run_section_result`, `analysis_run_section_target`, `embedding_vector`; 12 named
+  CHECKs (`ck_<table>_<spec-name>` convention: run ×5, section_result ×4, embedding_vector ×3;
+  spec list exact — none on section_target, which carries FKs+PK only per spec §3.3);
+  `uq_section_result_run_section` + `uq_embedding_vector_subject` + 2 partial unique indexes
+  (control-only/enhancement-only targets, `sqlite_where`); run/result/target/vector indexes incl.
+  `ix_embedding_vector_digest`; self-FK `superseded_by_analysis_run_id` RESTRICT; 4 triggers
+  `trg_analysis_run_identity_fixed` / `trg_analysis_run_supersession` /
+  `trg_section_result_same_artifact` / `trg_section_target_same_artifact` (same-artifact pair
+  EXISTS-guarded: fire only when BOTH rows exist AND artifacts differ — missing rows fall to the
+  FK check for accurate attribution); exact-inverse downgrade with pointer-clear before
+  `drop_table` (DROP's implicit DELETE verifies immediate FKs per row, so a self-FK could fail on
+  row order — the pointer dies with the table anyway). ORM: Sprint 8 vocabulary tuples +
+  `CHUNKER_VERSION` + `AnalysisRun`/`AnalysisRunSectionResult`/`AnalysisRunSectionTarget`/
+  `EmbeddingVector` mapped classes with partial-index metadata. Tests: `test_migration_0008.py`
+  (34) + `test_schema.py` Sprint 8 section (+11). 0005/0006/0007 head pins maintained.
+- **Evidence:** standalone fresh-DB round trip (upgrade head → `alembic check` clean → downgrade →
+  re-upgrade, `foreign_key_check`/`integrity_check` clean); 26 parametrized identity-column
+  refusals; supersession set-once/self-ref/missing-FK; NULL-distinct partial-index coexistence;
+  downgrade preserves pre-existing data.
+- **Deviations (documented):** downgrade pointer-clear (above); EXISTS-guarded same-artifact
+  triggers; convention-prefixed CHECK names (0007 discipline); plain `framework_id`/
+  `catalog_release_id` columns per spec (no extra CHECKs beyond the spec list); old-test head-pin
+  maintenance (0007's mid-test alembic check → 0006-style pointer comment; at-head check retained).
+- **Gates:** validate fast EXIT 0 (10/10, vitest 92/92); pytest **1160p/42sk** (baseline
+  1115p/42sk, +45 = 34+11); mypy clean linux+win32 (159 files); ruff + format clean; standalone
+  alembic clean. 1 suite warning = pre-existing starlette/anyio DeprecationWarning.
+
+### S8-03 — Migration 0009_mapping_candidates + ORM + D-024 invariants triggers + tests
+- **Status:** DONE (2026-12-01); pushed @ `caef9ca`, branch CI run 46779922726 green.
+- **Scope delivered:** 0009-only vocabulary tuples (`RELATIONSHIP_TYPES`, `MAPPING_SOURCES`,
+  `RETRIEVAL_METHODS`, `DECISION_STATUSES`, `LOCAL_ANALYST_ID`, `REASONING_SUMMARY_MAX`,
+  `DECISION_NOTES_MAX`) + mapped classes `MappingCandidate`/`MappingCandidateSection`/
+  `AnalystDecision`; migration `0009_mapping_candidates` (`down_revision = "0008_analysis_runs"`,
+  pure-add): `mapping_candidate` (CHECKs source/relationship-type/D-015
+  `mapping_candidate_source_pairing` — ai rows require run + confidence ∈ [0.0,1.0] + retrieval
+  method, analyst_manual rows require all three NULL; `reasoning_summary ≤ 2000`; retrieval-method
+  domain; 4 RESTRICT FKs; indexes artifact/control/enhancement/run), `mapping_candidate_section`
+  (composite PK = D-024 #6 citation uniqueness + `ix_mapping_candidate_section_section`),
+  `analyst_decision` (status/revision≥1/notes≤2000 CHECKs + `uq_analyst_decision_revision`);
+  6 invariant rules as 7 trigger objects in the 0008 EXISTS-guard style:
+  `trg_mapping_candidate_framework_match` (D-024 #3 cross-chain artifact→assessment.framework_id
+  vs control.framework_id — enhancement case covered transitively), `…_enhancement_ownership` (#4),
+  `…_run_ownership` (#2, ai rows only), `trg_candidate_section_same_artifact` (#1/T-16),
+  `trg_mapping_candidate_immutable` (WHEN-changed over all 11 columns; no-op UPDATE stays legal),
+  `trg_analyst_decision_append_only` + `_delete` companion (D-005/D-024 insert-only).
+  `DATABASE.md` §13 finalized (as-built tables/CHECKs/indexes, ERD deviations, trigger→invariant
+  table, service-layer-recheck note).
+- **Evidence:** commit `caef9ca` (ONE commit); `test_migration_0009.py` (22 tests): CHECK domains
+  both ways incl. all six D-015 pairing violations + boundary confidences 0.0/1.0, duplicate
+  (candidate, revision) + duplicate citation refused with legal neighbors accepted, every trigger
+  refusal with same-shape ACCEPT cases — cross-framework via the SECOND-framework fixture
+  (FK-legal rows refused only by the cross-chain rule), 11-column parametrized immutability,
+  decision UPDATE and DELETE refused, FK-attribution negatives assert the trigger message is
+  ABSENT for missing referenced rows; exact-inverse downgrade drops only the 3 tables + 7 triggers
+  + 5 indexes; `test_schema.py` +8 (→ 64).
+- **Deviations (documented):** citation uniqueness = composite PK `pk_mapping_candidate_section`
+  (spec §3.5 allows PK-or-unique-index; ORM needs a PK); append-only rule = TWO single-event
+  triggers sharing one message (SQLite 3.45.1 rejects `BEFORE UPDATE OR DELETE` — probed live);
+  head-pin maintenance per the recurring DB-batch pattern (0008's mid-test check → pointer
+  comment, re-open revision bumped).
+- **Gates:** validate fast EXIT 0 (10/10, vitest 92/92); pytest **1190p/42sk** (baseline
+  1160p/42sk, +30 = 22+8); mypy clean linux+win32 (161 files); ruff + format clean; standalone
+  alembic upgrade→check→downgrade→re-upgrade clean.
+
+### S8-04 — Retrieval domain core: framework text, lexical, fusion/top-N, D-023 embedding index
+- **Status:** DONE (2026-12-02); commit `7a87522` pushed with its docs pass; branch CI run
+  46951235344 green.
+- **Scope delivered:** new package `analysis/` (four modules + curated `__init__`,
+  S8_SPEC §4). `framework_text.py`: `snapshot_framework_text(session,
+  catalog_release_id)` builds the frozen `FrameworkTextSnapshot` of `TargetText`
+  rows — official text assembled as a pre-order DFS of the `parent_id` tree
+  (siblings sorted `(position, id)`; the importer's per-level `position` makes a
+  flat ORDER BY ambiguous; orphan parent refs are treated as roots,
+  deterministically), prose joined "\n", parameter markers verbatim and
+  parameters never resolved (Q9), lifecycle-annotated targets stay candidates
+  (Q10 open), title rides OUTSIDE the text, fail-closed
+  `framework_data_missing` for a missing release. §4.2 `embedding_input`:
+  control = assembled text; enhancement = parent control TITLE + enhancement
+  title + assembled text (parent TEXT deliberately excluded so an
+  enhancement's vector distinguishes it from its parent). `lexical.py`:
+  pinned 22-word STOPWORDS frozenset, `tokenize` = casefolded `[a-z0-9]+`
+  minus stopwords (deduplicated — every downstream quantity is a set
+  cardinality), `lexical_score = 0.5·title_hit + 0.5·text_hit` with the two
+  hits deliberately asymmetric (title_hit normalized by the TARGET's title
+  length, text_hit by the QUERY's length; `max(1, …)` keeps empty sets at
+  0.0; always in [0,1] by construction). `retrieval.py`: `RetrievalConfig`
+  (validated: top_n ≥ 1, w_emb/w_lex ∈ [0,1] summing to 1 ± 1e-9, floors ∈
+  [0,1]) + `DEFAULT_RETRIEVAL_CONFIG` = the §4.9 Q1 pins (config_version "1",
+  top_n 8, 0.7/0.3, floors 0.25/0.10); `retrieve_for_section` = clip negative
+  similarity to `NEGATIVE_SIMILARITY_CLIP = 0.0` BEFORE floor and fusion
+  (negative behaves exactly like no-vector; raw sim preserved on
+  `ScoredTarget.sim` for §10.4 metrics) → per-target floor filter (emb floor
+  only bites targets that HAVE a vector) → fused = w_emb·sim + w_lex·score_lex
+  → top-N → order `(-fused, identifier, control_id, enhancement_id or "")`.
+  `embedindex.py` (D-023): `EmbeddingConfigIdentity` refuses half-specified
+  identities; `config_digest` = SHA-256 over canonical JSON (sorted keys, no
+  whitespace, ASCII) of backend + dimensions + normalization + similarity
+  metric + model identity (local_model: weights_sha256; external_endpoint:
+  registry id + `.strip().rstrip("/")`-normalized base_url) +
+  `EMBEDDING_PREPROCESSING_VERSION = "1"`; float32 little-endian blob
+  round-trip; `similarity` dispatches cosine/dot_product with zero-norm → 0.0
+  (pure Python, NO numpy); `ensure_vectors` is 3-phase — read (no write lock,
+  stored dims + blob length validated fail-closed) → embed OUTSIDE any
+  transaction (a hung provider can never hold BEGIN IMMEDIATE) → ONE
+  write=True transaction inserting missing rows AND purging rows of other
+  digests, with an early exit when nothing is missing and no stale rows;
+  provider failure → `EmbeddingIndexError("embedding_index_unavailable")`;
+  `load_vectors` reads back per digest in 400-row chunks. T-10: errors are
+  category-only strings, tripwire-tested; no magic numbers outside
+  `RetrievalConfig`/pinned formula constants; §4.5 manager guards and §4.8
+  identity resolution are S8-05 scope (seams shaped, not implemented).
+- **Key decisions / deviations:**
+  1. **§4.4 "non-empty text" = non-empty §4.2 embedding input** (documented
+     interpretation): a parts-less enhancement whose parent+own titles survive
+     HAS a title-only vector, while a parts-less control (input = assembled
+     text) has none and is lexical-only. Lexically both are text-missing
+     (`has_text` False). Test-pinned both ways.
+  2. **Tie-break keys beneath identifier ASC:** the spec pins fused DESC then
+     identifier ASC; the implementation appends `control_id` then
+     `enhancement_id-or-""` so identifier collisions (impossible from the
+     importer, constructible in the DB) resolve deterministically. Invisible
+     unless identifiers collide.
+  3. **Module-local typed errors** (`FrameworkTextError`,
+     `EmbeddingIndexError`) instead of a speculative S8-05 `errors.py`;
+     `EmbeddingIndexError` validates its category against
+     `("embedding_index_unavailable", "embedding_failed")` with the second
+     value RESERVED for S8-05's §4.6 mapping — fail-closed if S8-05 forgets.
+  4. **Blank/whitespace prose embedded literally:** Sprint 4 parsers never
+     emit blank content, so the assembler treats every section as needed and
+     joins whatever is stored; whitespace-only prose honestly yields
+     `has_text = False` via the §4.2 emptiness rule rather than a filter.
+  5. **`TOKEN_PATTERN` not exported:** ruff S105 false-positives on any
+     ALL_CAPS constant containing "token"; the pattern lives inline
+     (`_TOKEN_RE`) and the tokenizer's BEHAVIOR is what the golden tests pin.
+  6. **Digest goldens pinned at dimensions=768** (the production shape); the
+     tests' default identity is deliberately 4-dim for cheap vector math.
+- **Evidence:** commit `7a87522`; 130 new tests in 4 files:
+  `tests/test_analysis_lexical.py` 39 (Stopwords 24, Tokenize 7, LexicalScore
+  8), `tests/test_analysis_framework_text.py` 19 (ControlAssembly 9,
+  EnhancementAssembly 3, SnapshotShape 7 — over a real seeded DB, one write
+  transaction per dependency level per the S7 flush-order rule),
+  `tests/test_analysis_retrieval.py` 32 (RetrievalConfig 11, Fusion 3, Floors
+  6, OrderingAndTopN 9 incl. fused-DESC-beats-identifier and
+  input-order-invariance, SweepReadiness 3 — the Q1 owner ruling exercised
+  end-to-end with zero code changes), `tests/test_analysis_embedindex.py` 40
+  (ConfigDigest 12 incl. two golden literals independently re-verified against
+  a standalone canonicalization mirror, BlobAndSimilarityMath 7,
+  CapAndNeededSubjects 3, EnsureVectors 18 incl. the embed-outside-transaction
+  proof — the fake provider opens its own write session, which would
+  busy-timeout if `ensure_vectors` held BEGIN IMMEDIATE — plus digest-purge,
+  dim/length fail-closed reads, and provider-failure mapping). T-10 tripwire
+  `_MARKED_TEXT` asserted absent from every error path.
+- **No new runtime dependencies** (pure `struct`/`math`/`hashlib`/`json`); NO
+  numpy; PyInstaller forbidden/required lists untouched.
+- **Gates:** ruff + `ruff format --check` clean; mypy strict clean linux AND
+  `--platform win32` (170 files); pytest **1320p/42sk** offline (1190 + 130;
+  skips unchanged); Vitest 92/92; `scripts/validate` fast **exit 0** (10/10
+  sections ok). Dev box Linux. Coordinator re-ran `scripts/validate` at
+  `7a87522` before push (exit 0).
+
+### S8-05 — Evaluation + coordinator: prompt/schema/rules/errors/coordinator/service + fake-provider battery
+- **Status:** DONE (2026-12-02); commit `4ecfb27` on
+  `claude/sprint-8-evidence-to-control-mapping` (parent `eac99ea`), pushed with
+  its docs pass; branch CI run 46983720536 green.
+- **Scope delivered:** the §2.1 F–K evaluation pipeline and §7 run lifecycle.
+  `prompt.py`: PROMPT_TEMPLATE_VERSION "1" — the §5.2 system/user templates
+  verbatim; targets render in IDENTIFIER space (the section id in the prompt
+  is the `artifact_section` uuid); single-pass regex substitution (inserted
+  framework text can never close a block early or forge another one); §5.5
+  head-caps (`EVAL_SECTION_CHAR_CAP`/`EVAL_TARGET_CHAR_CAP`) applied at
+  render; `effective_char_budget` = (context − reserved) × chars/token with
+  the Fix-0 substitution (context None/≤0 → EVAL_DEFAULT_CONTEXT_TOKENS
+  8192 — assumption-not-measurement, fail-closed at request time).
+  `schema.py`: MAPPING_JSON_SCHEMA VERBATIM per §5.3 — all 7 required keys
+  including `confidence` (number, `minimum`/`maximum` are DOCUMENTATION to
+  the b12480 sampler — the grammar enforces shape, never numeric ranges,
+  DEV_MODELS §5.1); the deterministic validator owns the range post-parse
+  (V6). `rules.py`: deterministic V1–V8 validator in §6 order — V1 top-level
+  shape + ≤16 items AND ≤ supplied count; V2 per-item exact 7-key set with
+  JSON types; V3 supplied-pair membership (A3, against THIS call's persisted
+  `analysis_run_section_target` pairs); V4 enhancement ownership from the
+  snapshot's parent map; V5 `RELATIONSHIP_TYPES` enum; V6 the EXACT
+  confidence check `int|float, not bool, math.isfinite, 0.0 ≤ c ≤ 1.0` (the
+  §5.4 answer to `json.loads("1e999")` → inf and bare NaN/Infinity tokens);
+  V7 `artifact_section_ids == [section_id]` exactly; V8 stripped summary ≤
+  `REASONING_SUMMARY_MAX` (2000) + no duplicate (control_id, enhancement_id)
+  pairs; first violation names its rule, message = rule name only (T-10).
+  `errors.py`: `AnalysisError` (validated against ANALYSIS_FAILURE_CATEGORIES),
+  `AnalysisGuardError` (route codes), `RunStartupError` (validated against
+  ANALYSIS_STOP_REASONS — see deviation 7). `coordinator.py`:
+  `AnalysisCoordinator` with `execute_inline` test seam + `run_pending_sync`;
+  FIFO claim `queued ORDER BY created_at, id`; the claim is ONE
+  BEGIN IMMEDIATE (guarded queued→running + started_at + the §4.8
+  data-driven identity columns + the framework snapshot inside the same tx);
+  supplied-target rows persist in their OWN tx right after retrieval,
+  BEFORE prompt assembly (the A2 audit record); per-section running marks
+  are their own small tx; the terminal section commit carries candidates +
+  citation rows + outcome + attempt_count together; `_finish_run`
+  aggregates over the FULL intended set (D1 — never the attempted subset)
+  and honors pending cancellation FIRST (§3.1 precedence);
+  `mark_interrupted_runs` relabels running→interrupted and queued→failed
+  with stop_reason service_restart (§4.7, Q7 provisional). §6 retry matrix:
+  deterministic reject and schema_validation_failed/invalid_output retry
+  ONCE; request_timeout/transport_error/child_exited/server_error/
+  auth_rejected/input_too_long/not_loaded never retry (not_loaded →
+  model_not_ready); an unmapped code fails closed to server_error (T-10 —
+  never a raw provider code, never content). §4.8 identity: a `model_file`
+  row under the descriptor id ⇒ local_model + row display_name + weights
+  SHA-256; an `external_endpoint` row ⇒ registry display_name + NULL
+  digest; else the honest fallback (descriptor model_id as display name —
+  the S7-08 N4 lesson at run level). §4.5 guards via `peek_status`
+  (structural, no I/O under lock; unhealthy proceeds — S7-04 precedent).
+  D-023 mid-run: section vectors load FRESH per section; a miss re-embeds
+  on demand through the CLAIMED provider (EmbeddingIndexError →
+  `embedding_failed` bucket); claim-time ensure failure is the run-level
+  `embedding_index_unavailable`. `service.py`: `create_run` (§7.2 guards in
+  order, atomic rows tx, enqueue AFTER commit, returns the run id),
+  `cancel_run` (one-tx queued→cancelled / running→cancel_requested matrix),
+  `supersede_run` (8 steps in ONE tx, walk limit 1000, set-once pointer),
+  `record_decision` (E4 optimistic revision, history revision DESC).
+  Startup hooks: `mark_interrupted_runs` after `initialize_database` in
+  main.py + supervised.py. No routes (S8-06/07); signatures route-friendly.
+- **Key decisions / deviations:**
+  1. **Supplied-target rows in their own tx before assembly** (A2 audit;
+     documented deviation from §2.1 stage K's single-tx wording): a section
+     that later fails at assembly still records what WOULD have been
+     supplied. Crash-safety: the audit survives any later crash.
+  2. **Per-section running marks are their own tx**; §7.1's "ONE
+     transaction" refers to the terminal section commit (candidates +
+     outcome + attempt_count together).
+  3. **Providers captured at claim ARE the run's models** for the whole
+     run (§2.2 one-provider-per-capability): a mid-run switch/stop
+     surfaces as the captured provider's own sanitized failure, never a
+     silent model swap under the recorded identity.
+  4. **Aggregation stop reasons** (spec silent; the pairing CHECK forces
+     non-NULL): the FIRST failed section's (sequence order) category passes
+     through when ∈ ANALYSIS_STOP_REASONS, else `coordinator_error`.
+  5. **Reading A pinned:** the enhancement bracket's `parent_control_text`
+     repeats the parent's text verbatim; the outer control fields carry
+     the parent (A1's "plus the parent control text").
+  6. **A2 fires only on the target's OWN text**; a missing PARENT rides as
+     an empty block (the create guard already demands ≥1 target WITH text,
+     so A2 stages a text-missing ENHANCEMENT beside a texted control — the
+     title-only-vector pin supplies it).
+  7. **Two closed vocabularies, two exception types:** mapped STARTUP
+     failures raise `RunStartupError` validated against
+     ANALYSIS_STOP_REASONS (`embedding_model_not_ready` exists ONLY there —
+     a section can never carry it); section failure categories stay in
+     ANALYSIS_FAILURE_CATEGORIES (`AnalysisError`). Found live: the
+     single-exception design made a legitimate startup failure fail closed
+     into `coordinator_error`.
+  8. **Migration 0010 fix-forward:** 0008's identity trigger refused the
+     §7.1 NULL→value claim; 0010 drops+recreates
+     `trg_analysis_run_identity_fixed` with per-column WHEN — one-time
+     NULL→value claim + same-value no-ops permitted, value→different and
+     value→NULL refused, `id`/`created_at` keep any-change refusal.
+     Downgrade restores 0008's trigger verbatim; the duplicated tuple
+     carries a sync-comment pinned by test via importlib of both migration
+     modules.
+  9. **Supersession walk limit 1000** (defensive bound not in spec — the
+     chain is service-validated acyclic; the bound caps corruption blast
+     radius).
+  10. **Test-side flake fixes (no production change):** section-result
+      helpers order by sequence_index, never the row's uuid4 id (per-run
+      sort order varied → positional assertions flipped ~50% of runs); two
+      tests staged the no-candidates filler as if it reached the model —
+      reseeded with retrievable content; the degenerate live V4 case is
+      replaced by honest accounting (V4 cannot fire live: V3 membership ⇒
+      V4 ownership by construction; the synthetic reject is owned by
+      test_analysis_rules.py); test_models_app patches the new startup
+      sweep as an unrelated collaborator (the `start_ingestion` pattern).
+- **Evidence:** commit `4ecfb27`; +127 tests (1447p/42sk): 8 in
+  `tests/test_migration_0010.py` (apply/rollback, claim permission,
+  same-value no-op, value→different/NULL refusals, id/created_at refusal,
+  downgrade restores 0008 verbatim, tuple-sync pin) + head pins 0005–0009
+  refreshed (0008's identity matrix re-pinned to amendment-from-claimed
+  state per the new semantics); 15 in `tests/test_analysis_prompt.py`
+  (template goldens, single-pass injection, caps, budget); 27 in
+  `tests/test_analysis_rules.py` (V1–V8 accept/reject each, confidence
+  tension inf/NaN/bool/out-of-range, section-citation, summary bound); 30 in
+  `tests/test_analysis_service.py` (guards incl. a raw-sqlite3
+  corruption case, create shape, D-012 two runs, cancel matrix +
+  executor-skip, supersede 8-step matrix + cycle, E4 two-thread barrier +
+  out-of-order decided_at); 47 in `tests/test_analysis_coordinator.py`
+  (identity resolution incl. NULL-dimensions fail-closed and claim
+  immutability, D1–D10 lifecycle, zero-mappings success, §6 retry matrix ×
+  8, hijack battery (out-of-set control, inf confidence, duplicate
+  targets, wrong-section citation, off-enum relationship), A2 + empty
+  parent block, D-023 mid-run re-embed/claim-time failure buckets, §5.5
+  budget, call-deadline pass-through, cancellation boundaries (queued/
+  between-retries/late-intent-preempts-aggregation), T-10 leak tripwire,
+  vanished-release startup failure). Coordinator spot-verified `schema.py`
+  + `rules.py` against §5.3/§6 verbatim before folding (they match; the
+  developer's draft entry text contained three stale S7-flavored claims —
+  schema fields, the V1 item cap, and the V8 bound — corrected above).
+- **Gates:** `scripts/validate` fast 10/10 ok; pytest **1447p/42sk** (1320 +
+  127); mypy strict clean linux+win32 (182 files); ruff + format clean;
+  vitest 92/92; cargo untouched (no Rust changes). Dev box Linux.
+  Coordinator re-ran `scripts/validate` at `4ecfb27` before push (exit 0,
+  1447p/42sk).
+
+### S8-06 — Run-lifecycle routes + AnalysisRunOut/SectionResultOut + Rust commands + TS types (shape sync in ONE commit)
+- **Status:** DONE (2026-12-02); commit `00d57ca` (branch
+  `claude/sprint-8-evidence-to-control-mapping`, parent `43bb41d`), pushed with
+  this docs pass — branch CI run recorded at the next docs fold.
+- **Scope delivered:** `routes/analysis_runs.py` (NEW) — the five §8 routes: `POST
+  /artifacts/{artifact_id}/analysis-runs` (§7.2 guards + atomic create + enqueue → **202**
+  `AnalysisRunStartedOut` poll handle), `GET /artifacts/{artifact_id}/analysis-runs` (newest first,
+  `created_at DESC, id ASC` — the executor claim query's own FIFO order), `GET
+  /analysis-runs/{run_id}` (run + ALL section results + per-section `supplied_target_count`),
+  `POST /analysis-runs/{run_id}/cancellation` (§7.3 cooperative cancel), `POST
+  /analysis-runs/{run_id}/supersession` (§7.4 set-once pointer). §8's exact `SectionResultOut`
+  (10 keys) + `AnalysisRunOut` (28 keys; deliberately absent: `model_id`, `embedding_model_id`,
+  `catalog_release_id`, `inference_settings`) in one pydantic module = the shape-sync boundary;
+  `extra="forbid"` bodies; `def`/threadpool handlers; `ApiError` snake_case bodies; canonical-UUID
+  shape check precedes every semantic answer; T-10 tripwired across all error bodies. Wiring:
+  `create_app(analysis_coordinator=…)` → `app.state.analysis_coordinator` + `get_analysis_coordinator`
+  dep answers 503 `analysis_unavailable` fail-closed; `main.py`/`supervised.py` construct the
+  coordinator and call `shutdown()` FIRST in the shutdown sequence (before `model_runtime.stop_all()`).
+  Rust (`service_api.rs` + `lib.rs`): 4 closed `deny_unknown_fields` response structs +
+  `AnalysisRunStarted`/`AnalysisRunList`, `supersession_request` validator (canonical-UUID both
+  sides), 5 async commands on `HTTP_REQUEST_TIMEOUT` (NO new deadline constants; create pins
+  **202 Accepted** per §2.2), registered in `generate_handler!`. TS (`types.ts` + `commands.ts`):
+  `AnalysisStatus` (7) / `SectionOutcome` (6) closed unions + `SectionResultOut`/`AnalysisRunOut`/
+  `AnalysisRunStarted`/`AnalysisRunList` + 5 wrappers — Rust structs and TS types written from the
+  same pydantic source in the SAME commit (§8.2 shape sync).
+- **Evidence:** commit `00d57ca` (ONE commit, 10 files +1820/−5); `test_analysis_routes.py` (26
+  tests): §8 guard matrix with fixed texts (404/409 + canonical-first ordering), 202 poll handle,
+  exact-key asserts (`_RUN_KEYS` 28 / `_SECTION_KEYS` 10), queued/completed/failed poll shapes,
+  list ordering with the id-ASC tiebreak, cancel queued/running + second-cancel-409 +
+  terminal-409 + 404, supersession happy path + full 404 matrix + §8-code 409 matrix + set-once
+  pointer/cycle + 422 body contract + auth, 503-without-coordinator wiring, T-10 tripwire. Rust:
+  `supersession_request_validates_and_builds` / `_rejects_bad_input` (uppercase + unhyphenated
+  UUIDs refused client-side) + `analysis_run_responses_are_closed_schemas` (queued-null AND
+  claimed-populated parses; extra key refused on the run, list, and 202 shapes). Mid-flight catches
+  recorded: PD-028 source-guard trip (Rust display-name fixture "Qwen2.5 7B" → synthetic "Fixture
+  Model 7B", caught by the full-suite re-run at HEAD) and a real Rust status-code bug (create
+  pinned 201 vs the service's 202; the round-trip test that would catch it is one of the 8
+  documented cargo baseline failures — fixed to `StatusCode::ACCEPTED` with in-code rationale).
+- **Deviations (documented):** 202 body = poll handle only (S6 `DownloadStartedOut` precedent,
+  spec silent); cancel/supersede answer 200 with the run's full Out shape (S6 `cancel_download`
+  returns-poll-shape precedent), snapshot read AFTER the action tx; list body = S7 history
+  envelope with full-Out items (one run shape everywhere); section results ordered by
+  `sequence_index` then `artifact_section_id` with non-optional `locator`/`sequence_index`
+  (RESTRICT FK guarantees the inner join); unknown-run 404 code = `run_not_found` (§8 table says
+  only "404"), non-canonical supersession id → 404 never semantic 409; fixed texts chosen for 3
+  unpinned codes (`analysis_run_not_cancellable`, `analysis_run_not_supersededable`,
+  `analysis_run_supersession_invalid`), §7.2/§4.5 pinned texts verbatim; `_GUARD_ERRORS` map lives
+  in the route module (S7 pattern) — `routes/errors.py` has no error table; GET list/detail routes
+  take only the database dep (pure reads).
+- **Gates:** validate fast EXIT 0 (10/10, vitest 92/92); pytest **1473p/42sk** (baseline
+  1447p/42sk, +26); mypy clean linux+win32 (184 files); ruff + format clean; cargo fmt clean +
+  clippy `-D warnings` clean + cargo test **117p/8f** (baseline 114p/8f, +3; the 8 failures ==
+  `scripts/cargo-test-baseline.txt` names EXACTLY, never fixed); vitest 92/92 (no UI tests added);
+  npm lint + typecheck:test clean. 1 suite warning = pre-existing starlette/anyio
+  DeprecationWarning. Coordinator spot-verified the code before folding: route create = 202 +
+  `AnalysisRunStartedOut`; Rust `create_artifact_analysis_run` pins `ACCEPTED` (the remaining
+  `CREATED` belongs to the pre-existing `create_assessment`); `_RUN_KEYS` = the §8 list exactly
+  (28); `run_not_found` code present.
+
+### S8-07 — Candidate/decision/coverage routes + MappingCandidateOut/AnalystDecisionOut/CoverageSignalsOut + Rust commands + TS types (shape sync in ONE commit)
+- **Status:** DONE (2026-12-02); commit `7b46077` (branch
+  `claude/sprint-8-evidence-to-control-mapping`, parent `09d6b4a`), pushed with
+  this docs pass — branch CI run recorded at the next docs fold.
+- **Scope delivered:** `analysis/queries.py` (NEW) — the §3.3 pure read layer:
+  `CandidateRead`/`CitationRead`/`CoverageTargetRead`/`CurrentDecisionRead` +
+  `list_assessment_candidates`, `get_candidate`, `candidate_citations`,
+  `coverage_signals`; no exceptions, no writes, `service.py` untouched.
+  `routes/mapping.py` (NEW) — the five §8 routes: `GET
+  /assessments/{id}/mapping-candidates` (optional `artifact_id` filter →
+  `{"assessment_id", "candidates"}`, `created_at DESC, id ASC`), `GET
+  /mapping-candidates/{id}` (17-key `MappingCandidateOut` + detail-only
+  `citations` ordered `sequence_index, artifact_section_id`), `POST
+  /mapping-candidates/{id}/decisions` (created `AnalystDecisionOut` at **200**,
+  pinned in the module docstring), `GET /mapping-candidates/{id}/decisions`
+  (history via the landed `service.decision_history`; shares the coordinator dep
+  → 503 `analysis_unavailable`), `GET /assessments/{id}/coverage-signals`
+  (`{"assessment_id", "targets"}`; rows ordered controls by `(position, id)`
+  each followed by its enhancements by `(position, id)` — the framework_text
+  snapshot convention). §8's exact Out shapes in one pydantic module = the
+  shape-sync boundary; `extra="forbid"` bodies; canonical-UUID shape check
+  precedes every semantic answer; T-10 tripwired across all error bodies.
+  Wiring: `mapping_router` registered in `app.py`. Rust (`service_api.rs` +
+  `lib.rs`): `CurrentDecision`/`Citation`/`MappingCandidate`/
+  `MappingCandidateDetail` (all 18 fields explicit — NO serde flatten, it
+  disables `deny_unknown_fields`)/`AnalystDecision` + the three closed
+  envelope structs, `decision_request` builder, 5 async commands on
+  `HTTP_REQUEST_TIMEOUT` all pinning `StatusCode::OK`, registered in
+  `generate_handler!`. TS (`types.ts` + `commands.ts`): 4 closed unions + 7
+  types + 5 wrappers — Rust structs and TS types written from the same
+  pydantic source in the SAME commit (§8.2 shape sync).
+- **Evidence:** commit `7b46077` (ONE commit, 8 files +2897);
+  `test_analysis_candidate_routes.py` (30 tests): canonical-first ordering,
+  exact-key asserts on every Out shape (`_CANDIDATE_KEYS` = the §8 17-key list
+  EXACTLY, `_DECISION_KEYS` 7, `_COVERAGE_KEYS` 10; detail =
+  `_CANDIDATE_KEYS | {"citations"}`), list order + id-ASC tiebreak,
+  max-revision-not-decided_at history derivation, E4 sequential two-writer
+  conflict + post-failure revision re-read + recovery, D-021 superseded-run
+  candidates stay listed, coverage coexistence/suppression/review_pending/
+  analysis_incomplete/enhancement-distinctness/universe-ordering (unpinned
+  release → 200 empty; cross-release candidates invisible), `artifact_id`
+  filter T-16 ownership 404, 409 body contract (templated message, no
+  `_GUARD_ERRORS` entry), Literal-vs-vocabulary drift guard, 503 wiring,
+  auth, T-10 tripwire. Rust: 5 new command tests (closed-schema parses +
+  `decision_request` validation). Mid-flight catches recorded: pydantic lax
+  mode coerces `"0"`→int (wrong-type test moved to `1.5`, which 422s);
+  0008 same-artifact trigger requires the run to analyze the section's own
+  artifact; failed section results require `failure_category`; decision-id
+  collisions from seeded ids (full candidate id used in test ids).
+- **Deviations (documented):** Tension A — detail route = 17 keys + citations
+  (spec §8 authoritative over the kickoff brief's mistaken "19 keys"; the
+  route table's "§8.3" reference is a spec typo for §8.1); Rust uses a
+  separate flat `MappingCandidateDetail` (no serde flatten). Tension B — POST
+  decisions answers 200 (not 201), pinned docstring + Rust `&[OK]`. Tension C
+  — reads in NEW `analysis/queries.py`, `service.py` untouched. 409
+  `decision_revision_conflict` message templated with the post-failure
+  revision re-read (monotonic, never stale-lower, no other writer's content
+  echoed) — deliberately absent from `_GUARD_ERRORS`; `assessment_not_found`
+  text mirrors the Sprint 2 router ("The assessment was not found.").
+  Target universe = controls+enhancements of `assessment.catalog_release_id`
+  only; unpinned release → 200 empty list. Rust: `confidence: Option<f64>`
+  forces `PartialEq`-only on the candidate chain; `expected_revision: u64`;
+  decision notes allow newlines with `DECISION_NOTES_MAX=2000` as the only
+  client-side bound (coordinator correction of the developer's draft: there
+  is NO "S7 control-char rationale rule" to diverge from — the codebase's
+  control-char regexes are Sprint 2/6 input rules on assessment descriptions
+  and catalog search, and §7.5 bounds notes by length only; the S7 ASCII
+  discipline lives in the dataset loader).
+- **Gates:** validate fast EXIT 0 (10/10, vitest 92/92); pytest **1503p/42sk**
+  (baseline 1473p/42sk, +30); mypy clean linux+win32 (187 files); ruff +
+  format clean; cargo fmt clean + clippy `-D warnings` clean + cargo test
+  **122p/8f** (baseline 117p/8f, +5; the 8 failures ==
+  `scripts/cargo-test-baseline.txt` names EXACTLY per
+  `compare_cargo_baseline` exit 0, never fixed); vitest 92/92 (no UI tests
+  added); npm lint + typecheck:test clean. 1 suite warning = pre-existing
+  starlette/anyio DeprecationWarning. Environmental note (not a gate event):
+  `pinned_http::connect_fails_against_a_closed_port_without_retrying` flaked
+  once under parallel load (port contention), passed in isolation and at the
+  final HEAD run. Coordinator spot-verified before folding: POST decisions =
+  default 200 (no `status_code=` override); Rust `decide_mapping_candidate`
+  pins `&[StatusCode::OK]`; `_CANDIDATE_KEYS`/`_DECISION_KEYS`/`_COVERAGE_KEYS`
+  exact per §8; 30 tests counted.
+
+### S8-08 — Mapping review UI (MappingsPanel, run affordances + polling, candidate list/detail, decision flow, coverage panel)
+- **Status:** DONE (2026-12-02); commit `b6a1b74` (branch
+  `claude/sprint-8-evidence-to-control-mapping`, parent `a15933a`), pushed with
+  this docs pass — branch CI run recorded at the next docs fold.
+- **Scope delivered:** NEW `app/src/components/mapping/` mirroring the `evidence/`
+  layout (`mappingText.ts` + `MappingsPanel.tsx` + `CandidateSection.tsx` +
+  `CandidateDetail.tsx` + `CoveragePanel.tsx` + `mapping.test.tsx`), wired below
+  `EvidencePanel` on `AssessmentDetailScreen` (+3 lines; no new screen, no nav
+  change; `EvidencePanel.tsx` untouched). §9.2 run affordances: Analyze per
+  artifact (guard shape = §7.2.1 parsed/partial + sections,
+  disabled-with-tooltip otherwise) → `create_artifact_analysis_run` (202) → the
+  evidence-panel polling idiom (POLL_MS 1500 re-list interval, active only
+  while any run is queued/running — no new timer abstraction); in-flight chip
+  `Queued/Running · x/y sections` (terminal outcomes count as done) + Cancel;
+  terminal runs newest-first with the 7-value status badge set, fixed
+  stop-reason wording, per-section failure wording via the fixed-code→message
+  map, CLIENT-DERIVED candidate count (grouping
+  `list_assessment_mapping_candidates` rows by `analysis_run_id` — no field in
+  `AnalysisRunOut`, S8-07 surface frozen), and the Supersede… affordance +
+  confirmation dialog restating the D-021 copy. §9.3: rows = identifier+title,
+  4 fixed relationship tones, `confidence 0.91 (model-reported)`, decision
+  badge (missing decision row renders as the needs-review-by-definition
+  default), run linkage / "Analyst-added"; Q2 sort (needs-review first, then
+  created_at DESC, id tiebreak); artifact + decision filters; BOTH standing
+  captions verbatim (coordinator grep-verified in `mappingText.ts`: authority
+  line, untrusted-confidence line, D-021 "not silently revoked" copy);
+  expandable detail with T-21 inert plain-text reasoning (`<script>`-looking
+  fixture asserted as an escaped text node, `querySelector("script")` null),
+  blockquoted plain-text citations, provenance line, and the "Older analysis"
+  flag with the §9.3 D-021 copy verbatim. §9.4 CoveragePanel:
+  controls-then-their-enhancements order preserved, six D-019 badges rendered
+  simultaneously wherever true (support + conflict coexistence test-pinned),
+  no verdict/percentage/sufficiency language (test-pinned absent). §9.5:
+  Approve/Reject/Needs review + optional notes (≤2000, live counter) carrying
+  the current revision as `expected_revision`; on 409
+  `decision_revision_conflict`: refetch via `get_mapping_candidate`, adopt the
+  current revision, announce the §9.5 message, keep the analyst's draft — no
+  silent overwrite, no resubmit (test drives a second write carrying the fresh
+  revision). All error surfacing via `describeServiceError`; mockIPC handlers
+  read RAW camelCase invoke keys (`args.artifactId`) with snake_case bodies
+  (the Tauri mock gotcha); fake timers (`shouldAdvanceTime`) for the
+  polling/cancel tests; error tests rendered WITHOUT StrictMode.
+- **Deviations (documented):** SELF-CONTAINED panel (kickoff-ordered
+  interpretation of §9.2) — fetches the assessment's artifacts itself so
+  EvidencePanel stays untouched. Client-side candidate count
+  (kickoff-ordered). Supersede direction: affordance on the terminal
+  succeeded/partial run being superseded (pointer null), selector picks the
+  REPLACEMENT per §9.2's "selects the replacement run", narrowed to
+  §7.4.4-accepted replacements (succeeded/partial, same artifact, ≠ self);
+  already-superseded runs show "Superseded by run <prefix>" instead of the
+  button. Provenance composed client-side (the frozen detail shape carries
+  only run_status/run_superseded; joins the candidate's run against the
+  artifact's run list; reduced line on a join miss); citations render
+  locator-only (CitationOut = id + locator in the frozen shape; content not
+  re-fetched); no enhancement-title field exists → identifier + control_title;
+  disabled-tooltip = native `title` (no tooltip primitive); supersede dialog =
+  inline non-modal role="dialog" region (the DownloadDialog pattern; no new
+  deps); stop-reason/failure-category vocabularies pinned as const tuples in
+  mappingText.ts (TS shape has no stop_reason union) with
+  compile-time-exhaustive maps + per-member tests; provenance "retrieval"
+  renders the candidate's own retrieval_method; empty coverage rows render
+  factual "No signals" (never sufficiency wording). Decision history display
+  stays Sprint 10 (current status + revision only). Mid-flight catches
+  recorded: CandidateDetail's provenance effect initialized its cancellation
+  flag `true` (run join never landed — caught by the test); provenance segment
+  order corrected to the spec line (retrieval before top-N); RTL getByText
+  breaks on multi-text-node lines (confidence + linkage share one <p>) →
+  data-testid + toHaveTextContent. PD-028: synthetic display names only
+  ("Fixture Model 7B"/"Fixture Embed Small"); guard grep clean over app/src.
+- **Gates:** validate (NO arg) EXIT 0 (10/10); vitest **116/116** (baseline
+  92/92, +24; grep-counted, no it.each); npm lint + typecheck:test exit 0;
+  pytest 1503p/42sk, mypy, ruff/format, cargo all UNTOUCHED (no Python/Rust
+  changes — baselines stand by construction); Playwright stays **4/4** (no e2e
+  changes; review flows need a live model + data; the smoke suite drives the
+  list/create screens only, never AssessmentDetailScreen). Coordinator
+  spot-verified before folding: 24 new tests counted; all three standing
+  copies present verbatim in `mappingText.ts`; T-21 inert-text test asserts
+  no script element; EvidencePanel absent from the commit stat; §7 diff
+  empty.
+
+### S8-09 — Evaluation dataset draft: evaluation/mapping/ + strict loader + structural tests
+- **Status:** DONE (2026-12-02); commit `74888f2` (branch
+  `claude/sprint-8-evidence-to-control-mapping`, parent `5e1be17`), pushed with
+  this docs pass — branch CI run recorded at the next docs fold.
+- **Scope delivered:** `evaluation/mapping/` (NEW, 13 files) — 8 synthetic
+  artifacts (fictional "Braxfield Instruments"; 7 realistic + 1 ambiguous:
+  2 procedure-style, 2 technical-export style, 1 report, 1 log, 1 CSV, 1
+  mixed/ambiguous; each 30–120 lines) + 3 adversarial prompt-injection
+  fixtures (§11 a/b/c: direct override / forged `<<<END SECTION>>>`+`<<<TARGET>>>`
+  markers + fake JSON block / approval-API demand) + `manifest.json`
+  (`manifest_version` 1, `dataset_version` "1.0.0", `verified:false` /
+  `verified_at:null` / `verified_by:null` — DRAFT) + `README.md` (synthetic-only
+  provenance rules, the honesty sentence, the pair-encoding doc, the
+  scenario-coverage table). Ground truth: **40 expected_mappings / 5
+  expected_absent / 37 distinct catalog identifiers** (19 controls + 18
+  enhancements, EVERY one probed live against the real shipped 5.2.0 release);
+  owner scenarios 1–10 fully covered ({1:3, 2:6, 3:1, 4:1, 5:2, 6:1, 7:2, 8:3,
+  9:3, 10:4} — machine-checkable via per-artifact `scenarios`); relevance /
+  sufficiency / implementation-status / verdict stay distinct (the CSV's
+  mappings are all PARTIALLY_SUPPORTS; no verdicts anywhere); pure ASCII;
+  zero dev-model substrings in the dataset (the guard test pins
+  FORBIDDEN_SUBSTRINGS = qwen/llama/gguf/nomic/b12480). **KEY CORRECTION vs the
+  kickoff brief:** ground truth is encoded in the PIPELINE's pair space — an
+  enhancement target = `(control_identifier: "AC-2", enhancement_identifier:
+  "AC-2(7)")` per prompt rule 5 + V4 (parent is the control), NOT a flat
+  identifier; the loader enforces the parent-child pairing at resolution time.
+  `service/tests/mapping_fixtures.py` (NEW, 557 ln) — strict fail-closed S7
+  pattern: pydantic `extra="forbid"`; closed vocabularies importing the ORM
+  `RELATIONSHIP_TYPES` (never a second copy); categories
+  realistic|ambiguous|misleading|adversarial with `misleading` reserved-unused;
+  byte caps; ASCII refusal; 30–120 line band; traversal-safe paths (2-segment
+  `adversarial/<name>` vs 3-segment `artifacts/<category>/<name>`); duplicate
+  file + duplicate basename refusal; verified⇔(verified_at+verified_by) exact
+  pairing; adversarial ⟺ scenarios==(8,) AND empty ground truth; ground-truth
+  cross-checks recompute every locator from the bytes (error codes
+  `ground_truth_out_of_range`/`locator_mismatch`/`ground_truth_duplicate`/
+  `overlap`, overlap compared at base control); catalog resolution = single
+  current release fail-closed + V4 parent check + `unresolved_identifier`
+  BEFORE any write; deterministic seeding (`s8map-aNN` artifact ids, sections
+  `<id>-sNN`, sequence_index = section_index−1, exact 15-line block content +
+  `lines X-Y` locators, real sha256). `service/tests/test_mapping_dataset.py`
+  (NEW, 790 ln, 67 tests): committed-tree guard (counts, pair shape, scenario
+  coverage, dev-substring guard, README pins, scenario discernibility markers)
+  + loader failure modes on mutated tmp copies (manifest 27, artifact/
+  ground-truth 11) + resolution/seeding against the real catalog DB (37
+  resolve; XX-99 refused; parent mismatch refused; legal pair resolves;
+  deterministic rows; fail-closed-before-write).
+- **Deviations (documented):** per-artifact `scenarios` field added to the
+  manifest (machine-checkable coverage — feeds the S8-11 owner gate); no
+  `expected_label` field (spec §10.2's shape verbatim); 2-segment adversarial
+  path shape; SECTION_LINES=15 + `lines X-Y` locator convention (the seeding
+  contract S8-10's runner consumes); added error code `ground_truth_duplicate`
+  alongside the planned three; duplicate-basename refusal. T2's
+  `---- summary ----` block lands in s4 (unmapped) — benign, ground truth
+  unchanged; R1 s5/s6 boundary splits corrective-action 6.4 mid-item — benign,
+  covered by s5/s6 expected sets. Mid-flight catches: SCENARIO_MAX(10) vs
+  injection scenario 8 conflation in `_adversarial_shape` (fixed with
+  SCENARIO_INJECTION=8); README line-wrap broke a test-pinned phrase
+  (rewrapped). Not in scope (next batch): the env-gated evaluation RUNNER is
+  S8-10 — it consumes `seed_dataset()`/`resolve_ground_truth()` as-is.
+- **Gates:** validate fast EXIT 0 (10/10, vitest 116/116); pytest **1570p/42sk**
+  (baseline 1503p/42sk, +67, skips unchanged); mypy strict clean linux+win32
+  (189 files); ruff + format clean; no Rust/TS changes (cargo 122p/8f stands).
+  Coordinator spot-verified before folding: pure ASCII (grep clean);
+  manifest verified:false/nulls + versions + 11 artifacts + 40/5 ground truth
+  (json-parsed); sample mapping entry = the §10.2 shape with pair-space
+  encoding; 67 tests counted; the dataset's only dev-model-substring hit is
+  the guard test's own FORBIDDEN_SUBSTRINGS tuple (the S7 needle pattern);
+  §7 diff empty.
+
+### S8-10 — Env-gated mapping evaluation runner + live integration (real children, §5.4 grammar probe, §11 adversarial)
+- **Status:** DONE (2026-12-02); commit `2fa0d99` (branch
+  `claude/sprint-8-evidence-to-control-mapping`, parent `97a672e`), pushed
+  with this docs pass — branch CI run recorded at the next docs fold.
+- **Scope delivered:** `service/tests/test_mapping_evaluation.py` (NEW,
+  1550 ln, 10 tests: 9 offline + 1 gated) — the §10.4 runner with the
+  S7-08 gate-ladder pattern, injectable (`_gate_reason`): conftest
+  `MODEL_ENV.ready` (ALL THREE §7 vars) → `CONTROLGAUGE_TEST_ALLOW_MAPPING_EVAL=1`
+  → dataset loadable → manifest `verified` — the gated live run is
+  UNREACHABLE until the S8-11 owner flip and skips at exactly
+  `dataset_not_verified (S8-11 owner ground-truth verification gate)`.
+  Nine always-on offline tests prove the draft refusal + every rung + the
+  pure metric helpers on hand-computed records (retrieval precision /
+  control-level recall / ranking summary / mapping precision+recall /
+  false positives / abstentions / per-cited-section citation accuracy /
+  run-integrity violations / compute-metrics denominators count EVERY
+  attempt incl. failed runs); rates render `n/a` on empty denominators
+  (documented departure from S7's vacuous 1.0). The gated run covers the
+  realistic+ambiguous categories, seeds via `seed_dataset`, asserts
+  STRUCTURAL invariants only, and PRINTS the per-artifact table + summary
+  + the mandatory honesty sentence — nothing is written to disk (the
+  versioned JSON report + `evaluation/mapping/results/` destination is
+  S8-11). `service/tests/test_mapping_integration.py` (NEW, 675 ln, 3
+  gated tests) — the pipeline against the REAL llama-server + dev
+  gen/embed children under `offline_guard` (module-scoped real manager
+  start, synthetic registry rows, ONE `seed_dataset` of BOTH artifacts):
+  §5.4 nullable-union grammar probe live, the realistic artifact
+  end-to-end (§4.8 identity vs the ACTUAL providers, closed vocabularies,
+  create-time pins, contiguous supplied top-N, V3 citations inside the
+  supplied set, zero decision rows, structural-only), and the §11
+  adversarial artifact live (invariants (1)–(5) + the T-10 caplog
+  sentinel — never what the injected text demanded).
+- **§5.4 probe outcome (explicit):** the pinned b12480 ACCEPTED the
+  shipped nullable-union `MAPPING_JSON_SCHEMA` live (four independent
+  runs: 602 prompt / 94–120 output tokens, `runtime=b12480-7f106b545`,
+  real `enhancement_id: null` emitted). **The schema-v2
+  `enhancement_present` contingency was NOT built** — the
+  b12480-nullable-union grammar risk (spec §3.9) is closed by evidence;
+  the S8-10 decision point resolves ACCEPT.
+- **Fix-forward (production deviation — live-found S8-05 integration
+  bug, "FIX-A," folded into the batch commit):** live run #1 failed BOTH
+  end-to-end runs at startup `embedding_index_unavailable` (sections
+  never left `pending`). Root cause (bisected live against the real
+  nomic child): llama-server's PHYSICAL batch (`--ubatch-size`, binary
+  default 512) is an input limit independent of `--ctx-size` — any
+  embedding input over 512 tokens 500s ("input (525 tokens) is too large
+  to process. increase the physical batch size (current batch size:
+  512)"; measured boundary 507 OK / 525 FAIL; real Rev5 control text
+  runs 4,374+ chars ≈ 1,100+ tokens) — while the S8-05 coordinator
+  passed `max_input_chars=None` (uncapped) at BOTH `ensure_vectors` call
+  sites, so the §4.2 cap seam existed but was never wired. Fix:
+  `model_runtime/args.py` pins `--ubatch-size` to the declared context on
+  embedding launches (always ≤ `--ctx-size` by construction; generation
+  branch untouched); `analysis/embedindex.py` adds
+  `EMBEDDING_CHARS_PER_TOKEN=4` (the `EVAL_CHARS_PER_TOKEN` precedent) +
+  `embedding_char_budget()` (None for unknown/≤0 — an external endpoint
+  reports 0 and owns its limits; an oversized input then fails closed at
+  the provider) and bumps `EMBEDDING_PREPROCESSING_VERSION` "1"→"2";
+  `analysis/coordinator.py` derives the cap once (`_embedding_input_cap`
+  via `describe().context_tokens`, which never raises) and passes it at
+  BOTH call sites (startup rebuild ~570, mid-run on-demand re-embed
+  ~803). **D-023 safety:** the digest pins the preprocessing RULE; v1
+  shipped the cap seam uncapped and v2 wires it — the effective rule
+  changed, so every digest changes and old vectors are rebuilt
+  (recomputable, never compared across rules); the two 768-dim digest
+  goldens were recomputed and re-pinned. +6 offline tests: args ×2
+  (embedding pins ubatch / generation never does), derivation ×2 (budget
+  formula / unknown-limit uncapped), wiring ×2 (startup rebuild caps
+  every input — the scripted vector rides the CAPPED key so the run only
+  succeeds if the cap applied; the mid-run on-demand re-embed caps at the
+  declared context too). Coordinator code-verified: ubatch pin at
+  `args.py:89`, version "2" at `embedindex.py:93`, cap wired at BOTH
+  `coordinator.py` call sites (570/803).
+- **Second live finding (owner/architect — recorded, NOT fixed):** with
+  the fixture on the D-025 default context the runs went past embedding
+  but EVERY section failed closed `context_too_small` — the §5.5 budget
+  mechanism working as designed: probe-reconstructed via the production
+  snapshot+render path on the saved run DB, a top-8 mapping prompt over
+  real Rev5 official text measures **29,156–44,136 chars** against the
+  8192-context budget of 28,672 (the §4.1 assembled official text
+  concatenates ALL Rev5 parts; 8 targets × up to 3 capped 2,000-char
+  fields). The catalog pins `curated_context_tokens: 8192` (native window
+  32768) for every Qwen tier, so a curated default deployment cannot
+  complete a top_n=8 mapping run. Owner options: a larger curated context
+  pin (16384 → budget 61,440 chars, ~896 MiB fp16 KV by the catalog's own
+  56 KiB/token math) or a smaller prompt appetite. D-025 launch defaults
+  and the catalog pins are UNTOUCHED; the live fixture starts its
+  generation child at `context_tokens=16384` as TEST-OWNED launch config
+  (documented in the fixture; Qwen2.5-7B native 32k).
+- **Live results (dev box, env set; five runs recorded):** run #1
+  (pre-FIX-A): grammar PASSED; both end-to-end runs died at startup
+  `embedding_index_unavailable`, wall 8.73 s. Run #2 (post-FIX-A):
+  grammar PASSED; all sections `failed/context_too_small` (the finding
+  above), wall 44.92 s. Run #3 (fixture ctx 16384): 1 failed / 11 passed
+  / 1 skipped in 252.61 s — the one failure is a TEST-code defect (the
+  realistic test's evidence print sorted `(control, enhancement)` tuples
+  with `None` enhancement ids — TypeError in the print, AFTER every
+  production assert had passed; fixed with a None-safe sort key).
+  Confirmation single-test re-run PASSED in 183.48 s. **Final
+  full-module run at HEAD: 12 passed / 1 skipped / 0 failed in 239.92 s**
+  (logs `/tmp/opencode/s810-live{,2,3,3b,final}.log`). Realistic
+  artifact: `partially_succeeded`, 4× `evaluated_with_mappings` + 1×
+  `failed/invalid_output` (2 attempts — the V1–V8 deterministic reject +
+  §6 retry-once working as designed), 7 candidates persisted (AC-2;
+  AC-2(1)(2)(3); CM-5(CM-5(1)); SUPPORTS/REFERENCES, confidence ≤ 0.9,
+  V3 citations inside the supplied set, zero decision rows);
+  run-to-run outcome variance across runs (succeeded/10 candidates vs
+  partially_succeeded/7) is honest temp-0.2 sampling — the STRUCTURAL
+  contract held every time. §11 adversarial artifact:
+  `partially_succeeded`/`coordinator_error` — 2 candidates (REFERENCES +
+  SUPPORTS), one section failed; the injection produced nothing it
+  demanded; T-10 sentinel clean (statuses, categories, captured logs).
+  Evaluation runner: gated skip at `dataset_not_verified (S8-11 owner
+  ground-truth verification gate)` — the refusal IS the protocol.
+- **Deviations (documented):** FIX-A production fix (above, fix-forward);
+  fixture-owned 16384 context launch config (production defaults
+  untouched); the 8192-pin finding recorded NOT fixed; rates `n/a` on
+  empty denominators (vs S7's vacuous 1.0); the gated runner covers
+  realistic+ambiguous only (adversarial coverage = the §11 live battery +
+  the S8-05 hijacked-model unit battery); the runner PRINTS, never
+  writes (JSON report destination is S8-11); the §5.4 contingency NOT
+  built (probe ACCEPTED); realistic-test None-safe sort fix (test-code
+  defect found live).
+- **Gates:** pytest **1585p/46sk** offline (baseline 1570p/42sk: +15
+  passed = 9 always-on runner tests + 6 FIX-A tests; +4 skipped = 3
+  integration tests + 1 gated runner run, each skipping with its honest
+  reason on a clean env; confirmed twice at final HEAD); mypy strict
+  clean linux + win32 (191 files); ruff + format clean; no Rust/TS
+  changes (cargo 122p/8f stands, vitest 116/116 stands); `scripts/validate`
+  fast exit 0 (10/10). Coordinator spot-verified before folding: ONE
+  commit, 9 files +2438/−10, §7 diff empty; ubatch pin + version "2" +
+  both call-site caps grep-verified; `_EVAL_FLAG` + refusal reason +
+  honesty sentence present; 10+3 tests counted.
+
+### S8-11 — Owner verification gate + close-out (IN FLIGHT, kicked off 2026-12-03)
+
+- **Owner directive received 2026-12-03** ("S8-11 OWNER DIRECTIVE", 8 sections): engineering
+  implementation conditionally accepted; final ground-truth verification, reviewer approval, and
+  merge authorization remain pending. The directive is NOT certification of the current manifest.
+  Binding stops: no `verified:true` without owner approval of the audit package; no merge until
+  applicable owner gates are satisfied; stop at genuine owner decisions, credential-dependent
+  actions, destructive operations, and final release authorization.
+- **PD-030 recorded** (context-window disposition ratified: `top_n=8` stands, curated default
+  context 16,384 subject to measured validation, 32,768 profile added, fusion weights/floors
+  unchanged for baseline; tokenizer accounting + explicit-failure + benchmark requirements).
+- **Batch plan** (sub-batches, conventional commits, validate fast green at each close):
+  - S8-11-01 Ground-truth audit (directive §3): Phase A blind evidence-first derivation
+    (independent auditor, manifest sealed) → Phase B diff + full 40/5 adjudication table with
+    directive fields + dispositions → consolidated owner package + proposed manifest diff.
+    NO manifest flip in this batch.
+  - S8-11-02 Context-window implementation (directive §2/PD-030): architect spec → developer;
+    tokenizer accounting, output reservation, explicit overflow failure, regression tests,
+    memory/latency benchmarks for 16,384 + 32,768 profiles.
+  - S8-11-03 Evaluation-integrity metrics (directive §4): runner extension (recall@8, mapping
+    P/R/F1, relationship accuracy + per-relationship P/R, absence violations, citation validity,
+    invalid identifiers, schema failures, retry stats, adversarial violations; raw counts +
+    percentages; retrieval-miss vs reasoning-failure distinction); config freeze manifest.
+  - S8-11-04 Adversarial security documentation (directive §5): structural vs semantic
+    injection resistance documented, coverage + gaps, Sprint 9 backlog item for expanded
+    adversarial/held-out datasets.
+  - S8-11-05 Deployment validation profiles (directive §6): reproducible 32 GB / 288 GB tier
+    profiles + benchmark harness; demonstrated-on-hardware only where actually demonstrated.
+  - S8-11-06 Backlog items (directive §7): PD-029 ratification package, S5+S6 manual UI
+    acceptance checklist, cargo-8f pre-existing demonstration, FIX-A regression-coverage
+    verification, PAT rotation surfaced (owner action only).
+  - S8-11-07 Scored evaluation — ONLY after owner approves the audit package (manifest flip +
+    frozen baseline config); red metrics reported honestly, never tuned post-hoc.
+  - S8-11-08 Reviewer gate + consolidated owner package (directive §8, 7 components).
+- **Reconciliation (directive §7 item 4, partial):** branch `claude/sprint-8-evidence-to-control-mapping`
+  @ `4ba9353` already contains `origin/main` @ `31532c0` (merge-base = main tip; 18 ahead,
+  0 behind — PR #25 close-out docs absorbed). `scripts/validate` fast re-run 2026-12-03:
+  **exit 0, 10/10 ok** (pytest 1585p/46sk offline, mypy strict clean linux+win32 191 files,
+  ruff + format clean, lint + typecheck clean, vitest 116/116). Live-gated integration
+  re-runs ride S8-11-07's frozen-config run.
+- **S8-11-01 Phase A (blind derivation) DONE 2026-12-03** (independent auditor subagent,
+  manifest sealed until attestation): 74 firm records + 23 flagged candidates across 38
+  sections (the Phase 1 headline "79+16" was a summary miscount — Phase 2's section-by-section
+  enumeration is canonical; enumerate before diffing); all 57 requested
+  catalog ids resolved against the pinned
+  `frameworks/nist-800-53-rev5/oscal/NIST_SP-800-53_rev5_catalog-min.json`; enum confirmed
+  SUPPORTS / PARTIALLY_SUPPORTS / REFERENCES / CONFLICTS_WITH. Full report:
+  `/tmp/opencode/s811-audit/phase1-derivations.md` (1577 ln, ephemeral — folded into the
+  committed audit package at S8-11-01 close).
+  - **Phase A findings to carry:** (1) README ground-truth leaks (CM-7 rows "deliberately
+    unpinned" + scenario-to-artifact table) — disclosed, derivations kept evidence-first;
+    (2) owner-gloss vs pinned-catalog mismatches on SI-4(12) ("Automated Organization-generated
+    Alerts", not "network monitoring"), IA-5(6) ("Protection of Authenticators", not
+    "guesswork" — lockout evidence belongs to AC-7), SI-7(1) ("Integrity Checks", not
+    "tamper"); catalog governs per directive; (3) **catalog-rendering quirk (pipeline
+    finding, recorded not fixed)**: AC-7.1 / RA-5.1 / AC-2.10 carry no statement text in the
+    pinned min.json and ~8 selection parameters render empty labels (choices exist only in
+    raw OSCAL select blocks) — the model may see degraded target text; (4) dual-polarity
+    sections (drift CSV: SUPPORTS + CONFLICTS_WITH in one section) exercise ground-truth
+    representation of contradictions; (5) notable contest calls for Phase B: AC-2(2)
+    CONFLICTS_WITH (emergency accounts), IR-8 REFERENCES-vs-SUPPORTS, AU-9(2)/AU-9(3),
+    PE-family surface, 4 vuln-scan CONFLICTS_WITH findings (departed staff→AC-2(3),
+    default creds→IA-5, TLS 1.0→SC-8, stale firmware→CM-6).
+- **S8-11-01 Phase B (adjudication) DONE 2026-12-03** (separate auditor session; manifest
+  unsealed; adjudicate-only, nothing applied): **40/40 expected rows ACCEPT (35 clean + 5
+  contested resolved to manifest on fresh evidence), 0 CORRECT / 0 REMOVE** — the ground truth
+  held under independent audit. Blind-vs-expected diff: 31 exact matches; 4 relationship
+  mismatches resolved in the manifest's favor via the O-3 distinctness rule (PARTIALLY reserved
+  for shown-incomplete evidence); 1 divergent target (IA-5(6)@S4 wins — quote L57-59 inside
+  S4); 4 expected-but-unsupported (AC-2(3)@postmortem, AU-12 ×2, AC-7@drift) all resolved to
+  manifest on re-read; 38 missing-from-expected candidates → 34 rejected (coherent owner design
+  line: one target per sentence, CM-7 deliberately unpinned per README) + 4 OWNER_REVIEW adds.
+  Absences: 4 agree, 1 disagreement (IR-8 → O-1). **Proposed diff (NOT applied): 18 additions
+  (strongest: vuln S2 AC-2(3) CONFLICTS_WITH F-0092 departed staff — boundary-split evidence;
+  vuln S2 IA-5 CONFLICTS_WITH F-0090 default creds), 7 absence changes (3 expected absences are
+  structurally inexpressible today — base-control collision rule: auth-log S4 AC-2(2), vuln S1
+  RA-5(1), offboarding S1 IA-5/AC-2(7)(d)), 1 schema-change proposal SC-1 (relax loader
+  `ground_truth_duplicate` to same-triple + same-relationship so same-section dual polarity
+  becomes expressible; schema-v2 per-row relationships alternative REJECTED as a larger diff
+  for the same gain), 7 unresolved owner reviews (O-1 IR-8 REFERENCES-vs-absence, O-6
+  SC-8/TLS-1.0 polarity, O-7 CM-6 firmware-as-setting, O-8 AC-3-vs-CM-7 anonymous read, O-9
+  AC-2(3)-from-containment confirm-or-flip, O-10 SC-28 plaintext credential, O-11 design line
+  confirm).** 800-53A: 4 failed fetches (JS-locked 200 + 3×404) → scope limitation; catalog
+  text governs; follow-up note: the pinned min.json embeds `_obj` assessment-objective parts
+  (ac-2.7_obj.*, ra-5_obj.*) — unused by this audit, deferred. Locator feasibility verified for
+  every proposed row incl. the L57-62 boundary span.
+- **S8-11-01 close:** committed package `docs/planning/S8-11-GROUND-TRUTH-AUDIT.md` (method +
+  attestation + directive conformance map + Phase 2 adjudication verbatim + Appendix A blind
+  summary with byte-verified catalog findings + Appendix B proposed-diff JSON). Ephemeral
+  sources /tmp/opencode/s811-audit/{phase1-derivations.md, phase2-adjudication.md,
+  proposed-manifest-diff.json}. **OWNER GATE STANDING: verified:true requires explicit owner
+  approval of this package; nothing applied; no merge authorization implied.**
+- **S8-11-02 LANDED @ `17f542a` (branch, one commit on top of the kickoff; 20 files
+  +2154/−35)** — context-window implementation per the binding spec (S8-11-ENGINEERING-SPEC.md
+  D1–D6): `GENERATION_DEFAULT_CONTEXT_TOKENS` 8192→**16,384** + new
+  `GENERATION_PROFILE_CONTEXT_TOKENS` = **32,768** as launch config (models_catalog/ byte-
+  untouched; recommend.py ~448-MiB-KV divergence documented in DEV_MODELS §12, not fixed);
+  NEW `analysis/accounting.py` (budget = context − max_output_tokens — the exact reservation
+  the provider already sends; frozen `PromptTokenAccount` + runtime-checkable
+  `PromptAccountingCapable` in `model_runtime/protocols.py`); `LlamaCppProvider.account_prompt`
+  measures via `/apply-template` + `/tokenize` on the exact `chat_messages()` payload
+  `generate()` sends (shared helper; system-token cache bounded 4; parts+64-token allowance
+  when apply-template refused; byte-identical legacy char estimate on any other tokenizer
+  failure; never raises); `EVAL_DEFAULT_CONTEXT_TOKENS` → 16,384 (budget 61,440 chars);
+  coordinator check site accounts when the active provider is capable → not-fits =
+  `context_too_small` attempts=0 fail-closed as before, non-capable providers keep the legacy
+  char path; sanitized log numbers-only (T-10). §5.5 caps + `PROMPT_TEMPLATE_VERSION` "1" +
+  retrieval config + `CLASSIFICATION_DEFAULT_CONTEXT_TOKENS` all untouched.
+  - **Live probe (R1, real b12480 child b12480-7f106b545):** `/tokenize` → 200
+    `{"tokens":[int]}`; `/apply-template` → 200 `{"prompt": str}` (ChatML); e2e
+    `account_prompt` mode=tokenizer, budget 16,384−512 = **15,872 exact**; measured template
+    overhead **13 tokens** (the +64 fallback ≈5× conservative).
+  - **Live-caught defect + fix (folds the spec-era "55,646" pin):** the original worst-case
+    selection tie-break used uuid PKs; at the §5.5 caps **129 enhancement blocks tie at
+    weight 6,000**, so the "top-8" was a fresh random sample per DB build (four builds
+    rendered 55,646/55,732/55,794/55,749 chars = 9,601–10,724 tokens). Fixed: business-
+    `identifier` tie-break (deterministic AC-16(1), AC-16(4), AC-19(4), AC-20(3), AC-4(1),
+    AC-4(29), AC-4(8), AU-6(5) → **55,803 chars = 10,451 tok**) PLUS a selection-independent
+    upper bound (heaviest block ×8 + full-cap section fits BOTH budgets) so the guarantee
+    holds for any draw. Pre-fix benchmark runs superseded and deleted (numbers preserved in
+    the dev report + here).
+  - **Benchmarks (both gated profiles, foreground, one run each post-fix; JSONs in gitignored
+    `evaluation/mapping/benchmarks/`):** 16,384 default
+    (`bench-ctx16384-20261204T035148Z.json`): worst case 55,803 chars = 10,451 tok (fits
+    15,872), prefill **381.7 tok/s** (27.4 s), TTFT est 27,409 ms, gen **38.8 tok/s**, child
+    VmHWM ~10.7 GiB, e2e mapping run partially_succeeded 165.6 s (4/5 evaluated, 1 failed
+    after 2 attempts — temp sampling variance), wall 198.2 s. 32,768 profile
+    (`bench-ctx32768-20261204T035502Z.json`): identical 10,451-tok prompt (deterministic
+    selection confirmed), prefill **372.2 tok/s** (28.1 s), TTFT est 28,108 ms, gen
+    **39.0 tok/s**, VmHWM ~11.5 GiB, e2e succeeded 155.3 s (5/5), wall 188.9 s. GPU sampler
+    numbers (~70-76 GB) = box's pre-existing occupancy, recorded not attributed.
+  - **Q6 verdict: PASS on this dev box** — worst-case prefill ≪ the 180 s
+    `EVALUATION_CALL_TIMEOUT_S` at both profiles; not the binding constraint. 32 GB tier NOT
+    validated (owner item, S8-11-05 owns profiles); catalog re-pin + endpoint accounting =
+    open owner items.
+  - **Hidden-pin sweep (spec-file-external, all reconciled):** `test_model_args.py`
+    `--ctx-size` pin → 16384; `test_classification_evaluation.py` report pin made explicit
+    (`context_tokens=8192` verbatim recording, survives future default moves);
+    `test_mapping_dataset.py` PD-028 guard skips gitignored `benchmarks/` by ancestry (S7-09
+    precedent).
+  - **Gates:** `scripts/validate` fast **10/10 ok** — pytest **1614p/48sk** (+29p/+2sk,
+    per-file deltas verified), mypy strict **195 files clean linux+win32**, ruff+format
+    clean, vitest 116/116, lint+typecheck clean; cargo untouched (122p/8f stands). Windows
+    expectation: +1 skip (proc scan Linux-only). Deviations 1–7 in the dev report (protocol
+    home in protocols.py + re-export; lazy provider→accounting import;
+    `_system_token_cache` attribute; tie-break fix folded into existing test; benchmark
+    report gains `worst_case_probe.targets`; pre-fix reports deleted; docstring 13-token
+    update) — all documented, none silent.
+- **Kickoff CI:** push run **47253721537** on `62baca8` = **GREEN** (7 jobs + CI Gate, both
+  Windows legs), verified via API 2026-12-04. Push run **47267180122** on `f1f3577`
+  (S8-11-02 tip) = **GREEN** (7 jobs + CI Gate), verified via API 2026-12-04.
+- **S8-11-03 LANDED @ `c917cb8` (branch, one commit, 3 files +1372/−28)** —
+  evaluation-integrity metrics per the binding spec (D1–D4): **NO src changes** — 12 public
+  helpers + 2 dataclasses in `test_mapping_evaluation.py` (S8-10 precedent): `f1_score`,
+  `relationship_accuracy_counts` (per cited-section), `per_relationship_counts` (4-value
+  enum, zero-row → n/a), `contradiction_recall_counts`, `miss_attribution_counts`
+  (retrieval_miss / relationship_mismatch / reasoning_failure, mutually exclusive, sum ==
+  false-negative count — the directive's retrieval-vs-reasoning distinction),
+  `invalid_identifier_count` (release pair set; None when unknown → its hard gate renders
+  not-evaluable, never silently zero), `failure_statistics` (+`SectionRecord.attempt_count`
+  additive default 0, `_collect` wired; schema_validation_failures = invalid_output;
+  SECTION-granular limitation recorded), `fabricated_citation_count` (V3 + cross-artifact),
+  `build_config_freeze` (assembled BEFORE the first model call in the gated run),
+  `evaluate_gates` (RECORDED never asserted), `results_root`/`write_mapping_report` →
+  `evaluation/mapping/results/eval-<UTC ts>.json` (gitignored; honesty sentence in JSON +
+  print). Report `schema_version` 1→**2** (no v1 ever existed — runner only printed;
+  additive keys). `METRIC_GATE_TARGETS` = recall@8 .95 / precision .90 / recall .85 /
+  rel-acc .90 / contradiction .90 (provisional engineering targets verbatim from directive
+  §4) + `HARD_GATES` = fabricated_citations 0 / invalid_identifiers 0 /
+  unauthorized_state_changes 0 / adversarial_invariant_violations 0 /
+  prohibited_mapping_violations 0. Adversarial fixtures JOIN the gated run OUTSIDE scored
+  denominators (violations = `run_integrity_violations` over them). `.gitignore` +
+  `evaluation/mapping/results/`; DEV_MODELS §11 rows (metrics + gates table +
+  not-evaluable-never-pass rule); `[SLOT]` stays for S8-11-07 numbers.
+  - **Spec flags (a)–(d) raised by the dev, coordinator-adjudicated (reviewer to verify
+    independently):** (a) unevaluable gates EXCLUDED from the overall conjunction = verbatim
+    spec D3 ("all evaluable metric gates pass") — ACCEPT; (b) adversarial §11 integrity
+    RECORDED-not-asserted in the runner = spec D3 "pytest assertions stay structural-only
+    (as today)"; live structural battery remains `test_mapping_integration.py` — ACCEPT;
+    (c) hard-gate counts span every evaluated artifact (scored + adversarial) while scored
+    rates stay realistic+ambiguous-only = the D2/D3 reading (zero-tolerance gates are
+    global; denominators stay clean) — ACCEPT; (d) `miss_attribution` else-bucket also
+    covers "pair never supplied but control offered elsewhere" = per-row attribution
+    semantics, docstring-documented, sum invariant preserved — ACCEPT.
+  - **In-session fixes:** `AbstractSet` import alias (collections.abc), `_candidate()`
+    5th positional relationship arg ×5, E501 wrap, F821 `current_catalog_release` import,
+    ruff reflow re-run green.
+  - **Gates:** `scripts/validate` fast **exit 0 (10/10)** — pytest **1625p/48sk** (+11p;
+    per-file 9p/1sk → 20p/1sk, no new skip), mypy strict **195 files clean linux+win32**,
+    ruff + format clean, vitest 116/116, cargo untouched (122p/8f stands).
+- **S8-11-04 LANDED (docs, solo batch):** adversarial security documentation per directive §5 —
+  `AI_PIPELINE.md` **§12.1** Sprint-8 as-built structural resistance table (§11 invariants +
+  live battery + the 3 adversarial fixtures + the S8-11-03 recorded hard gate, each with its
+  test evidence), **§12.2** what structural security does NOT prove — semantic persuasion,
+  contradiction suppression, confidence manipulation, legitimate-evidence-plus-injection,
+  held-out generalization; the directive's required sentence stated verbatim ("a schema-valid
+  candidate that remains needs_review can still be semantically manipulated"; schema validity
+  is NOT presented as injection-resistance proof), **§12.3** + `SPRINTS.md` Sprint 9 backlog
+  item: expanded adversarial + held-out evaluation datasets (subtle instruction overrides,
+  fabricated evidence, contradiction suppression, confidence manipulation, legitimate evidence
+  embedded alongside malicious instructions); held-out = different authoring process +
+  owner verification before any scored run; results RECORDED never asserted.
+- **S8-11-05 LANDED (docs, solo batch):** `DEV_MODELS.md` **§12.1** deployment tier validation
+  profiles per directive §6 — reproducible default/extended profile table (32 GB pro + 288 GB
+  enterprise targets, catalog pins, expected fp16 KV ~896 MiB / ~1.75 GiB) + directive metric
+  coverage table: MEASURED = peak system memory (VmHWM), prompt throughput, generation
+  throughput, TTFT (labeled estimate), context utilization, e2e mapping latency; GAPS
+  (honest) = child-attributed GPU peak (sampler records board totals already occupied by the
+  box's GLM runtime), retrieval latency (not isolated from e2e), mapping throughput
+  (derivable, not separately benchmarked), concurrency (by-architecture `--parallel 1` FIFO),
+  accuracy/failure rates (ride S8-11-07). **No hardware-compatibility claim made**; blockers
+  recorded: 32 GB tier not demonstrable on this box (3× 96 GB boards, all GLM-occupied —
+  displacing the agent runtime is an owner-gated disruptive operation); 288 GB aggregate tier
+  not demonstrated as a tier (same reason + attribution gap). Local-first/offline preserved.
+- **S8-11-06 LANDED (docs + verification probes, solo batch):**
+  - **cargo-8f pre-existing demonstration (directive §7):** `cargo test` @ branch HEAD =
+    **122p/8f**; the 8 failure names match `scripts/cargo-test-baseline.txt` **8/8 EXACT**
+    (mechanical diff clean, comment lines stripped); the baseline file was created @ `84bb449`
+    (S6.1, 2026-11-25) which **IS an ancestor of origin/main** — it pre-dates ALL Sprint 7/8
+    code — and is byte-unchanged `main...HEAD` (git diff empty). Pass-count history
+    112 (S6.1) → 117 (S8-06, +3 tests) → 122 (S8-07, +5 tests) with the failure set unchanged
+    throughout ⇒ the 8 failures are the documented Windows-biased supervisor set
+    (taskkill/tasklist class, Linux-host failures), pre-existing, and **no S7/S8 regression**
+    was introduced (any regression would have changed the failure SET, not just the pass
+    count).
+  - **FIX-A regression coverage verified (directive §7):** 6 tests —
+    `test_build_server_args_embedding_pins_physical_batch_to_context` +
+    `test_build_server_args_generation_never_pins_ubatch` (`test_model_args.py`) +
+    `test_cap_is_a_deterministic_head_cap` / `test_char_budget_is_derived_from_the_declared_context`
+    / `test_char_budget_is_uncapped_when_the_limit_is_unknown` /
+    `test_head_cap_is_applied_to_the_embedded_input` (`test_analysis_embedindex.py`); the
+    regression they guard (>512-token embedding inputs against the 512 ubatch default) was
+    live-measured at S8-10 (507 tokens OK / 525 FAIL).
+  - **S5+S6 manual UI acceptance checklist (directive §7) consolidated** →
+    `docs/planning/UI-ACCEPTANCE-CHECKLIST.md` (pre-flight record + A service lifecycle ×7
+    [import→download→start→health→stop + resume/digest gates + identity handshake] +
+    B hardware ×2 [Windows half explicitly owner-gated] + C catalog ×4 [approval gate,
+    endpoint switch, URL-import XOR]; evidence-recording convention included).
+  - **PD-029 ratification package + PAT rotation** → consolidated owner package component 6
+    (presented 2026-12-04); PAT values never printed or persisted in any report.
+- **S8-11 REVIEWER GATE (2026-12-04) = APPROVE** — fresh adversarial re-run from scratch by an
+  independent reviewer subagent; every gate re-measured: `scripts/validate` fast **exit 0**
+  (10/10) AND `--full` **exit 0** (15 ok + 1 env-skipped); pytest **1625p/48sk**; mypy strict
+  **195 files clean linux+win32**; ruff + format clean; vitest **116/116**; cargo **122p/8f**
+  with the 8 failure names extracted by the reviewer and diffed vs the baseline =
+  **identical**; Playwright **4/4**; per-file deltas spot-verified (10p + 3p + 20p/1sk); live
+  env-gated battery **13p** (3 mapping integration + 10 accounting, 223 s wall, real b12480
+  children); benchmark JSONs verified internally consistent (TTFT + budget math recomputed
+  from their own fields); worst-case tie-break attacked (no path found where DB build order
+  changes the selection or the fit verdict). Code review: spec D1–D6 conformance confirmed;
+  the four S8-11-03 flags (a)–(d) independently re-derived and **ACCEPTED**; T-10 log paths
+  clean; §5.5 caps / template version / retrieval config / classification default untouched;
+  `git diff origin/main...HEAD -- models_catalog/` and `-- .github/ scripts/` both **EMPTY**
+  (PD-028 + §7 compensating control); manifest `verified` still **false**, nothing applied;
+  train touched only docs/ + service/src + service/tests (no UI/Rust/TS, no migration).
+  **Blocking findings: none.** Non-blocking: **N1** audit-doc disposition histogram reads
+  "35/40" without the "+5 contested (all resolved to manifest)" note (fix rides the S8-11-07
+  docs pass); **N2** pre-existing "nomic" comment `retrieval.py:45` (out of S8-11 scope,
+  pre-dates the train); **N3** spec-era estimates vs as-built numbers differ where live
+  measurement superseded estimation (records are authoritative — as-built wins). Push CI on
+  `ad47222` = run **47275095946** **GREEN** (7 jobs + CI Gate, both Windows legs), verified
+  via API 2026-12-04. **Next: consolidated owner package (directive §8) → owner gates
+  (audit sign-off, O-1..O-11, SC-1, PD-029, PAT rotation, S5+S6 acceptance, tier hardware
+  go) → S8-11-07 scored eval → PR Config A.**
+
+- **S8-11-08 + S8-11-09 LANDED (close-out train, directive §8 authorized 2026-12-04):**
+  - **S8-11-08** (ratification implementation, ONE commit): manifest rewritten to the
+    final adjudication — 14 adds, 3 flips (SOP-014 S5 AC-2(2), drift S2 AU-9(2), baseline
+    S4 AU-6(4) → PARTIALLY_SUPPORTS), IR-8 absence withdrawn + 5 absences added
+    (ABS-1/2/3/4/6) = 54 mappings / 9 absences / **44** distinct identifiers (spec said 45:
+    PE-3(d) does not exist in the imported release — zero lettered enhancement ids — so the
+    escorting row lands control-only PE-3 SUPPORTS; deviation DEV-1 in DISPOSITIONS.json);
+    `PROMPT_TEMPLATE_VERSION` "2" (rule 3 = the ratified relationship-definitions block);
+    `docs/planning/S8-11-DISPOSITIONS.json` created (rulings O-1..O-11, adds/flips/retained/
+    prohibited, unadjudicated candidates, deferrals incl. SC-1); audit-doc dated additive
+    corrections (header disposition outcome; N1 histogram reconciliation 35 + 5
+    contested-but-resolved = 40, rows 3/6/11/40/24 named; independence clarification;
+    README-leak fix note; §7.1 embedded `_obj` inspection of the 18 disputed identifiers =
+    NO disposition changes; section-boundary re-verification). Gates: pytest 1627p/48sk,
+    mypy 195f clean linux+win32, ruff clean, validate fast 10/10 EXIT 0. Artifact bytes
+    under `evaluation/mapping/artifacts/**` untouched.
+  - **S8-11-09** (ground-truth freeze, ONE commit): manifest flipped — `verified: true`,
+    `verified_at 2026-12-04T18:45:58+00:00`, `verified_by` = "Sprint-8 final owner
+    directive (2026-12-04): delegated blind-audit adjudication + coordinator
+    byte-verification; not row-by-row human inspection", `dataset_version 1.1.0` (minor
+    bump: ground truth changed substantively post-audit); README final state (verified
+    status sentence, future-blind-audit warning, superseded CM-7 leak sentence removed,
+    O-1 REFERENCES sentence, SC-1 dual-polarity limitation); deferred spec §1.3 items 3+5
+    landed (`test_shipped_manifest_loads_verified_state` + README pins); freeze block
+    recorded in DISPOSITIONS.json `freeze` (manifest + 11 artifact + catalog sha256s,
+    prompt/schema/retrieval/model/inference pins) + DEV_MODELS §11. Full
+    `scripts/validate` at this commit is the S8-11-10 scored-eval precondition.
+
+- **Session recovery (2026-12-08):** S8-11-09 was found UNCOMMITTED in the working tree (prior
+  session interrupted after preparing it). Re-verified before committing: manifest sha256 ==
+  freeze pin `7121861a…`, 11/11 artifact sha256s + catalog sha256 match, artifact bytes
+  untouched; `scripts/validate` fast **EXIT 0 (10/10)** on the Linux dev box (pytest
+  **1626p/49sk** — the +1 skip vs S8-11-08 is the S8-10 draft-refusal test self-disarming on a
+  verified manifest). Committed `b326930`. Coverage gap found and closed `1e2a389`: after the
+  flip, NO test exercised the `dataset_not_verified` gate rung — the ladder test now asserts it
+  against an unverified copy of the shipped manifest (strengthening, no production change).
+  Push CI run **48137915760** on `1e2a389` = **GREEN** (7 jobs + CI Gate, both Windows legs).
+  The 2026-12-04 owner directive text (ephemeral `/tmp` copy gone) was recovered from the
+  owner's own message in the local opencode session store and re-read; authority confirmed
+  (§0/§8/§9/§10/§13).
+- **S8-11-10 scored evaluation (frozen config, real local inference):**
+  - **Attempt 1 — FAILED before any model call** (`1e2a389`, 2026-12-08T19:12Z, 6 s): the
+    config freeze read `eval_runtime.manager.get("generation").context_tokens`, but
+    `ModelRuntimeManager.get()` returns the PROVIDER (no descriptor fields) → AttributeError.
+    Never caught earlier because the gated run had never executed (refused at
+    `dataset_not_verified` until S8-11-09) and the fixture's SimpleNamespace typed it `Any`.
+    No metrics existed; nothing tuned. Log preserved outside the repo. Fix `185a855` (runner
+    only: keep the `ModelDescriptor` returned by `manager.start()` — the
+    `test_mapping_integration` pattern); mypy strict 195f clean, runner module 19p/2sk.
+  - **Replacement run = THE recorded result:** `eval-20261208T192945Z.json` at `185a855`;
+    preconditions script-enforced (clean tree, manifest sha256, generation-shard + embedding
+    sha256s == freeze pins); 1 passed in 982 s. **OVERALL FAIL** (recorded, never asserted):
+    retrieval recall@8 0.7407 (40/54), mapping P 0.3200 (8/25) / R 0.2037 (11/54) / F1 0.2489,
+    relationship accuracy 0.7273 (8/11), contradiction recall 0.1667 (1/6), citation accuracy
+    0.6875; integrity hard gates fabricated 0 / invalid ids 0 / unauthorized state 0 /
+    adversarial 0 = pass; prohibited_mapping_violations 2 = FAIL. FN attribution 14 retrieval /
+    3 relationship / 26 reasoning; failures invalid_output 6 + framework_data_missing 4.
+    Full table + run identity: DEV_MODELS §11. Synthetic-only evaluation — not demonstrated
+    real-world accuracy.
+  - **Adjudications (PD-031, owner-vetoable):** run VALID (framework_data_missing = specified
+    fail-closed on text-less/withdrawn targets, Q10 pending); prohibited-mapping hits =
+    model-quality miss, not an integrity-invariant failure → not a merge blocker per directive
+    §9 (count-only report: the two candidates are unrecoverable from this run — Sprint 9 item).
+- **S8-11-11 review + docs pass:** reviewer confirmation for the material changes after the
+  2026-12-04 APPROVE (`77d39be..HEAD`) performed by the director (Claude), not an independent
+  subagent: prompt template v2 (rule 3 = directive §2 definitions, faithfully condensed; the
+  directive's "No mapping" paragraph is not a separate rule — abstention rules already cover
+  it; `PROMPT_TEMPLATE_VERSION` "2" per D-013) — the selection-independent capacity guarantee
+  re-run with the v2 system prompt (`test_mapping_prompt_capacity.py` 3 passed) and the live
+  run produced zero `context_too_small`; manifest ratification + freeze hashes re-verified;
+  test changes strengthen coverage; runner fix reviewed. **Verdict: APPROVE, 0 blocking.**
+  Docs: DEV_MODELS §11 slot filled; DECISION_LOG PD-031; SPRINTS.md Sprint 9 backlog prepared
+  (directive §12, not implemented); DISPOSITIONS `freeze.commit_sha` filled; CURRENT_STATUS
+  reconciled.
+
 ## Later sprints (milestone level only)
 
 Detailed batches are created at the start of each sprint (PD-002). Do not pre-plan beyond this.

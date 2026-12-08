@@ -366,7 +366,10 @@ def test_generate_never_persists() -> None:
     nothing else -- the provider carries no database, session, or store
     collaborator that could persist anything (Sprint 5 writes no
     analysis tables). The attribute set is pinned so any future
-    persistence collaborator would have to appear here first."""
+    persistence collaborator would have to appear here first. (S8-11-02:
+    ``_system_token_cache`` is the sanctioned in-memory prompt-accounting
+    cache — token COUNTS keyed by the constant system text; nothing
+    persisted, nothing beyond the instance's lifetime.)"""
     provider = _provider(
         handler=lambda request: httpx.Response(200, json=_chat_body('{"ok": true}'))
     )
@@ -386,6 +389,7 @@ def test_generate_never_persists() -> None:
         "_stopped",
         "_dimension_learned",
         "_observed_dimensions",
+        "_system_token_cache",
     }
 
 
@@ -434,3 +438,115 @@ def test_registry_codes_are_pinned_and_routable() -> None:
     assert _REGISTRY_ERROR_STATUS["registry_duplicate"] == 409
     assert _REGISTRY_ERROR_STATUS["endpoint_not_found"] == 404
     assert _REGISTRY_ERROR_STATUS["endpoint_attached"] == 409
+
+
+# --- prompt accounting (S8-11-02 D2, PD-030) ---------------------------------------
+#
+# The pure budget math lives in `analysis/accounting.py` (pinned in
+# `test_analysis_accounting.py`); these four cover the provider's
+# tokenizer plumbing on the mock transport: the real endpoint shapes, the
+# apply-template-unavailable fallback, the estimate degradation, and the
+# generation-role guard.
+
+
+def _tokenize_body(content: str) -> dict[str, Any]:
+    # One "token" per character: deterministic and content-sensitive.
+    return {"tokens": list(range(len(content)))}
+
+
+def test_account_prompt_uses_apply_template_and_tokenize() -> None:
+    """Tokenizer mode: the EXACT [system, user] message shape generation
+    sends rides /apply-template; the rendered prompt rides /tokenize; the
+    template overhead is accounted by construction."""
+    requests: list[tuple[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.read()) if request.method == "POST" else {}
+        requests.append((request.url.path, body))
+        if request.url.path == "/apply-template":
+            return httpx.Response(200, json={"prompt": f"RENDERED({len(body['messages'])})"})
+        if request.url.path == "/tokenize":
+            return httpx.Response(200, json=_tokenize_body(body["content"]))
+        return httpx.Response(404, json={})
+
+    provider = _provider(handler=handler)
+    account = provider.account_prompt("SYSTEM TEXT", "USER TEXT")
+
+    assert account.mode == "tokenizer"
+    assert account.system_tokens == len("SYSTEM TEXT")
+    assert account.user_tokens == len("USER TEXT")
+    # The rendered prompt's tokens, whatever the server counted.
+    assert account.templated_tokens == len("RENDERED(2)")
+    # accounted by construction: templated - system - user.
+    assert account.template_overhead_tokens == account.templated_tokens - (
+        account.system_tokens + account.user_tokens
+    )
+    assert account.budget_tokens == 16_384 - 512
+    assert account.budget_unit == "tokens"
+    assert account.fits is True
+    # The wire shape: apply-template received the exact chat messages
+    # generate() would send (one source of truth, D2).
+    apply_paths = [body for path, body in requests if path == "/apply-template"]
+    assert apply_paths == [
+        {
+            "messages": [
+                {"role": "system", "content": "SYSTEM TEXT"},
+                {"role": "user", "content": "USER TEXT"},
+            ]
+        }
+    ]
+    tokenize_paths = [body for path, body in requests if path == "/tokenize"]
+    assert tokenize_paths[-1] == {"content": "RENDERED(2)"}
+
+
+def test_account_prompt_404_on_apply_template_uses_fallback_allowance() -> None:
+    """The endpoint-missing build (404-mapped `invalid_request`): the
+    parts are still really tokenized and the fixed 64-token allowance
+    stands in for the unmeasurable wrapper (D2) — still tokenizer mode."""
+    requests: list[tuple[str, dict[str, Any]]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.read()) if request.method == "POST" else {}
+        requests.append((request.url.path, body))
+        if request.url.path == "/apply-template":
+            return httpx.Response(404, json={})
+        if request.url.path == "/tokenize":
+            return httpx.Response(200, json=_tokenize_body(body["content"]))
+        return httpx.Response(404, json={})
+
+    account = _provider(handler=handler).account_prompt("SYSTEM TEXT", "USER TEXT")
+
+    assert account.mode == "tokenizer"
+    assert account.system_tokens == len("SYSTEM TEXT")
+    assert account.user_tokens == len("USER TEXT")
+    assert account.templated_tokens == (account.system_tokens + account.user_tokens + 64)
+    assert account.template_overhead_tokens == 64
+    # No /apply-template request ever succeeded; tokenize ran twice.
+    assert [path for path, _body in requests].count("/apply-template") == 1
+    assert [path for path, _body in requests].count("/tokenize") == 2
+
+
+def test_account_prompt_server_error_degrades_to_estimate() -> None:
+    """Any non-404 tokenizer failure (server error here) degrades to the
+    labeled estimate account — accounting never breaks a run (D2)."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(500, json={})
+
+    account = _provider(handler=handler).account_prompt("SYSTEM TEXT", "USER TEXT")
+
+    assert account.mode == "estimate"
+    assert account.budget_unit == "chars"
+    assert account.budget_tokens == (16_384 - 1024) * 4
+    assert account.fits is True  # a short prompt fits the char budget
+    assert (account.system_tokens, account.user_tokens, account.templated_tokens) == (0, 0, 0)
+
+
+def test_account_prompt_is_generation_role_only() -> None:
+    """The accounting protocol is the generation capability's seam: an
+    embedding-assembled provider raises the misassembly RuntimeError
+    instead of answering with an embedding context."""
+    provider = _provider(role="embedding", handler=lambda request: httpx.Response(200, json={}))
+
+    with pytest.raises(RuntimeError, match="generation_provider_misassembled"):
+        provider.account_prompt("SYSTEM TEXT", "USER TEXT")

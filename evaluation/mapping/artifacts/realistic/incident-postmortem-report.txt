@@ -1,0 +1,86 @@
+BRAXFIELD INSTRUMENTS
+Incident postmortem report IR-2026-0417
+Classification: internal
+Prepared by: IT Security Management
+Date: 2026-11-20
+Status: final
+
+1. Executive summary
+On 2026-11-04 the security monitoring platform flagged anomalous
+outbound file transfers from the engineering file server brx-file-02
+to an address outside the corporate network. The compromised
+credential belonged to the shared service account svc-flowctl. The
+account was disabled within 40 minutes of the first alert and no
+production data was altered. This report records the timeline, the
+root cause, and the corrective actions.
+
+2. Detection
+2.1 At 02:14 the monitoring platform raised the alert "outbound
+    transfer volume anomaly" for brx-file-02 after the nightly
+    transfer volume exceeded its learned baseline by a factor of 18.
+2.2 The alert was routed automatically to the on-call analyst through
+    the paging integration; the analyst acknowledged it at 02:19.
+2.3 Earlier indicators, including three failed interactive logins
+    for the svc-flowctl account during the preceding weekend, had
+    been recorded by the authentication service but did not trigger
+    a page under the paging rules in force at the time.
+2.4 The monitoring platform had been in place on the engineering
+    network since March 2026, and this was its first escalated page.
+2.5 The paging integration sends a follow-up reminder if an alert is
+    unacknowledged for 10 minutes; no reminder was needed here.
+
+3. Investigation
+3.1 Analysts reviewed authentication and file-transfer audit records
+    spanning the file server, the identity directory, and the
+    monitoring platform for the 72 hours before the alert.
+3.2 Because authentication events from all three systems were already
+    forwarded to the central audit collector, the review was completed
+    from one console without requesting logs from system owners.
+3.3 The investigation established that the svc-flowctl credential was
+    used from a workstation outside the engineering subnet at 01:52.
+3.4 The workstation was traced to a contractor desk in building B,
+    and the contractor's own accounts were reviewed and cleared.
+3.5 The audit review confirmed the first unauthorized transfer at
+    01:58 and 214 megabytes transferred before containment.
+3.6 No other accounts showed anomalous source addresses in the same
+    window.
+
+4. Containment
+4.1 The service account svc-flowctl was disabled at 02:54,
+    terminating the active sessions on the file server.
+4.2 Existing transfer sessions were terminated at the boundary
+    firewall and the destination address was blocked pending review.
+4.3 Engineering validated that the FlowSentry controllers had
+    accepted no configuration changes during the incident window.
+
+5. Root cause
+5.1 The svc-flowctl credential was shared between two automation jobs
+    and had been written in plaintext in a deployment runbook stored
+    on two engineering workstations.
+5.2 The credential had not been changed since its creation in 2023
+    and was not covered by the service-account credential rotation
+    that was introduced in 2026 for accounts created after that date.
+
+6. Corrective actions
+6.1 Replace the shared credential with per-job credentials and
+    store them in the secrets vault; due 2026-12-15, owner: device
+    engineering.
+6.2 Extend the service-account credential rotation policy to
+    accounts created before 2026; due 2026-12-31, owner: IT Security
+    Management.
+6.3 Evaluate a follow-the-sun monitoring desk covering the
+    22:00-06:00 window; a staffing proposal is due to the leadership
+    team in the first quarter of 2027, owner: IT Security Management.
+6.4 Add the plaintext-runbook pattern to the configuration audit
+    checklist for engineering workstations; due 2026-12-08, owner:
+    IT Security Management.
+
+7. References and distribution
+7.1 Response actions followed the incident response plan, document
+    reference IR-8, section 4, containment checklist.
+7.2 The incident was reported to the leadership channel through the
+    automated daily incident digest, report reference IR-6(1).
+7.3 Distribution: IT Security Management, device engineering, and
+    internal audit. This report is retained for five years.
+
+-- end of report IR-2026-0417 --

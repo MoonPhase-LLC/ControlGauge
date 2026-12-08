@@ -908,6 +908,499 @@ pub async fn list_classification_history(
     call(connection, Method::GET, &path, None, StatusCode::OK).await
 }
 
+// --- Sprint 8: analysis-run lifecycle -----------------------------------------
+
+/// The 202 body of an accepted analysis-run create: the poll id only
+/// (the service's `AnalysisRunStartedOut` — the run is executed by the
+/// service's coordinator after the request returns, so the UI polls
+/// `get_analysis_run`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct AnalysisRunStarted {
+    pub analysis_run_id: String,
+}
+
+/// One intended section of one run (S8_SPEC §8's `SectionResultOut`),
+/// exactly the service's keys. `locator`/`sequence_index` are resolved
+/// from the immutable section at read time (the RESTRICT FK guarantees
+/// the join, so both are non-optional); `supplied_target_count` is the
+/// §3.3 audit rows' per-section count.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct SectionResult {
+    pub id: String,
+    pub artifact_section_id: String,
+    pub locator: String,
+    pub sequence_index: u32,
+    pub outcome: String,
+    pub failure_category: Option<String>,
+    pub attempt_count: u32,
+    pub started_at: Option<String>,
+    pub completed_at: Option<String>,
+    pub supplied_target_count: u32,
+}
+
+/// One analysis run with ALL of its section results (S8_SPEC §8's
+/// `AnalysisRunOut`), exactly the service's keys. Field names are
+/// snake_case like every response body here — no rename. The
+/// model/embedding identity columns are NULL until the service's claim
+/// writes them once, so a queued run carries `None` across the board.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct AnalysisRun {
+    pub id: String,
+    pub artifact_id: String,
+    pub status: String,
+    pub stop_reason: Option<String>,
+    pub superseded_by_analysis_run_id: Option<String>,
+    pub model_provider: Option<String>,
+    pub model_display_name: Option<String>,
+    pub model_version: Option<String>,
+    pub model_digest: Option<String>,
+    pub embedding_model_provider: Option<String>,
+    pub embedding_model_display_name: Option<String>,
+    pub embedding_model_version: Option<String>,
+    pub embedding_model_digest: Option<String>,
+    pub embedding_dimensions: Option<u64>,
+    pub embedding_normalization: Option<String>,
+    pub embedding_similarity_metric: Option<String>,
+    pub embedding_config_version: Option<String>,
+    pub framework_id: String,
+    pub framework_version: String,
+    pub parser_version: Option<String>,
+    pub chunker_version: String,
+    pub retrieval_top_n: u32,
+    pub retrieval_config_version: String,
+    pub prompt_template_version: String,
+    pub created_at: String,
+    pub started_at: Option<String>,
+    pub completed_at: Option<String>,
+    pub section_results: Vec<SectionResult>,
+}
+
+/// One artifact's run list, newest first.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct AnalysisRunList {
+    pub artifact_id: String,
+    pub analysis_runs: Vec<AnalysisRun>,
+}
+
+#[derive(Serialize)]
+struct SupersedeBody<'a> {
+    superseded_by_analysis_run_id: &'a str,
+}
+
+/// Builds the supersession request after validating both caller-supplied
+/// ids (the S7 `correction_request` pattern).
+fn supersession_request(
+    run_id: &str,
+    superseded_by_analysis_run_id: &str,
+) -> Result<(String, RequestBody), ServiceCallError> {
+    if !is_canonical_uuid(run_id) || !is_canonical_uuid(superseded_by_analysis_run_id) {
+        return Err(ServiceCallError::InvalidArgument);
+    }
+    let bytes = serde_json::to_vec(&SupersedeBody {
+        superseded_by_analysis_run_id,
+    })
+    .map_err(|_| ServiceCallError::InvalidArgument)?;
+    Ok((
+        format!("/analysis-runs/{run_id}/supersession"),
+        RequestBody {
+            bytes,
+            content_type: "application/json",
+            max_bytes: MAX_API_REQUEST_BYTES,
+            filename_header: None,
+        },
+    ))
+}
+
+/// Creates one analysis run: the service runs its guards + the atomic
+/// create transaction and answers **202** — no model I/O happens on the
+/// request thread (S8_SPEC §2.2), so the standard
+/// [`HTTP_REQUEST_TIMEOUT`] is the right deadline and the UI polls
+/// [`get_analysis_run`].
+pub async fn create_artifact_analysis_run(
+    connection: &ReadyConnection,
+    artifact_id: &str,
+) -> Result<AnalysisRunStarted, ServiceCallError> {
+    if !is_canonical_uuid(artifact_id) {
+        return Err(ServiceCallError::InvalidArgument);
+    }
+    let path = format!("/artifacts/{artifact_id}/analysis-runs");
+    call_with(
+        connection,
+        Method::POST,
+        &path,
+        None,
+        // The service answers 202 Accepted (the run outlives the request,
+        // S8_SPEC §2.2) — not the 201 the older create routes answer.
+        &[StatusCode::ACCEPTED],
+        HTTP_REQUEST_TIMEOUT,
+    )
+    .await
+    .map(|(value, _)| value)
+}
+
+/// One artifact's runs, newest first (`created_at DESC, id ASC`).
+pub async fn list_artifact_analysis_runs(
+    connection: &ReadyConnection,
+    artifact_id: &str,
+) -> Result<AnalysisRunList, ServiceCallError> {
+    if !is_canonical_uuid(artifact_id) {
+        return Err(ServiceCallError::InvalidArgument);
+    }
+    let path = format!("/artifacts/{artifact_id}/analysis-runs");
+    call(connection, Method::GET, &path, None, StatusCode::OK).await
+}
+
+/// One run + all section results — the poll shape.
+pub async fn get_analysis_run(
+    connection: &ReadyConnection,
+    run_id: &str,
+) -> Result<AnalysisRun, ServiceCallError> {
+    if !is_canonical_uuid(run_id) {
+        return Err(ServiceCallError::InvalidArgument);
+    }
+    let path = format!("/analysis-runs/{run_id}");
+    call(connection, Method::GET, &path, None, StatusCode::OK).await
+}
+
+/// Requests cancellation (§7.3): a queued run is cancelled by the
+/// endpoint itself, a running run keeps running until the executor
+/// honors the intent at the next section boundary. Answers the run's
+/// poll shape either way; a terminal run is a 409 API error.
+pub async fn cancel_analysis_run(
+    connection: &ReadyConnection,
+    run_id: &str,
+) -> Result<AnalysisRun, ServiceCallError> {
+    if !is_canonical_uuid(run_id) {
+        return Err(ServiceCallError::InvalidArgument);
+    }
+    let path = format!("/analysis-runs/{run_id}/cancellation");
+    call_with(
+        connection,
+        Method::POST,
+        &path,
+        None,
+        &[StatusCode::OK],
+        HTTP_REQUEST_TIMEOUT,
+    )
+    .await
+    .map(|(value, _)| value)
+}
+
+/// Supersedes one terminal run with a successful replacement of the same
+/// artifact (§7.4, D-021): the set-once pointer, validated in one
+/// service transaction. Answers the run's poll shape with the pointer
+/// set.
+pub async fn supersede_analysis_run(
+    connection: &ReadyConnection,
+    run_id: &str,
+    superseded_by_analysis_run_id: &str,
+) -> Result<AnalysisRun, ServiceCallError> {
+    let (path, body) = supersession_request(run_id, superseded_by_analysis_run_id)?;
+    call_with(
+        connection,
+        Method::POST,
+        &path,
+        Some(body),
+        &[StatusCode::OK],
+        HTTP_REQUEST_TIMEOUT,
+    )
+    .await
+    .map(|(value, _)| value)
+}
+
+// --- Sprint 8 (S8-07): mapping review -------------------------------------------
+
+/// The §7.5 decision statuses, spelled exactly as the service's
+/// `DECISION_STATUSES` vocabulary ships them (models.py is the source;
+/// the TS `DecisionStatus` union mirrors both).
+pub const DECISION_STATUSES: [&str; 3] = ["approved", "rejected", "needs_review"];
+
+/// The decision-notes upper bound (the service's `DECISION_NOTES_MAX`;
+/// the database CHECK is the backstop).
+pub const DECISION_NOTES_MAX: usize = 2000;
+
+/// One candidate's current decision: the max-revision row's review
+/// fields (§7.5), or `null` when no decision row exists (the §7.5
+/// needs-review-by-definition default renders as a MISSING decision,
+/// not as a needs_review row).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct CurrentDecision {
+    pub status: String,
+    pub revision: u32,
+    pub decided_at: String,
+}
+
+/// One cited section (the detail route's `citations` entries), the
+/// locator resolved from the immutable section row at read time,
+/// ordered by `sequence_index` then section id.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Citation {
+    pub artifact_section_id: String,
+    pub locator: String,
+}
+
+/// One evidence-to-control mapping candidate (S8_SPEC §8's
+/// `MappingCandidateOut`), exactly the service's keys. `confidence` is
+/// the model-reported, untrusted, display-only signal (T-20) — the only
+/// float across these schemas, hence `PartialEq` without `Eq` on the
+/// candidate chain. `run_status`/`run_superseded` join the run; an
+/// `analyst_manual` row (no run) carries `None`/`false`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct MappingCandidate {
+    pub id: String,
+    pub artifact_id: String,
+    pub analysis_run_id: Option<String>,
+    pub source: String,
+    pub control_id: String,
+    pub control_identifier: String,
+    pub control_title: String,
+    pub enhancement_id: Option<String>,
+    pub enhancement_identifier: Option<String>,
+    pub relationship_type: String,
+    pub confidence: Option<f64>,
+    pub reasoning_summary: Option<String>,
+    pub retrieval_method: Option<String>,
+    pub created_at: String,
+    pub current_decision: Option<CurrentDecision>,
+    pub run_status: Option<String>,
+    pub run_superseded: bool,
+}
+
+/// The detail route's response: the candidate plus its cited sections.
+/// Every field is spelled out (no serde `flatten` — flatten silently
+/// disables `deny_unknown_fields`, the exact drift protection this
+/// schema exists for).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct MappingCandidateDetail {
+    pub id: String,
+    pub artifact_id: String,
+    pub analysis_run_id: Option<String>,
+    pub source: String,
+    pub control_id: String,
+    pub control_identifier: String,
+    pub control_title: String,
+    pub enhancement_id: Option<String>,
+    pub enhancement_identifier: Option<String>,
+    pub relationship_type: String,
+    pub confidence: Option<f64>,
+    pub reasoning_summary: Option<String>,
+    pub retrieval_method: Option<String>,
+    pub created_at: String,
+    pub current_decision: Option<CurrentDecision>,
+    pub run_status: Option<String>,
+    pub run_superseded: bool,
+    pub citations: Vec<Citation>,
+}
+
+/// One append-only analyst decision (§8's `AnalystDecisionOut`); the
+/// history is ordered by `revision` DESC, never `decided_at` (D-024).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct AnalystDecision {
+    pub id: String,
+    pub mapping_candidate_id: String,
+    pub revision: u32,
+    pub status: String,
+    pub decided_by: String,
+    pub notes: Option<String>,
+    pub decided_at: String,
+}
+
+/// One assessment's candidate list (`{"assessment_id", "candidates"}`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct MappingCandidateList {
+    pub assessment_id: String,
+    pub candidates: Vec<MappingCandidate>,
+}
+
+/// The append-only decision history (`{"mapping_candidate_id",
+/// "decisions"}`), revision DESC.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct DecisionHistory {
+    pub mapping_candidate_id: String,
+    pub decisions: Vec<AnalystDecision>,
+}
+
+/// One target's six independent D-019 coverage signals (§8.1) — they
+/// coexist; nothing is collapsed; no sufficiency verdict exists
+/// anywhere in the shape.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct CoverageSignals {
+    pub control_id: String,
+    pub control_identifier: String,
+    pub enhancement_id: Option<String>,
+    pub enhancement_identifier: Option<String>,
+    pub support_present: bool,
+    pub partial_support_present: bool,
+    pub confirmed_conflict: bool,
+    pub references_only: bool,
+    pub review_pending: bool,
+    pub analysis_incomplete: bool,
+}
+
+/// The per-target coverage list (`{"assessment_id", "targets"}`),
+/// ordered controls by `(position, id)`, each control followed by its
+/// own enhancements.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct CoverageSignalsList {
+    pub assessment_id: String,
+    pub targets: Vec<CoverageSignals>,
+}
+
+#[derive(Serialize)]
+struct DecisionBody<'a> {
+    status: &'a str,
+    notes: Option<&'a str>,
+    expected_revision: u64,
+}
+
+/// An analyst decision status the frontend may send: a
+/// [`DECISION_STATUSES`] member, case-exact.
+fn is_valid_decision_status(value: &str) -> bool {
+    DECISION_STATUSES.contains(&value)
+}
+
+/// Analyst notes accepted for the decision body: at most
+/// [`DECISION_NOTES_MAX`] characters. Unlike the S7 classification
+/// rationale, decision notes are free text — newlines are legitimate
+/// (the length bound is the only restriction, matching the service).
+fn is_valid_decision_notes(value: &str) -> bool {
+    value.chars().count() <= DECISION_NOTES_MAX
+}
+
+/// Builds the decision request after validating every caller-supplied
+/// part (the S7 `correction_request` pattern).
+fn decision_request(
+    candidate_id: &str,
+    status: &str,
+    notes: Option<&str>,
+    expected_revision: u64,
+) -> Result<(String, RequestBody), ServiceCallError> {
+    let notes_valid = match notes {
+        Some(value) => is_valid_decision_notes(value),
+        None => true,
+    };
+    if !is_canonical_uuid(candidate_id) || !is_valid_decision_status(status) || !notes_valid {
+        return Err(ServiceCallError::InvalidArgument);
+    }
+    let bytes = serde_json::to_vec(&DecisionBody {
+        status,
+        notes,
+        expected_revision,
+    })
+    .map_err(|_| ServiceCallError::InvalidArgument)?;
+    Ok((
+        format!("/mapping-candidates/{candidate_id}/decisions"),
+        RequestBody {
+            bytes,
+            content_type: "application/json",
+            max_bytes: MAX_API_REQUEST_BYTES,
+            filename_header: None,
+        },
+    ))
+}
+
+/// One assessment's candidates across all its artifacts (T-16 scoped),
+/// optionally filtered to one artifact — which must belong to THIS
+/// assessment; any other filter value is the service's
+/// `artifact_not_found` 404.
+pub async fn list_assessment_mapping_candidates(
+    connection: &ReadyConnection,
+    assessment_id: &str,
+    artifact_id: Option<&str>,
+) -> Result<MappingCandidateList, ServiceCallError> {
+    if !is_canonical_uuid(assessment_id) {
+        return Err(ServiceCallError::InvalidArgument);
+    }
+    let path = match artifact_id {
+        Some(id) => {
+            if !is_canonical_uuid(id) {
+                return Err(ServiceCallError::InvalidArgument);
+            }
+            format!("/assessments/{assessment_id}/mapping-candidates?artifact_id={id}")
+        }
+        None => format!("/assessments/{assessment_id}/mapping-candidates"),
+    };
+    call(connection, Method::GET, &path, None, StatusCode::OK).await
+}
+
+/// One candidate plus its cited sections in `sequence_index` order.
+pub async fn get_mapping_candidate(
+    connection: &ReadyConnection,
+    candidate_id: &str,
+) -> Result<MappingCandidateDetail, ServiceCallError> {
+    if !is_canonical_uuid(candidate_id) {
+        return Err(ServiceCallError::InvalidArgument);
+    }
+    let path = format!("/mapping-candidates/{candidate_id}");
+    call(connection, Method::GET, &path, None, StatusCode::OK).await
+}
+
+/// Records the analyst decision (§7.5): ONE service-side optimistic-
+/// concurrency write answering **200 with the created row** (the S7
+/// sync-write precedent; only the async run create earns 202). A stale
+/// `expected_revision` is a 409 `decision_revision_conflict` API error
+/// the UI recovers from by refetching and retrying with the current
+/// revision.
+pub async fn decide_mapping_candidate(
+    connection: &ReadyConnection,
+    candidate_id: &str,
+    status: &str,
+    notes: Option<&str>,
+    expected_revision: u64,
+) -> Result<AnalystDecision, ServiceCallError> {
+    let (path, body) = decision_request(candidate_id, status, notes, expected_revision)?;
+    call_with(
+        connection,
+        Method::POST,
+        &path,
+        Some(body),
+        // The service answers 200 with the created `AnalystDecisionOut`
+        // (Tension B, pinned in the route module's docstring) — not a
+        // 201/202.
+        &[StatusCode::OK],
+        HTTP_REQUEST_TIMEOUT,
+    )
+    .await
+    .map(|(value, _)| value)
+}
+
+/// The candidate's append-only decision history, revision DESC (§7.5).
+pub async fn list_mapping_candidate_decisions(
+    connection: &ReadyConnection,
+    candidate_id: &str,
+) -> Result<DecisionHistory, ServiceCallError> {
+    if !is_canonical_uuid(candidate_id) {
+        return Err(ServiceCallError::InvalidArgument);
+    }
+    let path = format!("/mapping-candidates/{candidate_id}/decisions");
+    call(connection, Method::GET, &path, None, StatusCode::OK).await
+}
+
+/// The assessment's six D-019 coverage signals per target (§8.1).
+pub async fn get_assessment_coverage_signals(
+    connection: &ReadyConnection,
+    assessment_id: &str,
+) -> Result<CoverageSignalsList, ServiceCallError> {
+    if !is_canonical_uuid(assessment_id) {
+        return Err(ServiceCallError::InvalidArgument);
+    }
+    let path = format!("/assessments/{assessment_id}/coverage-signals");
+    call(connection, Method::GET, &path, None, StatusCode::OK).await
+}
+
 /// Percent-encodes a query value: every byte outside RFC 3986's unreserved
 /// set becomes `%XX`, so free text can never add parameters or path parts.
 pub fn encode_query_value(value: &str) -> String {
@@ -2063,6 +2556,285 @@ mod tests {
         let mut extra = good;
         extra["unexpected"] = serde_json::json!("x");
         assert!(serde_json::from_value::<Artifact>(extra).is_err());
+    }
+
+    #[test]
+    fn supersession_request_validates_and_builds() {
+        let replacement = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+        let (path, body) =
+            supersession_request(ASSESSMENT, replacement).expect("valid supersession request");
+        assert_eq!(path, format!("/analysis-runs/{ASSESSMENT}/supersession"));
+        assert_eq!(body.content_type, "application/json");
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&body.bytes).unwrap(),
+            serde_json::json!({ "superseded_by_analysis_run_id": replacement })
+        );
+    }
+
+    #[test]
+    fn supersession_request_rejects_bad_input() {
+        for (run, replacement) in [
+            ("not-a-uuid", ASSESSMENT),
+            (ASSESSMENT, "not-a-uuid"),
+            (ASSESSMENT, ""),
+            // Uppercase and unhyphenated forms are not the canonical
+            // spelling the service mints, so they are refused client-side.
+            (ASSESSMENT, "0F8FAD5B-D9CB-469F-A165-70867728950E"),
+            (ASSESSMENT, "0f8fad5bd9cb469fa16570867728950e"),
+            ("../../analysis-runs/x/supersession", ASSESSMENT),
+        ] {
+            assert_eq!(
+                supersession_request(run, replacement)
+                    .err()
+                    .map(|e| format!("{e:?}")),
+                Some(format!("{:?}", ServiceCallError::InvalidArgument)),
+                "{run:?}/{replacement:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn analysis_run_responses_are_closed_schemas() {
+        let section = serde_json::json!({
+            "id": ASSESSMENT, "artifact_section_id": ENDPOINT,
+            "locator": "§1", "sequence_index": 0, "outcome": "pending",
+            "failure_category": null, "attempt_count": 0,
+            "started_at": null, "completed_at": null, "supplied_target_count": 0
+        });
+        let run = serde_json::json!({
+            "id": ASSESSMENT, "artifact_id": ENDPOINT, "status": "queued",
+            "stop_reason": null, "superseded_by_analysis_run_id": null,
+            "model_provider": null, "model_display_name": null,
+            "model_version": null, "model_digest": null,
+            "embedding_model_provider": null, "embedding_model_display_name": null,
+            "embedding_model_version": null, "embedding_model_digest": null,
+            "embedding_dimensions": null, "embedding_normalization": null,
+            "embedding_similarity_metric": null, "embedding_config_version": null,
+            "framework_id": ENDPOINT, "framework_version": "v1",
+            "parser_version": null, "chunker_version": "1",
+            "retrieval_top_n": 8, "retrieval_config_version": "1",
+            "prompt_template_version": "1", "created_at": "2026-12-01T00:00:00",
+            "started_at": null, "completed_at": null, "section_results": [section]
+        });
+        assert!(serde_json::from_value::<AnalysisRun>(run.clone()).is_ok());
+        // A claimed run carries the identity the service wrote at claim
+        // time; the optional columns must parse as present values too.
+        let mut claimed = run.clone();
+        claimed["status"] = serde_json::json!("running");
+        claimed["model_provider"] = serde_json::json!("llamacpp");
+        claimed["model_display_name"] = serde_json::json!("Fixture Model 7B");
+        claimed["model_version"] = serde_json::json!("b12480");
+        claimed["model_digest"] = serde_json::json!("bb5d59e0");
+        claimed["embedding_dimensions"] = serde_json::json!(768);
+        claimed["embedding_normalization"] = serde_json::json!("euclidean");
+        claimed["embedding_similarity_metric"] = serde_json::json!("cosine");
+        claimed["embedding_config_version"] = serde_json::json!("1");
+        claimed["started_at"] = serde_json::json!("2026-12-01T00:00:01");
+        assert!(serde_json::from_value::<AnalysisRun>(claimed).is_ok());
+        let mut extra = run.clone();
+        extra["unexpected"] = serde_json::json!("x");
+        assert!(serde_json::from_value::<AnalysisRun>(extra).is_err());
+        // The list envelope is closed too.
+        let list = serde_json::json!({ "artifact_id": ENDPOINT, "analysis_runs": [run] });
+        assert!(serde_json::from_value::<AnalysisRunList>(list.clone()).is_ok());
+        let mut extra_list = list;
+        extra_list["unexpected"] = serde_json::json!("x");
+        assert!(serde_json::from_value::<AnalysisRunList>(extra_list).is_err());
+        // And the 202 poll handle.
+        let started = serde_json::json!({ "analysis_run_id": ASSESSMENT });
+        assert!(serde_json::from_value::<AnalysisRunStarted>(started.clone()).is_ok());
+        let mut extra_started = started;
+        extra_started["unexpected"] = serde_json::json!("x");
+        assert!(serde_json::from_value::<AnalysisRunStarted>(extra_started).is_err());
+    }
+
+    #[test]
+    fn decision_request_validates_and_builds() {
+        let (path, body) = decision_request(
+            ASSESSMENT,
+            "approved",
+            Some("Verified against the text."),
+            0,
+        )
+        .expect("valid decision request");
+        assert_eq!(path, format!("/mapping-candidates/{ASSESSMENT}/decisions"));
+        assert_eq!(body.content_type, "application/json");
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&body.bytes).unwrap(),
+            serde_json::json!({
+                "status": "approved",
+                "notes": "Verified against the text.",
+                "expected_revision": 0
+            })
+        );
+        // `notes` serializes explicitly as null (the service's `str |
+        // None` accepts the key absent OR null; the body always carries
+        // all three keys).
+        let (_, body) =
+            decision_request(ASSESSMENT, "rejected", None, 3).expect("valid decision request");
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&body.bytes).unwrap(),
+            serde_json::json!({"status": "rejected", "notes": null, "expected_revision": 3})
+        );
+        // Every vocabulary value is accepted, spelled exactly as shipped.
+        for status in DECISION_STATUSES {
+            assert!(
+                decision_request(ASSESSMENT, status, None, 0).is_ok(),
+                "{status}"
+            );
+        }
+        // Decision notes are free text: newlines are legitimate (the
+        // deliberate divergence from the S7 rationale's control-char
+        // rule — the length bound is the only restriction).
+        let at_bound = "x".repeat(DECISION_NOTES_MAX);
+        assert!(decision_request(ASSESSMENT, "approved", Some(&at_bound), 0).is_ok());
+        assert!(decision_request(ASSESSMENT, "approved", Some("line one\nline two"), 0).is_ok());
+    }
+
+    #[test]
+    fn decision_request_rejects_bad_input() {
+        let long_notes = "x".repeat(DECISION_NOTES_MAX + 1);
+        for (candidate, status, notes) in [
+            ("not-a-uuid", "approved", None),
+            (ASSESSMENT, "unknown", None),
+            (ASSESSMENT, "Approved", None), // the vocabulary is case-exact
+            (ASSESSMENT, "", None),
+            (ASSESSMENT, "approved", Some(long_notes.as_str())),
+        ] {
+            assert_eq!(
+                decision_request(candidate, status, notes, 0)
+                    .err()
+                    .map(|e| format!("{e:?}")),
+                Some(format!("{:?}", ServiceCallError::InvalidArgument)),
+                "{status:?}/{notes:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn mapping_candidate_responses_are_closed_schemas() {
+        let candidate = serde_json::json!({
+            "id": ASSESSMENT, "artifact_id": ENDPOINT, "analysis_run_id": null,
+            "source": "analyst_manual", "control_id": ENDPOINT,
+            "control_identifier": "AC-1", "control_title": "Access Control Policy",
+            "enhancement_id": null, "enhancement_identifier": null,
+            "relationship_type": "SUPPORTS", "confidence": null,
+            "reasoning_summary": "Drawn by hand.", "retrieval_method": null,
+            "created_at": "2026-12-01T00:00:00", "current_decision": null,
+            "run_status": null, "run_superseded": false
+        });
+        assert!(serde_json::from_value::<MappingCandidate>(candidate.clone()).is_ok());
+        // An `ai` row carries the run provenance, a bounded confidence
+        // and the current decision; every optional column must parse as
+        // a present value too.
+        let mut ai = candidate.clone();
+        ai["analysis_run_id"] = serde_json::json!(ENDPOINT);
+        ai["source"] = serde_json::json!("ai");
+        ai["confidence"] = serde_json::json!(0.91);
+        ai["retrieval_method"] = serde_json::json!("hybrid");
+        ai["enhancement_id"] = serde_json::json!(ENDPOINT);
+        ai["enhancement_identifier"] = serde_json::json!("AC-1(1)");
+        ai["run_status"] = serde_json::json!("succeeded");
+        ai["run_superseded"] = serde_json::json!(true);
+        ai["current_decision"] = serde_json::json!({
+            "status": "approved", "revision": 2,
+            "decided_at": "2026-12-01T00:00:01"
+        });
+        assert!(serde_json::from_value::<MappingCandidate>(ai.clone()).is_ok());
+        let mut extra = ai;
+        extra["unexpected"] = serde_json::json!("x");
+        assert!(serde_json::from_value::<MappingCandidate>(extra).is_err());
+        // The list envelope is closed too.
+        let list = serde_json::json!({ "assessment_id": ASSESSMENT, "candidates": [candidate] });
+        assert!(serde_json::from_value::<MappingCandidateList>(list.clone()).is_ok());
+        let mut extra_list = list;
+        extra_list["unexpected"] = serde_json::json!("x");
+        assert!(serde_json::from_value::<MappingCandidateList>(extra_list).is_err());
+    }
+
+    #[test]
+    fn mapping_candidate_detail_responses_are_closed_schemas() {
+        let base = serde_json::json!({
+            "id": ASSESSMENT, "artifact_id": ENDPOINT, "analysis_run_id": ENDPOINT,
+            "source": "ai", "control_id": ENDPOINT,
+            "control_identifier": "AC-1", "control_title": "Access Control Policy",
+            "enhancement_id": null, "enhancement_identifier": null,
+            "relationship_type": "CONFLICTS_WITH", "confidence": 0.8,
+            "reasoning_summary": null, "retrieval_method": "hybrid",
+            "created_at": "2026-12-01T00:00:00",
+            "current_decision": {"status": "needs_review", "revision": 1,
+                                 "decided_at": "2026-12-01T00:00:01"},
+            "run_status": "succeeded", "run_superseded": false
+        });
+        let detail = serde_json::json!({
+            "id": ASSESSMENT, "artifact_id": ENDPOINT, "analysis_run_id": ENDPOINT,
+            "source": "ai", "control_id": ENDPOINT,
+            "control_identifier": "AC-1", "control_title": "Access Control Policy",
+            "enhancement_id": null, "enhancement_identifier": null,
+            "relationship_type": "CONFLICTS_WITH", "confidence": 0.8,
+            "reasoning_summary": null, "retrieval_method": "hybrid",
+            "created_at": "2026-12-01T00:00:00",
+            "current_decision": {"status": "needs_review", "revision": 1,
+                                 "decided_at": "2026-12-01T00:00:01"},
+            "run_status": "succeeded", "run_superseded": false,
+            "citations": [{"artifact_section_id": ENDPOINT, "locator": "p1"}]
+        });
+        assert!(serde_json::from_value::<MappingCandidateDetail>(detail.clone()).is_ok());
+        // The detail shape is closed: an unknown key (or a missing
+        // citations list) is a parse failure.
+        let mut extra = detail.clone();
+        extra["unexpected"] = serde_json::json!("x");
+        assert!(serde_json::from_value::<MappingCandidateDetail>(extra).is_err());
+        let mut uncited = detail.clone();
+        uncited["citations"] = serde_json::Value::Null;
+        assert!(serde_json::from_value::<MappingCandidateDetail>(uncited).is_err());
+        // The plain candidate shape must NOT gain the detail key: the
+        // detail body (with `citations`) is refused by the list-item
+        // struct, while the citation-less base parses as a list item.
+        assert!(serde_json::from_value::<MappingCandidate>(base).is_ok());
+        assert!(serde_json::from_value::<MappingCandidate>(detail).is_err());
+    }
+
+    #[test]
+    fn analyst_decision_and_coverage_responses_are_closed_schemas() {
+        let decision = serde_json::json!({
+            "id": ASSESSMENT, "mapping_candidate_id": ENDPOINT, "revision": 1,
+            "status": "approved", "decided_by": "local-analyst", "notes": null,
+            "decided_at": "2026-12-01T00:00:00"
+        });
+        assert!(serde_json::from_value::<AnalystDecision>(decision.clone()).is_ok());
+        let mut extra = decision.clone();
+        extra["unexpected"] = serde_json::json!("x");
+        assert!(serde_json::from_value::<AnalystDecision>(extra).is_err());
+        let history = serde_json::json!({
+            "mapping_candidate_id": ASSESSMENT, "decisions": [decision]
+        });
+        assert!(serde_json::from_value::<DecisionHistory>(history.clone()).is_ok());
+        let mut extra_history = history;
+        extra_history["unexpected"] = serde_json::json!("x");
+        assert!(serde_json::from_value::<DecisionHistory>(extra_history).is_err());
+        // The six D-019 signals, per target, control-only and
+        // enhancement rows alike.
+        let coverage = serde_json::json!({
+            "control_id": ENDPOINT, "control_identifier": "AC-1",
+            "enhancement_id": null, "enhancement_identifier": null,
+            "support_present": true, "partial_support_present": false,
+            "confirmed_conflict": true, "references_only": false,
+            "review_pending": false, "analysis_incomplete": false
+        });
+        assert!(serde_json::from_value::<CoverageSignals>(coverage.clone()).is_ok());
+        let mut enhancement = coverage.clone();
+        enhancement["enhancement_id"] = serde_json::json!(ENDPOINT);
+        enhancement["enhancement_identifier"] = serde_json::json!("AC-1(1)");
+        assert!(serde_json::from_value::<CoverageSignals>(enhancement).is_ok());
+        let mut extra_coverage = coverage.clone();
+        extra_coverage["coverage_percent"] = serde_json::json!(0.5); // never exists (D-019)
+        assert!(serde_json::from_value::<CoverageSignals>(extra_coverage).is_err());
+        let list = serde_json::json!({ "assessment_id": ASSESSMENT, "targets": [coverage] });
+        assert!(serde_json::from_value::<CoverageSignalsList>(list.clone()).is_ok());
+        let mut extra_list = list;
+        extra_list["unexpected"] = serde_json::json!("x");
+        assert!(serde_json::from_value::<CoverageSignalsList>(extra_list).is_err());
     }
 
     #[test]
