@@ -2992,7 +2992,20 @@ statements per section, top-level headings per section, split anchors. Threshold
 ≥1 split anchor OR ≥25 % of policy sections spanning ≥3 top-level headings → S9-06 proceeds.
 Printed, recorded in this entry; not a quality metric.
 
-### S9-06 — Conditional: heading-aware TXT sectioning — after S9-05 (only if threshold met)
+### S9-06 — Heading-aware TXT sectioning — Done on branch (threshold met in S9-05)
+- **Result (2026-12-08, Jerry; director-reviewed production diff):** `parse_txt` dispatches to heading-aware mode only
+  with ≥3 top-level heading lines (`^\s*\d{1,3}\.\s+\S.{0,118}$` or markdown `#`/`##`; sub-headings and ALL-CAPS
+  never boundaries); otherwise the pre-S9-06 paragraph mode runs, moved verbatim (byte-identical, tested on the
+  Sprint 4 fixtures + a log sample). Heading blocks merge forward while ≤600 chars; >4,000-char blocks split via
+  the unchanged `split_text`; every chunk goes through the same `_Budget` (5,000-heading adversarial test →
+  `partial/text_limit` as before). Regexes linear; DOCX/CSV/PDF and containment untouched.
+  `PARSER_VERSION` cg-parsers/2, `CHUNKER_VERSION` sprint9-heading-aware-v1 (3 current-value test pins updated;
+  historical-data pins left). Existing artifacts keep recorded versions (no migration/re-parse). Classification
+  evaluation seeds its own sections (unaffected); frozen mapping dataset uses fixed_lines_15 (unaffected).
+- **Effect on the policy DRAFT:** 13 → 46 sections; sections spanning ≥3 top-level headings 53.8 % → 0 %;
+  distinct expected targets per section 3.08 → 0.87; 0 split anchors.
+- **Evidence:** `scripts/validate` (fast) EXIT 0 on the Linux dev box with the change: pytest **1713 passed,
+  49 skipped**; mypy strict (linux + simulated win32), ruff, Vitest green. Native Windows = PR CI.
 Prefer a boundary at a heading-shaped line (numbered `N.`/`N.N`, ALL-CAPS line, markdown `#`)
 before the 4,000-char cap, without exceeding existing limits; Sprint 4 parser-containment tests
 must stay green; versioned (section boundaries change evidence locators for new uploads only).

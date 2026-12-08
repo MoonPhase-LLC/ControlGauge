@@ -30,9 +30,19 @@ from xml.parsers import expat
 
 from . import limits
 
-PARSER_VERSION = "cg-parsers/1"
+PARSER_VERSION = "cg-parsers/2"
 
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
+
+# S9-06 heading-aware TXT sectioning: a top-level heading line is a
+# short numbered heading ("3. Account Management", at most ~120 chars)
+# or a markdown # / ## line. Sub-headings ("3.2 ...") are deliberately
+# NOT boundaries, and there is no ALL-CAPS heuristic (log lines would
+# trip it). Heading-aware mode activates only at
+# limits.HEADING_AWARE_MIN_HEADINGS top-level heading lines; below that,
+# parse_txt output is byte-identical to the paragraph-mode behaviour.
+_TOP_LEVEL_HEADING = re.compile(r"^\s*\d{1,3}\.\s+\S.{0,118}$")
+_MARKDOWN_HEADING = re.compile(r"^#{1,2}\s+\S")
 
 
 @dataclass
@@ -155,8 +165,27 @@ def parse_txt(data: bytes) -> ParseResult:
     if text is None:
         return ParseResult("unsupported_format", "unknown_encoding")
     text = clean_text(text)
+    if _heading_aware_active(text):
+        return _parse_txt_heading_aware(text)
+    return _parse_txt_paragraph_mode(text)
+
+
+def _is_top_level_heading(line: str) -> bool:
+    return bool(_TOP_LEVEL_HEADING.match(line) or _MARKDOWN_HEADING.match(line))
+
+
+def _heading_aware_active(text: str) -> bool:
+    """S9-06: heading-aware sectioning only for visibly structured
+    documents -- at least limits.HEADING_AWARE_MIN_HEADINGS top-level
+    heading lines. Below that the paragraph mode runs unchanged."""
+    count = sum(1 for line in text.split("\n") if _is_top_level_heading(line))
+    return count >= limits.HEADING_AWARE_MIN_HEADINGS
+
+
+def _parse_txt_paragraph_mode(text: str) -> ParseResult:
+    """The pre-S9-06 paragraph mode, byte-for-byte: group lines into
+    ~SECTION_TARGET_CHARS sections, tracking source line numbers."""
     budget = _Budget()
-    # Group paragraphs into sections, tracking source line numbers.
     line_no = 1
     buf: list[str] = []
     buf_start = 1
@@ -185,6 +214,45 @@ def parse_txt(data: bytes) -> ParseResult:
         line_no += 1
     else:
         flush(line_no - 1)
+    return _finish(budget, partial_detail=None)
+
+
+def _parse_txt_heading_aware(text: str) -> ParseResult:
+    """S9-06 heading-aware mode (only reached with >=
+    limits.HEADING_AWARE_MIN_HEADINGS top-level heading lines): a new
+    section starts at each top-level heading line (the heading belongs
+    to the section it opens); text before the first heading is its own
+    section when non-blank. Sections are then merged forward while the
+    merged text stays within limits.HEADING_MERGE_MAX_CHARS, so lone
+    titles do not become micro-sections. Any block still larger than
+    SECTION_TARGET_CHARS is split exactly as in paragraph mode via
+    split_text (same "(part i of n)" locators). Every budget and limit
+    applies unchanged: the same _Budget gates section count and
+    extracted chars, and exhaustion reports partial/text_limit exactly
+    as before."""
+    lines = text.split("\n")
+    headings = [i for i, line in enumerate(lines) if _is_top_level_heading(line)]
+    blocks: list[tuple[int, int]] = []  # 0-based inclusive line spans
+    if headings[0] > 0 and "\n".join(lines[: headings[0]]).strip():
+        blocks.append((0, headings[0] - 1))
+    for idx, start in enumerate(headings):
+        end = headings[idx + 1] - 1 if idx + 1 < len(headings) else len(lines) - 1
+        blocks.append((start, end))
+    merged: list[tuple[int, int]] = []
+    for block in blocks:
+        if merged:
+            prev_start, _ = merged[-1]
+            if len("\n".join(lines[prev_start : block[1] + 1])) <= limits.HEADING_MERGE_MAX_CHARS:
+                merged[-1] = (prev_start, block[1])
+                continue
+        merged.append(block)
+    budget = _Budget()
+    for start, end in merged:
+        block_text = "\n".join(lines[start : end + 1])
+        base = f"lines {start + 1}-{end + 1}"
+        for chunk, loc in _chunk_locators(base, split_text(block_text)):
+            if not budget.add(chunk, loc):
+                return _finish(budget, partial_detail=None)
     return _finish(budget, partial_detail=None)
 
 

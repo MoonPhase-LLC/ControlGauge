@@ -167,7 +167,9 @@ authentication credential independent of the FastAPI↔frontend token (`DECISION
 
 Artifact → secure file handling → text extraction → semantic sectioning/chunking → artifact
 classification → candidate control retrieval → LLM candidate evaluation → structured mapping
-output → deterministic validation → confidence calculation → analyst review. Detailed in
+output → deterministic validation → confidence calculation → analyst review. TXT documents with
+at least three top-level heading lines (numbered `N.` or markdown `#`/`##`) are sectioned at
+those headings; all other text keeps the ≈4 kB paragraph sections (S9-06). Detailed in
 `AI_PIPELINE.md`.
 
 ## 8. Framework Engine
