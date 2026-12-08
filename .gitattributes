@@ -1,3 +1,8 @@
 # Vendored upstream framework sources are verified by SHA-256 at import:
 # never let Git convert their line endings.
 frameworks/*/oscal/** -text
+
+# Evaluation datasets are frozen by SHA-256 (manifest + artifact bytes are pinned in the
+# S8-11 freeze record and asserted by tests): never let Git convert their line endings,
+# or a Windows checkout would change the bytes (and the 15-line sections) the pins sign.
+evaluation/** -text
