@@ -28,6 +28,15 @@ resolution inline and mark Resolved) or as new ones surface during implementatio
 - C-1: Is a "policy" ever going to need to be a first-class entity distinct from a generic
   Artifact in V0.1, or does `DECISIONS.md` D-004's deferral hold for the full V0.1 scope? Revisit
   after real policy documents are tested in Sprint 9.
+  **Director recommendation (Sprint 9 close-out, 2026-12-08 — not a resolution):** keep D-004's
+  deferral for V0.1 — a policy stays an Artifact with `classification = "policy"`. Evidence: every
+  Sprint 9 change worked without a policy entity — heading-aware sectioning keys on document
+  structure, not type (S9-06); the review UI tells policies apart through the existing
+  classification field (S9-07); provisional policy labelling (PD-033) is a per-candidate
+  relationship choice, not an entity property. What would reopen it: an answer to C-5 that needs
+  policy lifecycle data (approval date, owner, review cycle, supersession) — that belongs with
+  evidence currency in Sprint 12 and would start as artifact metadata. Caveat: no real policy
+  document has been tested yet (G3), so the question's own trigger is still unmet.
 - C-2: Does gap analysis need to account for NIST baseline/applicability (tying back to P-1), or
   does V0.1 gap analysis naively assume every framework control is in scope? (`USER_FLOWS.md` §11,
   `SPRINTS.md` Sprint 12)

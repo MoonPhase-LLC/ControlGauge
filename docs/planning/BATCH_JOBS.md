@@ -3023,14 +3023,28 @@ Prefer a boundary at a heading-shaped line (numbered `N.`/`N.N`, ALL-CAPS line, 
 before the 4,000-char cap, without exceeding existing limits; Sprint 4 parser-containment tests
 must stay green; versioned (section boundaries change evidence locators for new uploads only).
 
-### S9-07 — Review UI: artifact classification on mapping candidates + filter — Ready (file-disjoint)
+### S9-07 — Review UI: artifact classification on mapping candidates + filter — Done on branch
+- **Result (2026-12-08, Jerry; director-reviewed):** candidate rows and the review-detail header show a factual
+  classification badge reusing the evidence UI's `classificationDisplay`/`classificationTone` (null or unknown →
+  "Unclassified", never a raw value); an "Evidence type" filter (accessible name "Filter by evidence type",
+  native select) lists "All" + only the types present among the listed candidates' artifacts (+ "Unclassified"),
+  client-side, combined with the artifact/decision filters; filtered-empty state "No candidates from <Type>
+  evidence.". No copy about what a policy proves (OQ C-5). No API/Rust/Python/types change (the panel already
+  had `Artifact.classification`); ordering, decisions, polling and coverage untouched.
+- **Evidence:** 5 additive Vitest tests (existing unchanged) → 120 passed; lint, typecheck, build green;
+  `scripts/validate` fast EXIT 0 on the full Sprint 9 tree (pytest 1728 passed / 49 skipped, Vitest 120/120).
 Factual label (the artifact's current classification) on candidate rows/detail and a filter;
 no product-authored claim about what a policy proves. Vitest; Playwright smoke if the shell
 supports it. Shape-sync rule (S8-07) if any route field is added.
 
 ### S9-08 — Scored policy evaluation (director) — Blocked on G1/G2 (owner)
-### S9-09 — Close-out (director) — after all
+- **Status at close-out (2026-12-08):** still blocked — the DRAFT ships `verified:false` and the runner refuses
+  it (`dataset_not_verified`) until the owner decides C-5 (G1) and verifies the dataset (G2). Not run for
+  scores, not run diagnostically. Carried forward as an owner-gated item; it does not block Sprint 10.
+### S9-09 — Close-out (director) — Done on branch (merge via PR)
 Policy-specific deficiencies; OQ C-1 recommendation with evidence; Sprint 9 report; PR; merge.
+- **Result:** report = `S9_SPEC.md` §8 (what landed, deficiencies D1–D6, exit-criterion status, owner gates);
+  OQ C-1 recommendation recorded in `OPEN_QUESTIONS.md` (keep D-004's deferral; owner decides).
 
 ## Later sprints (milestone level only)
 

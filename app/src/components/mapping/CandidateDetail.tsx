@@ -20,9 +20,12 @@ import {
   DECISION_STATUS_LABELS,
   OLDER_ANALYSIS_COPY,
   REVISION_CONFLICT_COPY,
+  TONE_CLASSES,
+  evidenceTypeLabel,
   providerKind,
   runIdPrefix,
 } from "./mappingText";
+import { classificationTone } from "@/components/evidence/evidenceText";
 
 // The expanded candidate detail (S8_SPEC §9.3/§9.5): the reasoning summary
 // and cited-section locators are model output — inert plain text only, never
@@ -38,13 +41,32 @@ function isRevisionConflict(err: unknown): boolean {
   return e?.kind === "api_error" && e.code === "decision_revision_conflict";
 }
 
+/** The S9-07 factual evidence-type badge: the source artifact's stored
+ * classification in the evidence UI's display name ("Unclassified" when
+ * none). Says what the document was classified AS — never what that type
+ * proves (OQ C-5 stays with the owner). */
+export function ClassificationBadge({ classification }: { classification: string | null }) {
+  return (
+    <span
+      data-testid="candidate-classification"
+      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium ${TONE_CLASSES[classificationTone(classification)]}`}
+    >
+      {evidenceTypeLabel(classification)}
+    </span>
+  );
+}
+
 export function CandidateDetail({
   candidate,
   onChanged,
+  classification = null,
 }: {
   candidate: MappingCandidateOut;
   /** Called after a recorded decision so the panel re-lists everything. */
   onChanged: () => void;
+  /** The source artifact's stored classification (S9-07 badge in the
+   * detail header); the review list always supplies it. */
+  classification?: string | null;
 }) {
   const [detail, setDetail] = useState<MappingCandidateDetail | null>(null);
   const [detailError, setDetailError] = useState<unknown>(null);
@@ -108,6 +130,9 @@ export function CandidateDetail({
 
   return (
     <div className="flex flex-col gap-3" aria-label="Mapping detail" data-testid="candidate-detail">
+      <div className="flex flex-wrap items-center gap-2" data-testid="candidate-detail-header">
+        <ClassificationBadge classification={classification} />
+      </div>
       {superseded ? (
         <div
           role="note"

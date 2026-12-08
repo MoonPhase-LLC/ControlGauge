@@ -159,3 +159,44 @@ not overlap (S9-04 and S9-07 are file-disjoint from S9-01..03).
 - Skills relevant to this sprint (Jerry selects via `skill-router`): `python-testing-patterns`,
   `hypothesis` (anchor resolution properties), `sqlite-integrity`, `llm-evaluation`,
   `local-ai-privacy-guard`, `sp-verification-before-completion`.
+
+## 8. Close-out report (director, 2026-12-08)
+
+### What landed (branch `claude/sprint-9-policy-to-control-mapping`)
+
+| Batch | Commit | Result |
+|---|---|---|
+| S9-01 (+01b) | `a6704d4` | Harness semantics: relationship-scoped absences, `unadjudicated` rows, report schema v3. Review found a pre-existing S8-10 defect (cross-artifact pooling in the §10.4 metrics) → fixed per artifact; Sprint-8 baseline re-measured (PD-034) |
+| S9-02 | `fb50469` | Anchor-based ground truth (unique 12–300-char spans) + `sectioning: production` mode using the real parsers; split anchors reported |
+| — | `f603e6b` | `.gitattributes` `evaluation/** -text`: frozen datasets byte-identical on Windows checkouts (test unchanged) |
+| S9-03 (+03b/c) | `2b4eafe` | Policy DRAFT dataset `evaluation/mapping-policy/` (5 TXT + 1 DOCX, 1 adversarial; 33 mappings / 3 absences / 4 unadjudicated; rationale on every row; 29 rows tagged PD-033); `verified:false` |
+| S9-05 | `60bcf4b` | Characterisation: 53.8 % of production policy sections spanned ≥3 top-level headings (threshold 25 %) → S9-06 |
+| S9-06 | `ce91727` | Heading-aware TXT sectioning (≥3 top-level headings; otherwise byte-identical legacy mode); `cg-parsers/2`, `sprint9-heading-aware-v1`. Policy DRAFT: 13 → 46 sections, ≥3-heading sections 53.8 % → 0 % |
+| S9-04 | `7591857` | OSCAL parameter rendering from official label/choices only (PD-032); pinned catalog 0 raw markers left / 0 unresolved; prompt + embedding preprocessing versions 2 → 3 |
+| S9-07 | this close-out commit | Review UI: factual classification badge + "Evidence type" filter on mapping candidates |
+
+### Acceptance criteria (§6)
+
+1. Met on the dev box: `scripts/validate` fast EXIT 0 (pytest 1728 passed / 49 skipped, Vitest 120/120); no test deleted or weakened; frozen 1.1.0 manifest `7121861a…` unchanged. CI Gate on the PR head is the merge gate.
+2. Met for what it guards: `test_mapping_eval_semantics.py` recomputes every shared metric identically on a synthetic fixture. Multi-artifact inputs differ by design — that is the PD-034 pooling fix, not a regression.
+3. Met: the DRAFT loads strictly, every expectation has a rationale, every anchor resolves under both sectioning modes, 0 split anchors (before and after S9-06).
+4. Met: every insertion marker renders or is counted; rendering is deterministic and versioned.
+5. **Not claimed.** SPRINTS.md's exit criterion ("useful candidates for policy documents") has no scored evidence yet: the synthetic policy run waits on G2, real policies on G3.
+
+### Policy-specific deficiencies (open, with owner or sprint)
+
+- **D1 — the pipeline still ignores classification.** Policies get the same retrieval and prompt as any evidence (F1). Deliberate: what a policy should be scored against is C-5. Owner (G1).
+- **D2 — policy relationship labels are provisional** (PD-033, C-5). Owner (G1).
+- **D3 — no scored policy measurement** (S9-08 blocked on G2) **and no real-policy judgment** (G3). Owner.
+- **D4 — heading detection is narrow by design:** numbered `N. Title` and markdown `#`/`##` in TXT only. Roman numerals, "Section A:" and ALL-CAPS headings (excluded — log lines would trip them) fall back to 4,000-char paragraph sections. PDF sectioning was not changed in Sprint 9. Candidate for Sprint 14 dataset work once real policy formats are known (G3).
+- **D5 — single-choice `[Selection: …]` rendering is provisional** (PD-032, 36 catalog params). Owner (G4).
+- **D6 — the corrected Sprint-8 baseline (PD-034) was measured on prompt/embedding preprocessing v2.** S9-04 moved both to v3, so that baseline is not reproducible on current code; it stays attributable through its recorded identity. An informational re-measure on the frozen 1.1.0 dataset under v3 follows this commit (one sample; not a gate).
+- Cross-artifact contradiction (C-4) → Sprint 11; dual polarity → Sprint 10; temporal validity and assessment objectives → Sprint 12 (§7).
+
+### OQ C-1
+
+Recommendation recorded in `OPEN_QUESTIONS.md`: keep D-004's deferral (policy = Artifact + classification). Owner decides.
+
+### Owner gates carried forward (none blocks Sprint 10)
+
+G1 C-5/PD-033 · G2 policy dataset verification → S9-08 · G3 real-policy judgment · G4 PD-032/PD-033 ratification · PD-029/031/034 ratification · Q10 · tier benchmarks · S5+S6 UI acceptance · PAT rotation (high priority).
