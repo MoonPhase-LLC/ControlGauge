@@ -1,0 +1,102 @@
+Example Org Audit and Accountability Policy
+Document ID: POL-AU-001
+Version: 2.4 (Approved)
+Owner: Information Security Officer
+Approved by: Example Org Leadership Council
+Review cycle: annual
+
+1. Purpose and Scope
+This policy establishes what Example Org records about the behaviour of its
+systems, who may look at those records, and how long the records are kept. It
+applies to every Example Org system that processes organizational information,
+including systems operated by a provider under contract. Where a provider keeps
+its own records, the contract must give Example Org access to them on request.
+
+2. Event Logging
+2.1 Events Recorded
+Systems that handle Example Org information record security-relevant events,
+including successful and failed logins, permission changes, configuration
+changes, and data exports. Event records carry the account, the system, and the
+time of the event, and they are forwarded to the central log platform on the
+day the event occurs.
+
+Automated quality checks sample the log feeds for completeness every day and
+raise a ticket when a feed goes quiet. The platform team answers the ticket by
+restoring the feed or documenting why the quiet period is expected.
+
+2.2 Time Sources
+System clocks are synchronized to the Organization's central time service so
+that event records correlate across systems. Devices that cannot reach the time
+service are flagged to the platform team and corrected within one week.
+
+3. Audit Review and Analysis
+The Information Security Officer reviews audit trails weekly for anomalies and
+documents the review outcome in the weekly security report. Findings that point
+to a possible incident go to the incident process the same day. Recurring
+benign findings are recorded and re-checked at the next quarterly review.
+
+The weekly review uses the anomaly rules published by the Information Security
+Officer. A change to the anomaly rules is itself reviewed, so the rules cannot
+be tuned to hide a known problem.
+
+The review outcome records which trails were looked at, what the anomaly rules
+matched, and what was done about each match. A week with no matches is recorded
+as a clean week rather than left blank.
+
+4. Protection of Audit Information
+4.1 Storage and Access
+Audit trails are stored on dedicated media that is accessible only to the audit
+administrator. Records are protected from modification and deletion by the
+platform's write-once configuration, and administrative access to the audit
+store is itself logged and reviewed.
+
+The audit store is backed up with the same schedule as the systems it observes,
+and a restore of the audit store is tested once a year with the platform team.
+
+Access to the audit store is reviewed with the same quarterly rhythm as the rest
+of the estate, and the audit administrator's own account is reviewed by the
+Information Security Officer rather than by the administrator.
+
+4.2 Retention
+Audit records are retained for one year online and seven years offline before
+secure disposal. The disposal run is witnessed by a second person and recorded
+in the disposal register.
+
+5. Log Platform Change Rules
+Changes to what the log platform records follow the change process and are
+signed off by the Information Security Officer before deployment. A change that
+would stop recording a listed event needs a written exception under section 8.
+
+The log platform's own configuration is version-controlled, and the version that
+was live when an event was recorded can be shown for any date the audit asks
+about.
+
+6. Access Requests for Audit Data
+A request to read audit data names the investigation or review it supports. The
+audit administrator grants read access for the shortest period the request
+justifies and revokes it when the request closes.
+
+Read access granted for an investigation is recorded in the access register with
+the request reference, and the register entry is checked when the request
+closes to confirm the access was actually removed.
+
+7. Enforcement
+Staff who tamper with audit records face disciplinary action under the Example
+Org acceptable use rules, up to termination and referral to the authorities.
+Attempts to tamper are themselves recorded by the platform and reviewed like any
+other security-relevant event.
+
+Where the person whose actions are under review holds an audit role, the review
+is handled by someone outside the audit team so the reviewer is not reviewing
+their own work.
+
+8. Exceptions
+An exception to this policy is approved in writing by the Information Security
+Officer, states its scope and expiry, and is reviewed every ninety days while it
+is open.
+
+9. Review and Maintenance
+This policy is reviewed annually by the Information Security Officer and the
+audit administrator. The review checks that the recorded event set still
+matches what the incident and review processes need, and that the retention
+periods still match what the records schedule requires.

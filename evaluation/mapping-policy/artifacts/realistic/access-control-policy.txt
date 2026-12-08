@@ -1,0 +1,104 @@
+Example Org Access Control Policy
+Document ID: POL-AC-001
+Version: 3.2 (Approved)
+Owner: Director of Information Technology
+Approved by: Example Org Leadership Council
+Review cycle: annual
+
+1. Purpose and Scope
+This policy establishes how Example Org grants, manages, and removes access to its
+information systems. It applies to every employee, contractor, and service account
+that touches an Example Org system, on premises or with a provider under contract.
+The requirements in this document are binding for all Example Org staff. Providers
+that operate systems on behalf of Example Org follow the access rules in their
+contract, and the contract owner confirms those rules match this policy before the
+contract is signed. Exceptions to this policy follow section 8, and only the
+Information Security Officer may approve one.
+
+2. Account Management
+2.1 Request and Approval
+All access requests are submitted through the access request system and approved
+by the data owner before an account is created. The request records the requester,
+the approver, the systems requested, and the business justification. Requests for
+access to systems that hold personal data also name the privacy office as a
+reviewer. Accounts that cannot show a recorded approval are removed by the
+identity team within five business days of discovery, and the discovery is
+reported to the system owner so the gap in the request process can be fixed.
+
+2.2 Privileged Accounts
+Administrative and privileged accounts are issued only to individuals with a
+documented approval from the system owner. They are separated from the day-to-day
+user accounts those individuals hold, and privileged sessions run on the dedicated
+administrative estate. Using a privileged account for email or general office work
+is prohibited and reported to the Information Security Officer. The credential for
+a privileged account is issued to the named individual only and is never shared
+with a colleague, a contractor, or a service desk ticket.
+
+2.3 Periodic Review
+Account entitlements are reviewed by the account owner at least quarterly, and
+after any change of duties, transfer, or separation. A review compares granted
+entitlements against documented needs. Entitlements that cannot be justified in
+the review are revoked within ten business days of the review closing, and the
+revocation is recorded against the account in the identity register.
+
+2.4 Termination and Inactivity
+User accounts that remain inactive for ninety consecutive days are disabled
+automatically by the identity management platform. Accounts of separated
+individuals are disabled on or before their last day of work. Disablement events
+appear in the platform's activity history for the identity team to inspect.
+
+2.5 Service Accounts
+Service accounts are requested like user accounts, with the owning system named in
+the request. Each service account runs under a named platform owner, uses a
+credential from the organizational secret store, and is reviewed with the owning
+system's quarterly review. A service account that has not authenticated for one
+hundred and eighty days is disabled by the identity team.
+
+3. Least Privilege and Separation of Duties
+Users are granted the minimum access necessary to perform their assigned duties.
+Where a duty is sensitive, it is divided so that no single account can both
+approve and execute the same change. The approval path and the execution path are
+always held by different individuals, and the identity team documents the split
+for every sensitive duty in its register. Requests that would combine an approval
+role with an execution role on the same system are refused by the access request
+system and referred to the Information Security Officer for a written decision.
+
+4. Shared and Emergency Accounts
+Shared accounts are not used for user activity. Emergency accounts exist only for
+the two on-call roles. They are issued by the duty officer for at most seven days
+and are disabled when the incident they were issued for closes. The duty officer
+records what the emergency account was used for while it was open, and the record
+is attached to the incident.
+
+5. Ownership
+Every system has a named system owner who approves access decisions for that
+system and answers for its account list at each quarterly review. Ownership is
+recorded in the system register and reconfirmed at each annual review cycle. A
+system whose owner position is vacant is assigned to the Deputy Director until a
+permanent owner is named.
+
+6. Awareness
+The identity team briefs new joiners on the account rules in this policy during
+onboarding, and publishes a reminder to all staff once a year. The brief covers
+why approvals are recorded, how privileged accounts differ from user accounts, and
+what a staff member must do when their duties change.
+
+7. Authentication Interfaces
+Systems present authentication interfaces that identify the user before granting
+any access, and they display the Example Org acceptable use notice at sign-in.
+Systems that cannot meet this requirement are registered as legacy in the system
+register with a retirement date.
+
+8. Exceptions
+An exception to any requirement in this policy must be approved in writing by the
+Information Security Officer. The exception states its scope, its compensating
+measures, and its expiry date, and it is re-approved at least every ninety days.
+Exceptions are recorded in the exception register and reported to the Leadership
+Council every quarter. An exception that has expired is closed automatically by
+the register and the access it covered is removed within five business days.
+
+9. Review and Maintenance
+This policy is reviewed by the Director of Information Technology together with
+the Information Security Officer at least annually, and after any material change
+to the identity platform. Review outcomes are recorded with the document control
+board, and superseded versions are archived with their approval records.

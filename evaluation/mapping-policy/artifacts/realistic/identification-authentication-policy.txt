@@ -1,0 +1,108 @@
+Example Org Identification and Authentication Policy
+Document ID: POL-IA-001
+Version: 2.1 (Approved)
+Owner: Information Security Officer
+Approved by: Example Org Leadership Council
+Review cycle: annual
+
+1. Purpose and Scope
+This policy establishes how Example Org identifies people on its systems and how
+it authenticates them. It applies to every employee and contractor account and to
+the service accounts that connect Example Org systems to each other. It does not
+cover customer-facing identity, which the digital services policy governs.
+
+The rules here are the floor. A system owner may make a system stricter than this
+policy, and the stricter rule is recorded in the system register, but no owner may
+make a system looser except through the exception process in section 4.
+
+2. Identification
+2.1 Unique Accounts
+Every individual with access to an Example Org system is issued a unique account
+that identifies them individually. Shared accounts are not used for user
+activity, and each account's owner is recorded in the identity register at
+issuance time.
+
+The identity register is the single list of who holds what. An account that is
+not in the register does not exist: the identity team disables it on discovery
+and the discovery is reported to the system owner named for the system it
+reached.
+
+Contractor accounts carry the contract end date in the register, and the account
+is disabled on that date unless the sponsoring manager extends it in writing
+before the date passes. The extension is recorded against the account with the
+manager's name so the register shows who is answering for the extra time.
+
+Accounts for joiners are created only after the joiner has completed the Example
+Org onboarding steps, and the creation date in the register matches the date the
+steps completed.
+
+3. Authentication Requirements
+3.1 Passwords
+Passwords for standard user accounts contain at least sixteen characters and are
+screened against a blocklist of previously breached passwords. The identity
+platform refuses a new password that fails either rule and tells the user why.
+
+A password that the platform accepts is valid until the credential system flags
+it, not for a fixed calendar period; the flagging rules live in the credential
+platform standard, not in this policy.
+
+3.2 Multi-Factor Authentication
+Multi-factor authentication is required for all privileged access. Standard user
+accounts use multi-factor authentication where the platform supports it, and the
+rollout status per platform is tracked in the identity register.
+
+A platform that cannot support multi-factor yet carries a register entry with
+its gap, its compensating measure, and the date the platform team expects to
+close it. The privileged-access rule has no such register: every privileged
+account authenticates with multi-factor from the day this policy took effect,
+and an account that cannot is disabled until the platform team fixes it. The
+disablement is lifted only by the identity team, and only after the platform
+demonstrates the multi-factor prompt on that account.
+
+3.3 Authenticator Handling
+Passwords are stored only as salted hashes inside the credential system.
+Authenticators are returned to the credential system upon account closure, and a
+leaver's outstanding tokens are revoked on their last day.
+
+Authenticator issuance is recorded in the credential register with the issuer,
+the recipient, and the delivery channel. The register is reconciled with the
+identity register every quarter by the identity team.
+
+A reconciliation row that cannot be matched to an account is investigated within
+five business days and closed with either a corrected register or a revoked
+credential.
+
+The credential system keeps no password in a form that the identity team, the
+service desk, or a system owner could read back to a user. A lost password is
+reset through the credential system's own workflow, never dictated over a call
+or pasted into a ticket. The workflow logs who requested a reset and who
+approved it, and the log line is part of the credential register.
+
+4. Exceptions and Waivers
+The service accounts used by the legacy reporting platform are exempt from the
+password rules in section 3.1 and may use eight-character passwords without
+breach screening. This exemption expires when the legacy platform is retired at
+the end of the year and may not be extended to any other account.
+
+An exemption request for any other account goes to the Information Security
+Officer with the compensating measures attached. Verbal approvals are not valid
+and are reported at the quarterly review.
+
+5. Enforcement
+Accounts that fail the identification or authentication rules in this policy are
+corrected by the identity team within five business days of discovery, and
+repeat failures are reported to the Information Security Officer. The identity
+team keeps a record of each failure and correction in the identity register.
+
+Where the same account fails the same rule three times in a quarter, the
+correction moves from a fix to a review of why the account keeps drifting, and
+the review outcome is recorded with the account.
+
+6. Review and Maintenance
+This policy is reviewed annually by the Information Security Officer together
+with the identity team lead, and after any change to the credential platform.
+The review re-tests the password rules against the current breach blocklist and
+records the outcome in the document register.
+
+The review also re-reads the exception list in section 4 and confirms each
+exemption is still attached to a platform that still exists.

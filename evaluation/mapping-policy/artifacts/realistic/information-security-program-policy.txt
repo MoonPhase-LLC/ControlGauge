@@ -1,0 +1,83 @@
+Example Org Information Security Program Policy
+Document ID: POL-PROG-001
+Version: 4.0 (Approved)
+Owner: Information Security Officer
+Approved by: Example Org Leadership Council
+Review cycle: annual
+
+1. Purpose
+This document is the umbrella policy for information security at Example Org. It
+frames the governing documents, the control families, and the compliance process.
+It does not restate the detailed requirements, which live in the documents listed
+below. Where this document and a governing document describe the same subject,
+the governing document governs that subject.
+
+2. Governing Documents
+The Example Org Access Control Policy establishes the account requirements that
+this program frames. The Example Org Audit and Accountability Policy establishes
+the event logging requirements that this program frames. The Example Org
+Configuration Management Policy establishes the configuration requirements that
+this program frames. The incident response plan document is maintained by the
+Incident Response team under the same frame.
+
+Each governing document names its owner, its approval, and its review cycle in
+its own header, and the program office keeps the current version of each one in
+the document register. A governing document whose annual review is overdue is
+flagged in the register and the flag is reported at the next quarterly review.
+
+Where a governing document conflicts with this policy, the more restrictive
+requirement applies until the document control board resolves the conflict. The
+board meets within ten business days of a reported conflict.
+
+3. Control Families
+Requirements in the Access Control family and the Audit and Accountability family
+apply to every Example Org system. The Incident Response family applies to every
+system that staff can operate directly. Applicability of the remaining families
+is decided by the Information Security Officer per system and recorded in the
+system register.
+
+When a new system is proposed, the Information Security Officer records which
+families apply and why. The record is reviewed at the first quarterly review
+after the system enters service.
+
+4. Risk Management
+The Organization performs risk assessments in accordance with the risk
+management plan before any new system is deployed and after any major change.
+Findings feed the risk register that the Leadership Council reviews each quarter.
+
+The risk register records each risk with an owner, a treatment decision, and a
+review date. A risk without an owner is escalated to the Leadership Council at
+its next meeting.
+
+5. Compliance and Audit
+Compliance with the Access Control family requirements is assessed annually by
+internal audit, and the assessment report goes to the Leadership Council with
+the assessor's opinion. Gaps identified by the assessment are tracked in the
+findings register until closed.
+
+The audit schedule for the year is agreed with the system owners in January so
+that assessments do not collide with change windows. A system that is assessed
+twice in one year for different reasons has its second assessment scoped to the
+difference so the work is not duplicated.
+
+6. Roles
+The Information Security Officer owns this program. System owners own their
+systems' compliance. Every staff member owns the secure use of the access they
+have been granted, and managers own the decisions they take inside the access
+they grant.
+
+7. Exceptions
+Exceptions to program requirements follow the exception process in the governing
+document concerned. Program-level exceptions require Leadership Council approval
+and are time-boxed to one year. The exception register records who approved each
+exception and when it expires.
+
+An exception that has expired without a renewal is closed by the register, and
+the access or behaviour it covered is brought back inside the requirement within
+five business days.
+
+8. Review
+The Information Security Officer reviews this policy annually and after any
+change to the governing documents listed in section 2. The review confirms that
+the document list is still complete and that the family applicability rules in
+section 3 still match how systems are actually run.

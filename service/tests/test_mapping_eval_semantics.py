@@ -791,6 +791,56 @@ def test_unadjudicated_overlap_with_expected_mapping_is_refused(
     _refused_artifacts(tmp_root, "ground_truth_overlap", P1)
 
 
+def test_sibling_enhancements_mapped_and_unadjudicated_coexist(
+    tmp_root: Path, shipped: Any
+) -> None:
+    """S9-03c director ruling: two DIFFERENT sibling enhancements do not
+    collide -- IA-5(1) mapped and IA-5(6) unadjudicated on the same
+    section are distinct targets, so the dataset loads and keeps the
+    unadjudicated row."""
+    payload = copy.deepcopy(shipped)
+    _entry(payload, P1)["unadjudicated"] = [{"section_index": 3, "control_identifier": "IA-5(6)"}]
+    _write_manifest(tmp_root, payload)
+    loaded = load_artifacts(tmp_root)
+    entry = next(e for e in loaded if e.entry.file == P1)
+    assert len(entry.entry.unadjudicated) == 1
+    assert entry.entry.unadjudicated[0].control_identifier == "IA-5(6)"
+    assert entry.entry.unadjudicated[0].section_index == 3
+
+
+def test_base_mapped_and_enhancement_unadjudicated_still_refused(
+    tmp_root: Path, shipped: Any
+) -> None:
+    """S9-03c: a mapped BASE control still collides with an
+    unadjudicated claim on any of its enhancements (same section)."""
+    payload = copy.deepcopy(shipped)
+    _entry(payload, P1)["unadjudicated"] = [{"section_index": 2, "control_identifier": "AC-2(3)"}]
+    _write_manifest(tmp_root, payload)
+    _refused_artifacts(tmp_root, "ground_truth_overlap", P1)
+
+
+def test_enhancement_mapped_and_base_unadjudicated_still_refused(
+    tmp_root: Path, shipped: Any
+) -> None:
+    """S9-03c: an unadjudicated BASE control still collides with a
+    mapped enhancement of that control (same section)."""
+    payload = copy.deepcopy(shipped)
+    _entry(payload, P1)["unadjudicated"] = [{"section_index": 3, "control_identifier": "IA-5"}]
+    _write_manifest(tmp_root, payload)
+    _refused_artifacts(tmp_root, "ground_truth_overlap", P1)
+
+
+def test_identical_unadjudicated_and_mapped_target_still_refused(
+    tmp_root: Path, shipped: Any
+) -> None:
+    """S9-03c: identical identifiers collide as before -- here via the
+    mapped row's ENHANCEMENT target (IA-5(1)), not its control."""
+    payload = copy.deepcopy(shipped)
+    _entry(payload, P1)["unadjudicated"] = [{"section_index": 3, "control_identifier": "IA-5(1)"}]
+    _write_manifest(tmp_root, payload)
+    _refused_artifacts(tmp_root, "ground_truth_overlap", P1)
+
+
 def test_unadjudicated_overlap_with_expected_absent_is_refused(
     tmp_root: Path, shipped: Any
 ) -> None:

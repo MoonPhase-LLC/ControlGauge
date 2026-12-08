@@ -1,0 +1,76 @@
+Example Org Incident Response Policy (DRAFT)
+Document ID: POL-IR-001
+Version: 0.7 (DRAFT - not approved)
+Owner: TBD
+Approved by: pending
+Review cycle: TBD
+
+1. Purpose and Status
+This document is a draft. Sections marked TBD are placeholders that the incident
+response working group has not filled in. Nothing in this document is binding
+until the Leadership Council approves it. The working group meets on Thursdays
+and records its decisions in the draft change log at the bottom of this file.
+
+The draft exists so that the working group can agree the process shape before
+the Leadership Council sees a complete document. Comments on the draft go to the
+working group chair, not to the Information Security Officer.
+
+2. Plan and Roles
+The Example Org incident response plan is maintained as document [TBD]. The
+incident manager role is assigned to [TBD], and the deputy role is assigned to
+[TBD]. The escalation roster lives at [TBD] and is reviewed [TBD].
+
+The plan will describe how incidents are declared, who may declare one, and what
+happens when the incident manager is unavailable. The working group has agreed
+the outline of these sections but not their text, and the outline is attached to
+the meeting minutes rather than this document.
+
+3. Handling Process
+Suspected incidents are triaged within one business day, contained, and
+escalated to the incident manager. The responder on duty records the timeline
+in the incident tracker as events unfold, and preserves the affected systems
+until the incident manager authorises restoration.
+
+Containment measures are chosen by the responder on duty and confirmed by the
+incident manager before they are widened beyond the affected system. Where a
+containment measure would stop a business process, the process owner joins the
+decision before the measure is applied.
+
+4. Reporting
+Confirmed incidents are reported to the incident manager within four hours of
+confirmation. Incidents that involve personal data go to the privacy office the
+same day. The incident manager decides on external notifications with the
+Leadership Council.
+
+The notification decision, once taken, is recorded in the incident tracker with
+the time, the decision, and who took it.
+
+5. Training
+Training content: [TBD]. Exercise schedule: [TBD]. Tabletop participants: [TBD].
+
+The working group intends that every responder completes the training before
+taking the on-call pager, and that the exercise schedule runs twice a year, but
+neither commitment is agreed yet.
+
+6. Evidence Handling
+Evidence from an incident is collected by the responder on duty and stored where
+the incident manager directs. The retention period for incident evidence is
+[TBD], pending a decision with the records team.
+
+The working group has agreed that evidence collected during an incident is not
+processed for any other purpose until the incident closes, but the mechanism for
+enforcing that agreement is [TBD].
+
+7. Vendor Coordination
+Where an incident involves a provider system, the provider's response team is
+engaged through [TBD]. The contact list for providers is [TBD].
+
+8. Communications
+Internal updates during an incident go to [TBD]. External statements are drafted
+by [TBD] and approved by [TBD].
+
+9. Review
+This draft is re-issued after each working group meeting. The approval status
+and the open placeholders are listed at the top of every version. When the
+working group has filled every placeholder, the draft goes to the Information
+Security Officer for pre-approval and then to the Leadership Council.

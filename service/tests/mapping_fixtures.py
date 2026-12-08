@@ -36,19 +36,25 @@ meaning -- when set, only a candidate with THAT relationship on the
 `unadjudicated` list of `(section_index, control_identifier)` targets
 the ground truth declines to adjudicate (a candidate there is neither a
 true nor a false positive). One (section, target) may appear in at most
-one of the three lists -- the loader refuses the overlap at base
-control, the same discipline the expected/absent check has always used.
+one of the three lists: expected-vs-absent and unadjudicated-vs-absent
+collide at base control (the discipline the expected/absent check has
+always used), while unadjudicated-vs-expected collides per the S9-03c
+director ruling -- identical identifiers, or one side a base control
+and the other that control or one of its enhancements -- so two
+different sibling enhancements coexist.
 """
 
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import math
+import zipfile
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path, PurePosixPath
-from typing import Final, Literal
+from typing import Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from sqlalchemy import select
@@ -85,6 +91,11 @@ MAX_ARTIFACT_LINES = 120
 SECTIONING_FIXED: Final = "fixed_lines_15"
 SECTIONING_PRODUCTION: Final = "production"
 SECTIONING_MODES: tuple[str, ...] = (SECTIONING_FIXED, SECTIONING_PRODUCTION)
+
+#: S9-03: closed set of per-expectation semantics tags. "PD-033" marks a
+#: label that depends on the PROVISIONAL policy labelling rule, so the
+#: owner can re-label those rows in bulk at gate G1.
+SEMANTICS_TAGS: Final = ("PD-033",)
 
 #: S9-02 anchor bounds and the sha256 prefix length reports carry (never
 #: the anchor text itself).
@@ -138,7 +149,27 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True)
 
 
-class ExpectedMapping(_Strict):
+class _Expectation(_Strict):
+    """Shared optional provenance for every expectation row (S9-03):
+    a short `rationale` explaining the label under the ratified
+    definitions plus PD-033, and a closed-vocabulary `semantics` tag
+    marking labels that depend on the PROVISIONAL PD-033 rule. Both are
+    optional so the frozen 1.1.0 manifest loads unchanged."""
+
+    rationale: str | None = Field(default=None, min_length=1, max_length=500)
+    semantics: str | None = Field(default=None, min_length=1, max_length=50)
+
+    @model_validator(mode="after")
+    def _semantics_pairing(self) -> Any:
+        if self.semantics is not None:
+            if self.semantics not in SEMANTICS_TAGS:
+                raise ValueError("unknown_semantics_tag")
+            if self.rationale is None:
+                raise ValueError("semantics_requires_rationale")
+        return self
+
+
+class ExpectedMapping(_Expectation):
     """One known-correct mapping: a location (EXACTLY ONE of
     `section_index` or `anchor` -- S9-02), a (control, enhancement|None)
     target pair, and the relationship the evidence supports. A
@@ -175,7 +206,7 @@ class ExpectedMapping(_Strict):
         return self
 
 
-class ExpectedAbsent(_Strict):
+class ExpectedAbsent(_Expectation):
     """One wrong-mapping temptation: a location (EXACTLY ONE of
     `section_index` or `anchor` -- S9-02) plus a target identifier
     (control, or enhancement in `PARENT(n)` form) that must NOT be
@@ -206,7 +237,7 @@ class ExpectedAbsent(_Strict):
         return self
 
 
-class Unadjudicated(_Strict):
+class Unadjudicated(_Expectation):
     """One `(location, target)` the ground truth declines to adjudicate
     (S9-01): a candidate on it is neither a true nor a false positive --
     excluded from mapping precision's numerator and denominator and
@@ -358,6 +389,88 @@ _PRODUCTION_PARSERS = {
     "csv": parse_csv,
     "docx": parse_docx,
 }
+
+#: The two entries the real `parse_docx` requires, plus the fixed zip
+#: timestamp that makes the build byte-deterministic (the built DOCX's
+#: sha256 lands in the seeded artifact row, so two builds must agree).
+_DOCX_CONTENT_TYPES = '<?xml version="1.0"?><Types/>'
+_DOCX_ZIP_DATE_TIME = (2026, 1, 1, 0, 0, 0)
+_MAX_SOURCE_PARAGRAPHS = 500
+_MAX_SOURCE_PARAGRAPH_CHARS = 10_000
+
+
+def _build_docx(paragraphs: list[tuple[str, int | None]]) -> bytes:
+    """Deterministically build a minimal DOCX from checked-in JSON
+    source paragraphs (`{"text": ..., "heading_level": 1|2|null}`) with
+    the stdlib `zipfile` -- no binary fixture ever lands in git (S9-03).
+    The output parses through the REAL `parse_docx`."""
+    from xml.sax.saxutils import escape
+
+    body: list[str] = []
+    for text, level in paragraphs:
+        escaped = escape(text)
+        if level is not None:
+            body.append(
+                f'<w:p><w:pPr><w:pStyle w:val="Heading{level}"/></w:pPr>'
+                f"<w:r><w:t>{escaped}</w:t></w:r></w:p>"
+            )
+        else:
+            body.append(f"<w:p><w:r><w:t>{escaped}</w:t></w:r></w:p>")
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        f"<w:body>{''.join(body)}</w:body></w:document>"
+    )
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, payload in (
+            ("[Content_Types].xml", _DOCX_CONTENT_TYPES),
+            ("word/document.xml", xml),
+        ):
+            info = zipfile.ZipInfo(name, date_time=_DOCX_ZIP_DATE_TIME)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            archive.writestr(info, payload)
+    return buffer.getvalue()
+
+
+def _docx_source_bytes(base: Path, entry: DatasetArtifact) -> bytes:
+    """A production DOCX artifact has no binary file in git: its bytes
+    are built deterministically from the checked-in JSON source sitting
+    beside the declared path (`<file>.json`, paragraphs + heading
+    levels). The source is untrusted input handled the strict way:
+    size-capped, shape-validated, fail-closed codes -- never a
+    defaulted paragraph."""
+    source = base / (entry.file + ".json")
+    try:
+        raw = source.read_bytes()
+    except OSError:
+        raise MappingDatasetError(f"artifact_source_unreadable: {entry.file}") from None
+    if len(raw) > MAX_MANIFEST_BYTES:
+        raise MappingDatasetError(f"artifact_source_too_large: {entry.file}")
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        raise MappingDatasetError(f"artifact_source_invalid: {entry.file}") from None
+    if not isinstance(payload, dict) or not isinstance(payload.get("paragraphs"), list):
+        raise MappingDatasetError(f"artifact_source_invalid: {entry.file}")
+    paragraphs = payload["paragraphs"]
+    if not 1 <= len(paragraphs) <= _MAX_SOURCE_PARAGRAPHS:
+        raise MappingDatasetError(f"artifact_source_invalid: {entry.file}")
+    parsed: list[tuple[str, int | None]] = []
+    for item in paragraphs:
+        if not isinstance(item, dict):
+            raise MappingDatasetError(f"artifact_source_invalid: {entry.file}")
+        text = item.get("text")
+        level = item.get("heading_level")
+        if not isinstance(text, str) or not text.strip() or len(text) > _MAX_SOURCE_PARAGRAPH_CHARS:
+            raise MappingDatasetError(f"artifact_source_invalid: {entry.file}")
+        if level is not None and (
+            isinstance(level, bool) or not isinstance(level, int) or not 1 <= level <= 9
+        ):
+            raise MappingDatasetError(f"artifact_source_invalid: {entry.file}")
+        parsed.append((text, level))
+    return _build_docx(parsed)
+
 
 _MIME_TYPES = {
     "txt": "text/plain",
@@ -520,18 +633,44 @@ def load_manifest(root: Path | None = None) -> MappingDatasetManifest:
         raise MappingDatasetError("dataset_invalid") from None
 
 
+def _unadjudicated_overlaps_mapped(unadj_target: str, mapped_target: str) -> bool:
+    """The S9-03c director ruling, narrowly: an `unadjudicated` target
+    collides with an `expected_mappings` target (same artifact, same
+    resolved section) only when the identifiers are identical, or one
+    side is a BASE CONTROL (paren-free) and the other is that control or
+    one of its enhancements. Two DIFFERENT sibling enhancements (e.g.
+    `IA-5(1)` mapped, `IA-5(6)` unadjudicated) do NOT collide -- they
+    are distinct targets, and the matchers already treat parenthesized
+    identifiers as exact enhancement matches. The expected-vs-absent
+    base-collision discipline is unchanged (it keeps the coarser base
+    rule)."""
+    if unadj_target == mapped_target:
+        return True
+    unadj_is_base = "(" not in unadj_target
+    mapped_is_base = "(" not in mapped_target
+    if unadj_is_base and not mapped_is_base:
+        return unadj_target == mapped_target.split("(", 1)[0]
+    if mapped_is_base and not unadj_is_base:
+        return mapped_target == unadj_target.split("(", 1)[0]
+    return False
+
+
 def _check_ground_truth(
     artifact: LoadedArtifact, sectioning: str
 ) -> tuple[tuple[str, tuple[int, ...]], ...]:
     """Cross-check one artifact's ground truth against its actual
     sections: every declared section must exist, every authored locator
     must be the canonical echo, every anchor must resolve (S9-02), no
-    duplicated target pair, and no (section, control) pair claimed by
-    more than one of the three disposition lists -- expected, absent,
-    unadjudicated (S9-01) -- compared at base control, so `AC-2` and the
-    `AC-2(7)` enhancement collide. Returns the split-anchor records
-    (sha256 prefix, section indices) the artifact's anchored
-    expectations produced."""
+    duplicated target pair, and no (section, target) claimed by more
+    than one of the three disposition lists -- expected, absent,
+    unadjudicated (S9-01). Expected-vs-absent and unadjudicated-vs-
+    absent collide at base control (so `AC-2` and the `AC-2(7)`
+    enhancement collide); unadjudicated-vs-expected collides per the
+    S9-03c director ruling -- identical identifiers, or one side a base
+    control and the other that control or one of its enhancements --
+    so two different sibling enhancements do not collide. Returns the
+    split-anchor records (sha256 prefix, section indices) the artifact's
+    anchored expectations produced."""
     entry = artifact.entry
     file = entry.file
     all_rows: tuple[ExpectedMapping | ExpectedAbsent | Unadjudicated, ...] = (
@@ -572,6 +711,10 @@ def _check_ground_truth(
             splits.append((digest[:ANCHOR_SHA256_PREFIX_CHARS], resolution.section_indices))
     seen_pairs: set[tuple[int, str, str | None]] = set()
     mapped_bases: set[tuple[int, str]] = set()
+    # The unadjudicated-vs-expected collision runs on the mapped row's
+    # TARGET identifier (the enhancement when one is declared, else the
+    # control) per the S9-03c director ruling.
+    mapped_targets: set[tuple[int, str]] = set()
     for ordinal, mapping in enumerate(entry.expected_mappings):
         sections = resolved[ordinal]
         if mapping.section_index is not None:
@@ -587,6 +730,16 @@ def _check_ground_truth(
                 raise MappingDatasetError(f"ground_truth_duplicate: {file}")
             seen_pairs.add(pair)
             mapped_bases.add((index, mapping.control_identifier.split("(", 1)[0]))
+            mapped_targets.add(
+                (
+                    index,
+                    (
+                        mapping.enhancement_identifier
+                        if mapping.enhancement_identifier is not None
+                        else mapping.control_identifier
+                    ),
+                )
+            )
     absent_bases: set[tuple[int, str]] = set()
     for ordinal, absent in enumerate(entry.expected_absent):
         sections = resolved[len(entry.expected_mappings) + ordinal]
@@ -606,7 +759,15 @@ def _check_ground_truth(
             raise MappingDatasetError(f"ground_truth_out_of_range: {file}")
         for index in sections:
             base = item.control_identifier.split("(", 1)[0]
-            if (index, base) in mapped_bases or (index, base) in absent_bases:
+            # Unadjudicated-vs-expected: the S9-03c director ruling
+            # (identical identifiers, or base-vs-its-own-element only --
+            # sibling enhancements coexist). Unadjudicated-vs-absent:
+            # the base discipline, unchanged.
+            if (index, base) in absent_bases or any(
+                _unadjudicated_overlaps_mapped(item.control_identifier, target)
+                for section_index, target in mapped_targets
+                if section_index == index
+            ):
                 raise MappingDatasetError(f"ground_truth_overlap: {file}")
             if (index, item.control_identifier) in unadjudicated_exact or (
                 index,
@@ -630,10 +791,22 @@ def load_artifacts(root: Path | None = None) -> tuple[LoadedArtifact, ...]:
     loaded: list[LoadedArtifact] = []
     for entry in manifest.artifacts:
         path = base / entry.file
-        try:
-            data = path.read_bytes()
-        except OSError:
-            raise MappingDatasetError(f"artifact_unreadable: {entry.file}") from None
+        source = base / (entry.file + ".json")
+        if (
+            manifest.sectioning == SECTIONING_PRODUCTION
+            and entry.format == "docx"
+            and source.is_file()
+        ):
+            # S9-03: a production DOCX whose bytes are not in git is
+            # built in memory from its checked-in JSON source. An
+            # explicitly checked-in binary DOCX (no JSON sibling) still
+            # loads as-is (the S9-02 probe fixtures do exactly that).
+            data = _docx_source_bytes(base, entry)
+        else:
+            try:
+                data = path.read_bytes()
+            except OSError:
+                raise MappingDatasetError(f"artifact_unreadable: {entry.file}") from None
         if len(data) > MAX_ARTIFACT_BYTES:
             raise MappingDatasetError(f"artifact_too_large: {entry.file}")
         binary = manifest.sectioning == SECTIONING_PRODUCTION and entry.format == "docx"

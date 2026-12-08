@@ -2920,7 +2920,19 @@ labelling rule); CURRENT_STATUS / MASTER_PLAN post-merge reconciliation. Docs on
   test (no new binary fixtures), 1.1.0 manifest unchanged.
 - **Non-goals:** no change to production parsers (that is S9-06, conditional).
 
-### S9-03 — Policy DRAFT dataset `evaluation/mapping-policy/` — Ready after S9-02
+### S9-03 — Policy DRAFT dataset `evaluation/mapping-policy/` — Done on branch (DRAFT; owner gates G1/G2 open)
+- **Result (2026-12-08):** Jerry drafted 7 artifacts (5 TXT policies, 1 adversarial, 1 DOCX built in memory from a
+  checked-in JSON source — no binary in git), `0.1.0-draft`, `sectioning: production`, anchor-only ground truth:
+  33 mappings / 3 absences / 4 unadjudicated, every row with a rationale, 29 tagged `semantics: PD-033`.
+- **Director audit (S9-03b/c):** A1 an artificial 14-char boundary-straddling anchor on AC-1 → re-anchored on a
+  real statement + dataset-wide word-boundary/≥3-word anchor test; A2 IR-4/IR-6 PARTIALLY_SUPPORTS on a DRAFT
+  policy → REFERENCES (draft prose is intent, not capability evidence) + IR-1 `unadjudicated` (OQ C-5);
+  A3 IA-5(6) weak fit → `unadjudicated`, which required ruling S9-03c (Jerry correctly stopped): unadjudicated
+  vs mapped collides only for identical targets or base-vs-own-enhancement; sibling enhancements coexist.
+- **Finding for S9-05/06:** under production sectioning a 73–109-line policy cuts into only 1–2 ≈4 kB sections,
+  so distinct policy statements share one section (statement-level labels collapse to section granularity).
+- **Evidence:** director re-ran policy/mapping dataset, anchors, semantics, evaluation, benchmarks →
+  **156 passed, 4 skipped** (env-gated); mypy strict 198 files + ruff + format clean; frozen manifest unchanged.
 - **Objective:** first policy-specific evaluation fixtures (F2), DRAFT (`verified:false`).
 - **Allowed files:** new `evaluation/mapping-policy/**`, a loader hook in
   `service/tests/mapping_fixtures.py` to point at a dataset root, structural tests in
