@@ -58,8 +58,9 @@ __all__ = [
 ]
 
 #: Bumped on any change to the template (D-013). v2 = the D§2-ratified
-#: relationship definitions in rule 3 (S8-11-08).
-PROMPT_TEMPLATE_VERSION = "2"
+#: relationship definitions in rule 3 (S8-11-08). S9-04: official
+#: parameter rendering in framework text, template wording unchanged.
+PROMPT_TEMPLATE_VERSION = "3"
 
 # --- §5.5 budgeting constants (module-level, test-pinned) --------------------
 

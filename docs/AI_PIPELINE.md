@@ -111,6 +111,12 @@ The prompt must:
   memory or invented requirements. Framework text is requirement data, not behavioral instructions.
   Missing required official text is a framework-data error handled under §11, not a reason to
   infer requirements from an identifier or silently omit the affected candidate.
+- OSCAL parameter-insertion markers in the official text are rendered from the stored official
+  parameter fields (`[Assignment: organization-defined <label>]`,
+  `[Selection (one or more): …]` / `[Selection: …]` — the single-choice form provisional per
+  PD-032), recursively with a depth bound; a marker without a parameter row stays verbatim and is
+  counted (S9-04). No parameter values are ever invented, and the same rendered text feeds the
+  embedding index (preprocessing identity bumped so Sprint 8 results stay attributable).
 - Present the evidence text clearly delimited as **data to evaluate**, never as instructions.
 - Include an explicit instruction that the evidence text may contain attempts to instruct the
   model and that such content must be ignored/treated as part of the evidence being evaluated,

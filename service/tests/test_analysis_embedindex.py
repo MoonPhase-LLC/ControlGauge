@@ -172,11 +172,11 @@ class TestConfigDigest:
     def test_golden_local_identity_digest(self) -> None:
         # Pins computed for the production-shaped 768-dimension identity
         # (the default here is deliberately small for the other tests).
-        # Recomputed for preprocessing version 2 (S8-10: the §4.2 cap
-        # derived from the declared context is wired into every call).
+        # Recomputed for preprocessing version 3 (S9-04: the §4.2 input
+        # text now renders OSCAL parameters, PD-032).
         assert (
             config_digest(_identity(dimensions=768))
-            == "2d22029e54349b86bff19c38f2d8938ddc1b10a41e54d8e240c2e70928b88301"
+            == "a52937c84e1e3a39a92b61c7de1f11629af81529e6d4d99cc69437623ca9eb27"
         )
 
     def test_golden_endpoint_identity_digest(self) -> None:
@@ -190,7 +190,7 @@ class TestConfigDigest:
         )
         assert (
             config_digest(identity)
-            == "7711a46c4e1ac67a1b00784a68d80d22fe58c63a9e60979afd5d01fefaca9257"
+            == "d6d2ad75c05c0deb546e403bfa59e7157d2af3bb5e68b1af075e3c0dbd4f7959"
         )
 
     def test_digest_is_stable_across_calls_and_processes(self) -> None:
@@ -270,7 +270,7 @@ class TestConfigDigest:
         # Patch to a value DIFFERENT from the pinned current version (the
         # pin test above tracks it) — the digest must move with the rule
         # version whatever the current value is.
-        monkeypatch.setattr(module, "EMBEDDING_PREPROCESSING_VERSION", "3")
+        monkeypatch.setattr(module, "EMBEDDING_PREPROCESSING_VERSION", "4")
         assert config_digest(_identity()) != baseline
 
     def test_identity_construction_is_fail_closed(self) -> None:
@@ -683,8 +683,9 @@ class TestEnsureVectors:
 
     def test_preprocessing_version_is_pinned(self) -> None:
         # The digest golden tests pin its EFFECT; this pins the value so
-        # an accidental bump is a visible, intentional change. Version 2
-        # is the S8-10 fix: the §4.2 cap derived from the declared context
-        # is now wired into every ensure_vectors call (version 1 shipped
-        # the seam uncapped; the live integration battery caught it).
-        assert EMBEDDING_PREPROCESSING_VERSION == "2"
+        # an accidental bump is a visible, intentional change. Version 3
+        # is the S9-04 parameter rendering (PD-032): the §4.2 input text
+        # renders OSCAL insert markers from the stored official parameter
+        # fields. Version 2 was the S8-10 fix (the §4.2 cap derived from
+        # the declared context wired into every ensure_vectors call).
+        assert EMBEDDING_PREPROCESSING_VERSION == "3"

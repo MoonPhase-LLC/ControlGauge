@@ -2951,7 +2951,20 @@ labelling rule); CURRENT_STATUS / MASTER_PLAN post-merge reconciliation. Docs on
   beyond control identifiers; every target id must exist in the pinned catalog (test).
 - **Then:** director blind audit (S8-11 protocol) → owner gate G1/G2.
 
-### S9-04 — OSCAL parameter rendering in framework text (PD-032) — Ready (file-disjoint from S9-01..03)
+### S9-04 — OSCAL parameter rendering in framework text (PD-032) — Done on branch
+- **Result (2026-12-08, Jerry; director-reviewed production diff):** `_ParamRenderer` in `framework_text.py` renders
+  insert markers from `ControlParameter.label`/`choices` only (never values or guidelines — swept over 1,311
+  guidelines), single-choice form marked PROVISIONAL in code, depth bound 4, unresolved markers verbatim + counted.
+  Catalog-wide: 1,196 targets, 0 raw markers left, 0 unresolved, 0 depth-exceeded. AC-2(3) now reads "Disable
+  accounts within [Assignment: organization-defined time period] when the accounts: …". Model and embedding
+  index see the same rendered text. `PROMPT_TEMPLATE_VERSION` 2→3, `EMBEDDING_PREPROCESSING_VERSION` 2→3 (D-023
+  rebuild path via config digest). Golden digest pins recomputed — director confirmed version "2" reproduces the
+  old digest `2d22029e…` and "3" the new `a52937c8…` (the bump is the only input change). Capacity test green
+  unchanged. Consequence: the Sprint-8 baseline (prompt v2) is not reproducible on this code — it stays
+  attributable through its recorded identity.
+- **Evidence:** Jerry full offline suite 1728 passed / 49 skipped; director re-ran rendering + capacity +
+  embedindex + prompt + framework-text + evaluation + policy dataset → **131 passed, 2 skipped**; mypy strict
+  201 files, ruff, format clean.
 - **Objective:** replace raw `{{ insert: param, <id> }}` markers in prompt/embedding framework
   text with the official presentation built from stored parameter fields (F4).
 - **Allowed files:** `service/src/controlgauge_service/analysis/framework_text.py`,
