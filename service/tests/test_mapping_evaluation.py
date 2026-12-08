@@ -1519,9 +1519,15 @@ def test_gate_reason_walks_every_rung() -> None:
     assert _gate_reason(model_ready=True, eval_allowed=True, manifest=None) == (
         "dataset_unavailable"
     )
-    if _MANIFEST is not None and not _MANIFEST.verified:
+    if _MANIFEST is not None:
+        # The verification rung stays covered after the S8-11-09 freeze:
+        # an UNVERIFIED copy of the shipped manifest must still refuse,
+        # whatever state the shipped file is in.
+        unverified = _MANIFEST.model_copy(
+            update={"verified": False, "verified_at": None, "verified_by": None}
+        )
         assert (
-            _gate_reason(model_ready=True, eval_allowed=True, manifest=_MANIFEST)
+            _gate_reason(model_ready=True, eval_allowed=True, manifest=unverified)
             == "dataset_not_verified (S8-11 owner ground-truth verification gate)"
         )
     # The real module state is EITHER one of the ladder's refusals (this
